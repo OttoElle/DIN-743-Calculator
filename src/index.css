@@ -32,7 +32,7 @@ a { color: var(--accent); }
 .topbar { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .brand { font-weight: 700; text-decoration: none; color: var(--text); }
 .crumbs { display: flex; gap: 0.5rem; color: var(--muted); flex-wrap: wrap; }
-.content { flex: 1; width: 100%; max-width: 1040px; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+.content { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
 .footer { padding: 1rem; text-align: center; color: var(--muted); font-size: 0.8rem; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1rem; }
@@ -157,7 +157,8 @@ th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
 .chart .marker-label { fill: var(--text); font-size: 11px; font-weight: 600; }
 .legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); margin-top: 0.3rem; }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 0.35rem; border-radius: 2px; }
-.chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 460px)); gap: 1rem; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1.25rem; }
+.chart-grid figure { max-width: 560px; }
 .collapsible-body > figure { max-width: 460px; }
 .chart-title { font-size: 0.85rem; font-weight: 600; margin: 0 0 0.25rem; }
 a.button { display: inline-block; padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; color: inherit; background: var(--surface); }
