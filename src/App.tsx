@@ -3,7 +3,6 @@ import { HelpProvider, HelpToggle } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { ProjectView } from './app/ProjectView';
 import { Report } from './app/Report';
-import { SectionEditor } from './app/SectionEditor';
 
 /** Navigation über den URL-Hash: #/p/<projekt> bzw. #/p/<projekt>/q/<querschnitt> */
 function useRoute(): [{ pid?: string; qid?: string; bericht?: boolean }, (pid?: string, qid?: string) => void] {
@@ -73,12 +72,6 @@ function AppInner() {
               <a href={`#/p/${projekt.id}`}>{projekt.name}</a>
             </>
           )}
-          {querschnitt && (
-            <>
-              <span>/</span>
-              <span>{querschnitt.name}</span>
-            </>
-          )}
           {projekt && route.bericht && (
             <>
               <span>/</span>
@@ -92,18 +85,12 @@ function AppInner() {
       <main className="content">
         {projekt && route.bericht ? (
           <Report projekt={projekt} onChange={update} />
-        ) : projekt && querschnitt ? (
-          <SectionEditor
-            key={querschnitt.id}
-            projekt={projekt}
-            querschnitt={querschnitt}
-            onChange={(q) => update({ ...projekt, querschnitte: projekt.querschnitte.map((x) => (x.id === q.id ? q : x)) })}
-          />
         ) : projekt ? (
           <ProjectView
+            key={projekt.id}
             projekt={projekt}
             onChange={update}
-            onOpen={(qid) => go(projekt.id, qid)}
+            initialOffen={querschnitt?.id}
             onDelete={() => {
               setProjekte(projekte.filter((p) => p !== projekt));
               go();

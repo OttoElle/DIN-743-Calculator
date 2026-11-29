@@ -41,6 +41,10 @@ export interface Querschnitt {
   /** Faktor für Maximalbelastung (Anfahr-/Stoßfaktor), Maximalwert = Faktor · (|Mittelwert| + Amplitude) */
   stossfaktor: number;
   lastfall: LoadCase;
+  /** vom Nutzer als fertig bestätigt */
+  bestaetigt?: boolean;
+  /** Index des höchsten Schritts, über den der Nutzer bereits hinausgegangen ist (−1: keiner) */
+  fortschritt?: number;
 }
 
 export interface Projekt {

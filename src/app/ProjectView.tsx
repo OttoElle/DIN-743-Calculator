@@ -1,36 +1,57 @@
-import { MATERIALS, MATERIAL_GROUP_LABELS, K1, type MaterialGroup } from '../core';
+import { useState } from 'react';
+import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
-import { kerbLabel } from './labels';
-import { berechne, exportiere, neuerQuerschnitt, uid, werkstoff, type Projekt, type Querschnitt } from './model';
+import { kerbLabel, VERLAEUFE } from './labels';
+import { berechne, exportiere, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, type Projekt, type Querschnitt } from './model';
+import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
+type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
+
 export function ProjectView(props: {
   projekt: Projekt;
   onChange: (p: Projekt) => void;
-  onOpen: (qid: string) => void;
   onDelete: () => void;
+  initialOffen?: string;
 }) {
   const p = props.projekt;
   const set = (patch: Partial<Projekt>) => props.onChange({ ...p, ...patch });
   const w = werkstoff(p);
+  const [welleOffen, setWelleOffen] = useState(p.querschnitte.length === 0);
+  const [ansicht, setAnsicht] = useState<Record<string, Ansicht>>(() => {
+    const init: Record<string, Ansicht> = {};
+    if (props.initialOffen) init[props.initialOffen] = 'bearbeiten';
+    return init;
+  });
+  const zeige = (id: string, a: Ansicht, exklusiv = false) =>
+    setAnsicht((s) => {
+      const next: Record<string, Ansicht> = exklusiv ? {} : { ...s };
+      next[id] = a;
+      return next;
+    });
 
   const addQuerschnitt = () => {
     const last = p.querschnitte[p.querschnitte.length - 1];
     const q = neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40);
     set({ querschnitte: [...p.querschnitte, q] });
-    props.onOpen(q.id);
+    setWelleOffen(false);
+    zeige(q.id, 'bearbeiten', true);
+    scrollZu(q.id);
   };
+  const updateQ = (q: Querschnitt) => set({ querschnitte: p.querschnitte.map((x) => (x.id === q.id ? q : x)) });
   const duplicate = (q: Querschnitt) => {
-    const copy = { ...structuredClone(q), id: uid(), name: `${q.name} (Kopie)` };
+    const copy = { ...structuredClone(q), id: uid(), name: `${q.name} (Kopie)`, bestaetigt: false };
     const i = p.querschnitte.indexOf(q);
     set({ querschnitte: [...p.querschnitte.slice(0, i + 1), copy, ...p.querschnitte.slice(i + 1)] });
+    zeige(copy.id, 'bearbeiten', true);
+    scrollZu(copy.id);
   };
   const remove = (q: Querschnitt) => {
-    if (confirmDelete(`„${q.name}“ löschen?`)) set({ querschnitte: p.querschnitte.filter((x) => x !== q) });
+    if (window.confirm(`„${q.name}“ löschen?`)) set({ querschnitte: p.querschnitte.filter((x) => x !== q) });
   };
   const move = (q: Querschnitt, dir: -1 | 1) => {
     const list = [...p.querschnitte];
@@ -43,24 +64,40 @@ export function ProjectView(props: {
 
   return (
     <div className="project">
-      <section className="card">
-        <div className="card-head">
-          <h2>Bauteil</h2>
-          <div className="actions">
-            <a className="button primary" href={`#/p/${p.id}/bericht`}>
-              Bericht / PDF
-            </a>
-            <button onClick={() => exportiere(p)}>Exportieren</button>
-            <button className="danger" onClick={() => confirmDelete(`Projekt „${p.name}“ löschen?`) && props.onDelete()}>
-              Löschen
-            </button>
-          </div>
+      <div className="project-head">
+        <h1>{p.name || 'Unbenannt'}</h1>
+        <div className="actions">
+          <a className="button primary" href={`#/p/${p.id}/bericht`}>
+            Bericht / PDF
+          </a>
+          <button onClick={() => exportiere(p)}>Exportieren</button>
+          <button className="danger" onClick={() => window.confirm(`Projekt „${p.name}“ löschen?`) && props.onDelete()}>
+            Löschen
+          </button>
         </div>
-        <div className="grid">
-          <div className="field">
-            <label htmlFor="pname">Bezeichnung</label>
-            <input id="pname" value={p.name} onChange={(e) => set({ name: e.target.value })} />
-          </div>
+      </div>
+
+      <section className={welleOffen ? 'card fold open' : 'card fold'}>
+        <button className="fold-head" aria-expanded={welleOffen} onClick={() => setWelleOffen(!welleOffen)}>
+          <span className="chevron" aria-hidden>▸</span>
+          <span className="fold-title">{p.art === 'welle' ? 'Welle' : 'Achse'}: allgemeine Daten</span>
+          {!welleOffen && (
+            <span className="fold-meta">
+              {w.name} · σ<sub>B</sub> {fmt(w.sigmaB)} / σ<sub>S</sub> {fmt(w.sigmaS)} N/mm² · d<sub>eff</sub> {fmt(p.deff)} mm
+              {p.di > 0 && <> · d<sub>i</sub> {fmt(p.di)} mm</>}
+              {p.KV !== 1 && <> · K<sub>V</sub> {fmt(p.KV)}</>}
+              {p.hardLayer && <> · harte Randschicht</>} · S<sub>min</sub> {fmtS(p.Smin)}
+            </span>
+          )}
+        </button>
+        {welleOffen && (
+          <div className="fold-body">
+            <h3>Bauteil</h3>
+            <div className="grid">
+              <div className="field">
+                <label htmlFor="pname">Bezeichnung</label>
+                <input id="pname" value={p.name} onChange={(e) => set({ name: e.target.value })} />
+              </div>
           <SelectField
             label="Art"
             value={p.art}
@@ -86,10 +123,7 @@ export function ProjectView(props: {
             hint="Die Norm fordert mindestens 1,2. Höhere Werte sind zu vereinbaren."
           />
         </div>
-      </section>
-
-      <section className="card">
-        <h2>Werkstoff und Wärmebehandlung</h2>
+            <h3>Werkstoff und Wärmebehandlung</h3>
         <div className="grid">
           <div className="field">
             <label htmlFor="wst">Werkstoff</label>
@@ -171,68 +205,160 @@ export function ProjectView(props: {
             )}
           </div>
         </div>
+            <div className="fold-actions">
+              <button className="primary" onClick={() => {
+                setWelleOffen(false);
+                if (p.querschnitte.length === 0) addQuerschnitt();
+              }}>
+                {p.querschnitte.length === 0 ? '✓ Übernehmen und ersten Querschnitt anlegen' : '✓ Übernehmen'}
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Kritische Querschnitte</h2>
-          <button className="primary" onClick={addQuerschnitt}>
-            + Querschnitt
-          </button>
-        </div>
+      {p.querschnitte.length > 0 && (
         <Explain>
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
           Passfedernuten, Sicherungsringnuten und Stellen mit großem Biegemoment.
         </Explain>
-        {p.querschnitte.length === 0 ? (
-          <p className="empty">Noch keine Querschnitte angelegt.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="sections">
-              <thead>
-                <tr>
-                  <th>Querschnitt</th>
-                  <th>Kerbe</th>
-                  <th className="num">d in mm</th>
-                  <th className="num">S Dauerbruch</th>
-                  <th className="num">S Verformung</th>
-                  <th></th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.querschnitte.map((q, i) => {
-                  const { result, fehler } = berechne(p, q);
-                  return (
-                    <tr key={q.id}>
-                      <td>
-                        <button className="link" onClick={() => props.onOpen(q.id)}>
-                          {q.name}
-                        </button>
-                      </td>
-                      <td>{kerbLabel(q.notch.kind)}</td>
-                      <td className="num">{fmt(q.d)}</td>
-                      <td className="num">{result && !fehler ? fmtS(result.SD) : '–'}</td>
-                      <td className="num">{result && !fehler ? fmtS(result.SF) : '–'}</td>
-                      <td>{fehler ? <span className="muted">unvollständig</span> : result && <Badge ok={result.ok}>{result.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>}</td>
-                      <td className="row-actions">
-                        <button title="nach oben" aria-label="nach oben" disabled={i === 0} onClick={() => move(q, -1)}>↑</button>
-                        <button title="nach unten" aria-label="nach unten" disabled={i === p.querschnitte.length - 1} onClick={() => move(q, 1)}>↓</button>
-                        <button title="duplizieren" onClick={() => duplicate(q)}>Kopie</button>
-                        <button title="löschen" className="danger" onClick={() => remove(q)}>✕</button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      )}
+
+      {p.querschnitte.map((q, i) => (
+        <QuerschnittKarte
+          key={q.id}
+          nr={i + 1}
+          p={p}
+          q={q}
+          ansicht={ansicht[q.id] ?? 'zu'}
+          setAnsicht={(a) => zeige(q.id, a, a === 'bearbeiten')}
+          onChange={updateQ}
+          onConfirm={() => {
+            zeige(q.id, 'zu');
+            scrollZu(q.id);
+          }}
+          onDuplicate={() => duplicate(q)}
+          onRemove={() => remove(q)}
+          onMove={(dir) => move(q, dir)}
+          first={i === 0}
+          last={i === p.querschnitte.length - 1}
+        />
+      ))}
+
+      <button className="add-card" onClick={addQuerschnitt}>
+        + {p.querschnitte.length === 0 ? 'Ersten Querschnitt hinzufügen' : 'Weiteren Querschnitt hinzufügen'}
+      </button>
     </div>
   );
 }
 
-function confirmDelete(text: string): boolean {
-  return window.confirm(text);
+function scrollZu(id: string) {
+  setTimeout(() => document.getElementById(`qs-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+}
+
+function QuerschnittKarte(props: {
+  nr: number;
+  p: Projekt;
+  q: Querschnitt;
+  ansicht: Ansicht;
+  setAnsicht: (a: Ansicht) => void;
+  onChange: (q: Querschnitt) => void;
+  onConfirm: () => void;
+  onDuplicate: () => void;
+  onRemove: () => void;
+  onMove: (dir: -1 | 1) => void;
+  first: boolean;
+  last: boolean;
+}) {
+  const { p, q, ansicht } = props;
+  const { result, fehler } = berechne(p, q);
+  const status = schrittStatus(p, q);
+  const fertig = status.filter(Boolean).length;
+  const offen = ansicht !== 'zu';
+
+  return (
+    <section id={`qs-${q.id}`} className={`card fold qs ${ansicht}`}>
+      <div className="fold-head-row">
+        <button className="fold-head" aria-expanded={offen} onClick={() => props.setAnsicht(offen ? 'zu' : 'uebersicht')}>
+          <span className="chevron" aria-hidden>▸</span>
+          <span className="qs-nr">{props.nr}.</span>
+          <span className="fold-title">{q.name}</span>
+          <span className="fold-meta">
+            {kerbLabel(q.notch.kind)}, d = {fmt(q.d)} mm
+          </span>
+        </button>
+        <div className="qs-status">
+          {result && !fehler ? (
+            <>
+              <span className="s-val">S<sub>D</sub> {fmtS(result.SD)}</span>
+              <span className="s-val">S<sub>F</sub> {fmtS(result.SF)}</span>
+              {q.bestaetigt ? <Badge ok={result.ok}>{result.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge> : <span className="badge open">in Bearbeitung</span>}
+            </>
+          ) : (
+            <span className="badge open">{fertig} von 4 Schritten</span>
+          )}
+        </div>
+      </div>
+
+      {ansicht === 'uebersicht' && (
+        <div className="fold-body">
+          <Uebersicht p={p} q={q} />
+          <div className="fold-actions">
+            <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
+              Schritte anzeigen und bearbeiten
+            </button>
+            <button onClick={() => props.onMove(-1)} disabled={props.first}>↑ nach oben</button>
+            <button onClick={() => props.onMove(1)} disabled={props.last}>↓ nach unten</button>
+            <button onClick={props.onDuplicate}>Kopieren</button>
+            <button className="danger" onClick={props.onRemove}>Löschen</button>
+          </div>
+        </div>
+      )}
+      {ansicht === 'bearbeiten' && (
+        <div className="fold-body">
+          <SectionWizard projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Uebersicht({ p, q }: { p: Projekt; q: Querschnitt }) {
+  const n = q.notch;
+  const { result, fehler } = berechne(p, q);
+  const masse: string[] = [`d = ${fmt(q.d)} mm`];
+  if ('D' in n) masse.push(`D = ${fmt(n.D)} mm`);
+  if ('r' in n) masse.push(`r = ${fmt(n.r)} mm`);
+  if (n.kind === 'rechtecknut') masse.push(`m = ${fmt(n.m)} mm`);
+  if (n.kind === 'querbohrung') masse.push(`dL = ${fmt(n.dL)} mm`);
+  if (n.kind === 'passfeder') masse.push(`${n.anzahl} Passfeder${n.anzahl === 2 ? 'n' : ''}`);
+  const lasten = (['Mb', 'Mt', 'F'] as const)
+    .filter((k) => (k !== 'Mt' || p.art === 'welle') && q.lasten[k].verlauf !== 'keine')
+    .map((k) => {
+      const { m, a } = mittelAmplitude(q.lasten[k]);
+      const v = VERLAEUFE.find((x) => x.v === q.lasten[k].verlauf)?.label;
+      const unit = k === 'F' ? 'N' : 'Nm';
+      return `${k === 'Mb' ? 'Mb' : k === 'Mt' ? 'Mt' : 'F'}: ${fmt(m, 1)} ± ${fmt(a, 1)} ${unit} (${v})`;
+    });
+  const items: [string, string][] = [
+    [SCHRITTE[0], `${kerbLabel(n.kind)}; ${masse.join(', ')}`],
+    [SCHRITTE[1], `Rz = ${fmt(q.oberflaeche.Rz)} µm`],
+    [SCHRITTE[2], lasten.length ? `${lasten.join('; ')}; Fall ${q.lastfall}${q.stossfaktor !== 1 ? `, Faktor Maximalbelastung ${fmt(q.stossfaktor)}` : ''}` : 'keine Lasten'],
+    [
+      SCHRITTE[3],
+      result && !fehler
+        ? `SD = ${fmtS(result.SD)}, SF = ${fmtS(result.SF)}${result.SA !== undefined ? `, SA = ${fmtS(result.SA)}` : ''} (Smin = ${fmtS(result.Smin)})`
+        : (fehler ?? ''),
+    ],
+  ];
+  return (
+    <dl className="overview">
+      {items.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

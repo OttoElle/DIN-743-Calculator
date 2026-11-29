@@ -3,50 +3,71 @@ import { K1, type LoadType, type Notch } from '../core';
 import { GroessenDiagramm, HaighDiagramm, KerbDiagramm, RauheitDiagramm } from './Diagrams';
 import { Collapsible, Explain } from './help';
 import { NotchSketch } from './Sketch';
-import { fmt, fmtS } from './format';
+import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
-import { berechne, mittelAmplitude, werkstoff, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { berechne, mittelAmplitude, pruefeEingaben, werkstoff, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
-import { Badge, Checkbox, NumberField, SelectField } from './ui';
+import { Checkbox, NumberField, SelectField } from './ui';
 
-const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
+export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
 
-export function SectionEditor(props: { projekt: Projekt; querschnitt: Querschnitt; onChange: (q: Querschnitt) => void }) {
+/** Welche Schritte eines Querschnitts sind vollständig? */
+export function schrittStatus(p: Projekt, q: Querschnitt): boolean[] {
+  const geo = pruefeEingaben(p, q) === undefined;
+  const ofl = q.oberflaeche.Rz > 0;
+  const { result, fehler } = berechne(p, q);
+  const last = !!result && !fehler;
+  const weiter = q.bestaetigt ? 3 : (q.fortschritt ?? -1);
+  return [geo && weiter >= 0, ofl && weiter >= 1, last && weiter >= 2, !!q.bestaetigt && geo && ofl && last];
+}
+
+/** Eingabe eines Querschnitts in vier Schritten mit Schrittleiste links */
+export function SectionWizard(props: {
+  projekt: Projekt;
+  querschnitt: Querschnitt;
+  onChange: (q: Querschnitt) => void;
+  onConfirm: () => void;
+}) {
   const { projekt: p, querschnitt: q } = props;
-  const [schritt, setSchritt] = useState(0);
+  const status = schrittStatus(p, q);
+  const [schritt, setSchrittRaw] = useState(0);
+  const setSchritt = (i: number) => {
+    if (i > schritt && schritt > (q.fortschritt ?? -1)) props.onChange({ ...q, fortschritt: schritt });
+    setSchrittRaw(i);
+  };
   const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
   const { result, fehler } = berechne(p, q);
+  const fertig = status.filter(Boolean).length;
 
   return (
-    <div className="editor">
-      <div className="editor-head">
-        <input className="title-input" aria-label="Name des Querschnitts" value={q.name} onChange={(e) => set({ name: e.target.value })} />
-        <div className="summary">
-          {result && !fehler ? (
-            <>
-              <span>S<sub>D</sub> = {fmtS(result.SD)}</span>
-              <span>S<sub>F</sub> = {fmtS(result.SF)}</span>
-              {result.SA !== undefined && <span>S<sub>A</sub> = {fmtS(result.SA)}</span>}
-              <Badge ok={result.ok}>{result.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}</Badge>
-            </>
-          ) : (
-            <span className="muted">{fehler}</span>
-          )}
+    <div className="wizard">
+      <nav className="stepper" aria-label="Schritte">
+        <div className="progress" aria-label={`${fertig} von 4 Schritten erledigt`}>
+          <div className="progress-bar" style={{ width: `${(fertig / 4) * 100}%` }} />
         </div>
-      </div>
+        <div className="progress-text muted">{fertig} von 4 erledigt</div>
+        <ol>
+          {SCHRITTE.map((s, i) => (
+            <li key={s}>
+              <button className={[i === schritt ? 'active' : '', status[i] ? 'done' : ''].join(' ')} onClick={() => setSchritt(i)}>
+                <span className="step-nr">{status[i] ? '✓' : i + 1}</span>
+                <span>{s}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-      <ol className="steps">
-        {SCHRITTE.map((s, i) => (
-          <li key={s}>
-            <button className={i === schritt ? 'active' : undefined} onClick={() => setSchritt(i)}>
-              <span className="step-nr">{i + 1}</span> {s}
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      <section className="card">
-        {schritt === 0 && <GeometrieSchritt p={p} q={q} set={set} />}
+      <div className="wizard-body">
+        {schritt === 0 && (
+          <>
+            <div className="field name-field">
+              <label htmlFor={`qn-${q.id}`}>Bezeichnung des Querschnitts</label>
+              <input id={`qn-${q.id}`} value={q.name} onChange={(e) => props.onChange({ ...q, name: e.target.value })} />
+            </div>
+            <GeometrieSchritt p={p} q={q} set={set} />
+          </>
+        )}
         {schritt === 1 && <OberflaecheSchritt p={p} q={q} set={set} />}
         {schritt === 2 && <BelastungSchritt p={p} q={q} set={set} />}
         {schritt === 3 &&
@@ -69,17 +90,28 @@ export function SectionEditor(props: { projekt: Projekt; querschnitt: Querschnit
           ) : (
             <p className="muted">{fehler}</p>
           ))}
-      </section>
 
-      <div className="step-nav">
-        <button disabled={schritt === 0} onClick={() => setSchritt(schritt - 1)}>
-          ← Zurück
-        </button>
-        {schritt < SCHRITTE.length - 1 && (
-          <button className="primary" onClick={() => setSchritt(schritt + 1)}>
-            Weiter: {SCHRITTE[schritt + 1]} →
+        <div className="step-nav">
+          <button disabled={schritt === 0} onClick={() => setSchritt(schritt - 1)}>
+            ← Zurück
           </button>
-        )}
+          {schritt < SCHRITTE.length - 1 ? (
+            <button className="primary" onClick={() => setSchritt(schritt + 1)}>
+              Weiter: {SCHRITTE[schritt + 1]} →
+            </button>
+          ) : (
+            <button
+              className="primary"
+              disabled={!result || !!fehler}
+              onClick={() => {
+                props.onChange({ ...q, bestaetigt: true });
+                props.onConfirm();
+              }}
+            >
+              ✓ Querschnitt bestätigen
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
