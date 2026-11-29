@@ -257,3 +257,7 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
   .stepper button { white-space: nowrap; }
   .overview div { grid-template-columns: 1fr; gap: 0; }
 }
+.sketch .bore { fill: #eef2f7; stroke: none; }
+.sketch .bore-line { stroke: #9aa7b8; stroke-width: 0.8; }
+.sketch .teeth { fill: #c9d4e3; stroke: none; }
+.sketch .root-line { fill: none; stroke: #3b4654; stroke-width: 0.9; }

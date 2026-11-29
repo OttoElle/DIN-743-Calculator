@@ -115,10 +115,17 @@ function body(n: Notch, d: number) {
     case 'querbohrung': {
       const xc = 160;
       const w = 24;
+      const x0 = xc - w / 2;
+      // sichtbare Bohrungswand hinter der Schnittebene: Zylinderschattierung mit nach außen dichteren Linien
+      const linien = [0.08, 0.2, 0.38, 0.62, 0.8, 0.92].map((f) => x0 + f * w);
       return (
         <>
-          <path className="body" d={`M10,${AX} V${YD} H${xc - w / 2} V${AX} Z M${xc + w / 2},${AX} V${YD} H310 V${AX} Z`} />
-          <line className="dim" x1={xc - w / 2} x2={xc + w / 2} y1={YD - 14} y2={YD - 14} markerStart="url(#arr)" markerEnd="url(#arr)" />
+          <rect className="bore" x={x0} y={YD} width={w} height={AX - YD} />
+          {linien.map((x) => (
+            <line key={x} className="bore-line" x1={x} x2={x} y1={YD} y2={AX} />
+          ))}
+          <path className="body" d={`M10,${AX} V${YD} H${x0} V${AX} Z M${xc + w / 2},${AX} V${YD} H310 V${AX} Z`} />
+          <line className="dim" x1={x0} x2={xc + w / 2} y1={YD - 14} y2={YD - 14} markerStart="url(#arr)" markerEnd="url(#arr)" />
           <Label x={xc} y={YD - 20} text={`⌀dL = ${v(n.dL)}`} anchor="middle" />
           <Dia x={60} y={YD} label={`⌀d = ${v(d)}`} />
         </>
@@ -150,13 +157,19 @@ function body(n: Notch, d: number) {
         </>
       );
     case 'keilwelle': {
-      let path = `M10,${AX} V${YD} H90`;
-      for (let x = 90; x < 290; x += 20) path += ` V${YD - 14} H${x + 10} V${YD} H${x + 20}`;
-      path += ` H310 V${AX} Z`;
+      // Längsschnitt: Verzahnung läuft axial, Kopfkreis als Körperkante, Fußkreis als dünne Linie
+      const yTip = YD;
+      const yRoot = YD + 16;
+      const x1 = 110;
       return (
         <>
-          <path className="body" d={path} />
-          <Dia x={50} y={YD} label={`⌀d = ${v(d)} (Fußkreis)`} />
+          <path className="body" d={`M10,${AX} V${yTip} H310 V${AX} Z`} />
+          <path className="teeth" d={`M${x1 - 20},${yTip} Q${x1 - 4},${yRoot} ${x1 + 16},${yRoot} H310 V${yTip} Z`} />
+          <path className="root-line" d={`M${x1 - 20},${yTip} Q${x1 - 4},${yRoot} ${x1 + 16},${yRoot} H310`} />
+          <Label x={(x1 + 310) / 2} y={yTip - 6} text="Verzahnung (axial)" anchor="middle" />
+          <Label x={x1 - 24} y={yTip - 6} text="Auslauf" anchor="end" />
+          <Dia x={200} y={yRoot} label={`⌀d = ${v(d)}`} />
+          <Label x={205} y={122} text="(Fußkreis)" />
         </>
       );
     }
