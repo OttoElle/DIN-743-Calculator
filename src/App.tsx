@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { HelpProvider, HelpToggle } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { ProjectView } from './app/ProjectView';
+import { Report } from './app/Report';
 import { SectionEditor } from './app/SectionEditor';
 
 /** Navigation über den URL-Hash: #/p/<projekt> bzw. #/p/<projekt>/q/<querschnitt> */
-function useRoute(): [{ pid?: string; qid?: string }, (pid?: string, qid?: string) => void] {
+function useRoute(): [{ pid?: string; qid?: string; bericht?: boolean }, (pid?: string, qid?: string) => void] {
   const parse = () => {
-    const m = window.location.hash.match(/^#\/p\/([^/]+)(?:\/q\/([^/]+))?/);
-    return { pid: m?.[1], qid: m?.[2] };
+    const m = window.location.hash.match(/^#\/p\/([^/]+)(?:\/q\/([^/]+)|\/(bericht))?/);
+    return { pid: m?.[1], qid: m?.[2], bericht: m?.[3] === 'bericht' };
   };
   const [route, setRoute] = useState(parse);
   useEffect(() => {
@@ -61,7 +62,7 @@ function AppInner() {
 
   return (
     <div className="layout">
-      <header className="topbar">
+      <header className="topbar no-print">
         <a className="brand" href="#/">
           DIN-743-Rechner
         </a>
@@ -78,12 +79,20 @@ function AppInner() {
               <span>{querschnitt.name}</span>
             </>
           )}
+          {projekt && route.bericht && (
+            <>
+              <span>/</span>
+              <span>Bericht</span>
+            </>
+          )}
         </nav>
         <HelpToggle />
       </header>
 
       <main className="content">
-        {projekt && querschnitt ? (
+        {projekt && route.bericht ? (
+          <Report projekt={projekt} onChange={update} />
+        ) : projekt && querschnitt ? (
           <SectionEditor
             key={querschnitt.id}
             projekt={projekt}
@@ -149,7 +158,7 @@ function AppInner() {
           </div>
         )}
       </main>
-      <footer className="footer">
+      <footer className="footer no-print">
         Berechnung nach DIN 743-1:2012-12, DIN 743-2:2012-12 und DIN 743-3:2024-07. Ohne Gewähr; die Ergebnisse ersetzen keine
         fachkundige Prüfung.
       </footer>

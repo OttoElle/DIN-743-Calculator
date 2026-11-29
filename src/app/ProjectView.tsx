@@ -47,6 +47,9 @@ export function ProjectView(props: {
         <div className="card-head">
           <h2>Bauteil</h2>
           <div className="actions">
+            <a className="button primary" href={`#/p/${p.id}/bericht`}>
+              Bericht / PDF
+            </a>
             <button onClick={() => exportiere(p)}>Exportieren</button>
             <button className="danger" onClick={() => confirmDelete(`Projekt „${p.name}“ löschen?`) && props.onDelete()}>
               Löschen

@@ -59,6 +59,9 @@ export interface Projekt {
   hardLayer: boolean;
   sigmaBRand?: number;
   Smin: number;
+  /** Angaben für den Bericht */
+  bearbeiter?: string;
+  bemerkung?: string;
   querschnitte: Querschnitt[];
   geaendert: string;
 }

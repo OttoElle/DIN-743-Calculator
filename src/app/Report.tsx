@@ -1,0 +1,377 @@
+/**
+ * Druckbarer Festigkeitsnachweis einer Welle mit Rechengang und eingesetzten Zahlenwerten.
+ */
+import type { ReactNode } from 'react';
+import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
+import { fmt, fmtS } from './format';
+import { BEANSPRUCHUNG, kerbLabel } from './labels';
+import { berechne, mittelAmplitude, werkstoff, type Projekt, type Querschnitt } from './model';
+import { NotchSketch } from './Sketch';
+
+const SYM: Record<LoadType, { s: ReactNode }> = {
+  zd: { s: <>σ<sub>zd</sub></> },
+  b: { s: <>σ<sub>b</sub></> },
+  t: { s: <>τ<sub>t</sub></> },
+};
+
+const n = (x: number | undefined, d = 3) => fmt(x, d);
+
+/** Eine Zeile des Rechengangs: Größe = Formel = Ergebnis, Quelle */
+function Step({ sym, formel, wert, einheit, quelle }: { sym: ReactNode; formel?: ReactNode; wert: ReactNode; einheit?: string; quelle?: string }) {
+  return (
+    <tr>
+      <td className="r-sym">{sym}</td>
+      <td className="r-formel">{formel ? <>= {formel}</> : null}</td>
+      <td className="r-wert">
+        = {wert}
+        {einheit && <span className="r-einheit"> {einheit}</span>}
+      </td>
+      <td className="r-quelle">{quelle}</td>
+    </tr>
+  );
+}
+
+function aktiveLasten(r: CrossSectionResult, p: Projekt): LoadType[] {
+  return (['b', 't', 'zd'] as LoadType[]).filter((l) => {
+    const c = r.components[l];
+    return (p.art === 'welle' || l !== 't') && (c.m !== 0 || c.a !== 0 || c.max !== 0);
+  });
+}
+
+function adkFormel(r: CrossSectionResult, l: LoadType): ReactNode {
+  const c = r.components[l];
+  if (!c.adk) return null;
+  const mv = l === 't' ? r.tauMv : r.sigmaMv;
+  const g = c.adk.gleichung;
+  if (['(10)', '(11)', '(12)'].includes(g)) return <>{n(c.WK, 1)} − {n(c.psi, 4)} · {n(mv, 1)}</>;
+  if (['(13)', '(14)'].includes(g)) return <>{n(c.FK, 1)} − {n(mv, 1)}</>;
+  if (['(15)', '(16)', '(17)'].includes(g)) return <>{n(c.WK, 1)} / (1 + {n(c.psi, 4)} · {n(mv, 1)} / {n(c.a, 1)})</>;
+  if (['(18)', '(19)'].includes(g)) return <>{n(c.FK, 1)} / (1 + {n(mv, 1)} / {n(c.a, 1)})</>;
+  const dfk = r.components.zd.FK;
+  if (g.includes('Fall 1')) return <>{n(mv, 1)} + {n(dfk, 1)}</>;
+  return <>{n(dfk, 1)} · {n(c.a, 1)} / ({n(c.a, 1)} − ({n(mv, 1)}))</>;
+}
+
+function Querschnittsbericht({ p, q, nr }: { p: Projekt; q: Querschnitt; nr: number }) {
+  const { result: r, fehler } = berechne(p, q);
+  const w = werkstoff(p);
+  const kopf = (
+    <h2 className="r-h2">
+      {nr}. {q.name}
+      {q.position !== undefined && <span className="r-muted"> (Lage {n(q.position, 1)} mm)</span>}
+    </h2>
+  );
+  if (!r || fehler) {
+    return (
+      <section className="r-section">
+        {kopf}
+        <p className="r-muted">Nicht berechnet: {fehler}</p>
+      </section>
+    );
+  }
+  const lasten = aktiveLasten(r, p);
+  const notch = q.notch;
+  const t = 'D' in notch ? (notch.D - q.d) / 2 : undefined;
+  const lastInfo = (k: 'F' | 'Mb' | 'Mt') => {
+    const { m, a } = mittelAmplitude(q.lasten[k]);
+    return { m, a };
+  };
+
+  return (
+    <section className="r-section">
+      {kopf}
+      <div className="r-cols">
+        <div>
+          <h3 className="r-h3">Eingaben</h3>
+          <table className="r-kv">
+            <tbody>
+              <tr><td>Kerbform</td><td>{kerbLabel(notch.kind)}</td></tr>
+              <tr><td>Durchmesser d</td><td>{n(q.d)} mm</td></tr>
+              {'D' in notch && <tr><td>großer Durchmesser D</td><td>{n(notch.D)} mm (t = {n(t)} mm)</td></tr>}
+              {'r' in notch && <tr><td>Radius r</td><td>{n(notch.r)} mm</td></tr>}
+              {notch.kind === 'rechtecknut' && <tr><td>Nutbreite m</td><td>{n(notch.m)} mm</td></tr>}
+              {notch.kind === 'querbohrung' && <tr><td>Bohrungsdurchmesser d<sub>L</sub></td><td>{n(notch.dL)} mm</td></tr>}
+              {notch.kind === 'passfeder' && <tr><td>Anzahl Passfedern</td><td>{notch.anzahl}</td></tr>}
+              <tr><td>Rautiefe R<sub>z</sub></td><td>{n(q.oberflaeche.Rz)} µm</td></tr>
+              {(['Mb', 'Mt', 'F'] as const)
+                .filter((k) => (k !== 'Mt' || p.art === 'welle') && q.lasten[k].verlauf !== 'keine')
+                .map((k) => {
+                  const { m, a } = lastInfo(k);
+                  const unit = k === 'F' ? 'N' : 'Nm';
+                  return (
+                    <tr key={k}>
+                      <td>{k === 'Mb' ? 'Biegemoment' : k === 'Mt' ? 'Torsionsmoment' : 'Längskraft'}</td>
+                      <td>
+                        {n(m, 1)} ± {n(a, 1)} {unit}
+                      </td>
+                    </tr>
+                  );
+                })}
+              <tr><td>Faktor Maximalbelastung</td><td>{n(q.stossfaktor)}</td></tr>
+              <tr><td>Beanspruchungsfall</td><td>Fall {q.lastfall}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="r-sketch">
+          <NotchSketch notch={notch} d={q.d} />
+        </div>
+      </div>
+
+      <h3 className="r-h3">Querschnittswerte und Nennspannungen</h3>
+      <table className="r-steps">
+        <tbody>
+          {lasten.includes('zd') && <Step sym="A" wert={n(r.section.A, 1)} einheit="mm²" quelle="743-1 Tab. 1" />}
+          {lasten.includes('b') && <Step sym={<>W<sub>b</sub></>} wert={n(r.section.Wb, 0)} einheit="mm³" quelle="743-1 Tab. 1" />}
+          {lasten.includes('t') && <Step sym={<>W<sub>t</sub></>} wert={n(r.section.Wt, 0)} einheit="mm³" quelle="743-1 Tab. 1" />}
+          {lasten.map((l) => {
+            const c = r.components[l];
+            return (
+              <Step
+                key={l}
+                sym={<>{SYM[l].s}<sub>m</sub> / {SYM[l].s}<sub>a</sub> / {SYM[l].s}<sub>max</sub></>}
+                wert={`${n(c.m, 1)} / ${n(c.a, 1)} / ${n(c.max, 1)}`}
+                einheit="N/mm²"
+                quelle="743-1 Tab. 1, 4"
+              />
+            );
+          })}
+        </tbody>
+      </table>
+
+      <h3 className="r-h3">Werkstoff und Größeneinfluss</h3>
+      <table className="r-steps">
+        <tbody>
+          <Step sym={<>K<sub>1</sub>(d<sub>eff</sub>) für σ<sub>B</sub></>} wert={n(r.K1B)} quelle={`743-2 Gl. (${r.k1GleichungB})`} />
+          <Step sym={<>K<sub>1</sub>(d<sub>eff</sub>) für σ<sub>S</sub></>} wert={n(r.K1S)} quelle={`743-2 Gl. (${r.k1GleichungS})`} />
+          <Step sym={<>σ<sub>B</sub>(d)</>} formel={<>{n(w.sigmaB)} · {n(r.K1B)}</>} wert={n(r.sigmaBd, 1)} einheit="N/mm²" />
+          <Step sym={<>σ<sub>S</sub>(d)</>} formel={<>{n(w.sigmaS)} · {n(r.K1S)}</>} wert={n(r.sigmaSd, 1)} einheit="N/mm²" />
+          {r.rho !== undefined && <Step sym="ρ*" wert={n(r.rho, 4)} einheit="mm" quelle="743-2 Abschn. 4.2.4" />}
+        </tbody>
+      </table>
+
+      {lasten.map((l) => {
+        const c = r.components[l];
+        const k = c.notch;
+        const st = l === 't' ? 'τ' : 'σ';
+        return (
+          <div key={l} className="r-block">
+            <h3 className="r-h3">{BEANSPRUCHUNG[l]}</h3>
+            <table className="r-steps">
+              <tbody>
+                {k.alpha !== undefined && <Step sym={<>α<sub>{st}</sub></>} wert={n(k.alpha)} quelle="743-2 Abschn. 5" />}
+                {k.G !== undefined && <Step sym="G′" wert={n(k.G)} einheit="1/mm" quelle="743-2 Tab. 2" />}
+                {k.n !== undefined && <Step sym="n" wert={n(k.n)} quelle="743-2 Gl. (5)/(6)" />}
+                {k.n !== undefined && k.alpha !== undefined && <Step sym={<>β<sub>{st}</sub></>} formel={<>{n(k.alpha)} / {n(k.n)}</>} wert={n(k.beta)} quelle="743-2 Gl. (4)" />}
+                {k.betaDBK !== undefined && (
+                  <>
+                    <Step sym={<>β<sub>{st}</sub>(d<sub>BK</sub> = {k.dBK} mm)</>} wert={n(k.betaDBK)} quelle="743-2 Abschn. 4.2" />
+                    <Step sym={<>K<sub>3</sub>(d<sub>BK</sub>) / K<sub>3</sub>(d)</>} wert={`${n(k.K3dBK)} / ${n(k.K3d)}`} quelle="743-2 Gl. (17)" />
+                    <Step sym={<>β<sub>{st}</sub></>} formel={<>{n(k.betaDBK)} · {n(k.K3dBK)} / {n(k.K3d)}</>} wert={n(k.beta)} quelle="743-2 Gl. (3)" />
+                  </>
+                )}
+                {k.alpha === undefined && k.betaDBK === undefined && <Step sym={<>β<sub>{st}</sub></>} wert={n(k.beta)} />}
+                <Step sym={<>K<sub>2</sub>(d)</>} wert={n(c.K2)} quelle="743-2 Gl. (15)/(16)" />
+                {k.KFRz !== undefined ? (
+                  <Step sym={<>K<sub>F{st}</sub></>} formel={<>{n(k.KFRz)} / {n(k.KFRzB)}</>} wert={n(k.KF)} quelle="743-2 Gl. (20)/(21)" />
+                ) : (
+                  <Step sym={<>K<sub>F{st}</sub></>} wert={n(k.KF)} quelle="743-2 Abschn. 7" />
+                )}
+                <Step sym={<>K<sub>V</sub></>} wert={n(c.KV)} quelle="743-2 Tab. 4" />
+                <Step
+                  sym={<>K<sub>{st}</sub></>}
+                  formel={<>({n(k.beta)} / {n(c.K2)} + 1 / {n(k.KF)} − 1) / {n(c.KV)}</>}
+                  wert={n(c.K)}
+                  quelle="743-1 Gl. (8)/(9)"
+                />
+                <Step sym={<>{SYM[l].s}<sub>W</sub>(d<sub>B</sub>)</>} wert={n(c.W, 1)} einheit="N/mm²" quelle="743-3 Gl. (1)–(3)" />
+                <Step sym={<>{SYM[l].s}<sub>WK</sub></>} formel={<>{n(c.W, 1)} · {n(r.K1B)} / {n(c.K)}</>} wert={n(c.WK, 1)} einheit="N/mm²" quelle="743-1 Gl. (5)–(7)" />
+                <Step sym={<>ψ<sub>{st}K</sub></>} formel={<>{n(c.WK, 1)} / (2 · {n(r.K1B)} · {n(w.sigmaB)} − {n(c.WK, 1)})</>} wert={n(c.psi, 4)} quelle="743-1 Gl. (20)–(22)" />
+                <Step sym={<>K<sub>2F</sub> / γ<sub>F</sub></>} wert={`${n(c.K2F)} / ${n(c.gammaF)}`} quelle="743-1 Tab. 2, 3" />
+                <Step
+                  sym={<>{SYM[l].s}<sub>FK</sub></>}
+                  formel={<>{n(r.K1S)} · {n(c.K2F)} · {n(c.gammaF)} · {n(w.sigmaS)}{l === 't' ? ' / √3' : ''}</>}
+                  wert={n(c.FK, 1)}
+                  einheit="N/mm²"
+                  quelle="743-1 Gl. (31)/(32)"
+                />
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+
+      <h3 className="r-h3">Nachweis gegen Dauerbruch (Fall {q.lastfall})</h3>
+      <table className="r-steps">
+        <tbody>
+          <Step sym={<>σ<sub>mv</sub></>} wert={n(r.sigmaMv, 1)} einheit="N/mm²" quelle="743-1 Gl. (23)" />
+          {lasten.includes('t') && <Step sym={<>τ<sub>mv</sub></>} formel={<>{n(r.sigmaMv, 1)} / √3</>} wert={n(r.tauMv, 1)} einheit="N/mm²" quelle="743-1 Gl. (24)" />}
+          {lasten
+            .filter((l) => r.components[l].adk)
+            .map((l) => (
+              <Step
+                key={l}
+                sym={<>{SYM[l].s}<sub>ADK</sub></>}
+                formel={adkFormel(r, l)}
+                wert={n(r.components[l].adk!.ADK, 1)}
+                einheit="N/mm²"
+                quelle={`743-1 ${r.components[l].adk!.gleichung}`}
+              />
+            ))}
+          <Step
+            sym={<>S<sub>D</sub></>}
+            formel={
+              <>
+                1 / √(
+                {lasten
+                  .filter((l) => r.components[l].adk)
+                  .map((l, i) => (
+                    <span key={l}>
+                      {i > 0 && ' + '}({n(r.components[l].a, 1)} / {n(r.components[l].adk!.ADK, 1)})²
+                    </span>
+                  ))}
+                )
+              </>
+            }
+            wert={<strong>{fmtS(r.SD)}</strong>}
+            quelle="743-1 Gl. (2)"
+          />
+        </tbody>
+      </table>
+
+      <h3 className="r-h3">Nachweis gegen bleibende Verformung</h3>
+      <table className="r-steps">
+        <tbody>
+          <Step
+            sym={<>S<sub>F</sub></>}
+            formel={
+              <>
+                1 / √((
+                {n(Math.abs(r.components.zd.max), 1)} / {n(r.components.zd.FK, 1)} + {n(Math.abs(r.components.b.max), 1)} /{' '}
+                {n(r.components.b.FK, 1)})² + ({n(Math.abs(r.components.t.max), 1)} / {n(r.components.t.FK, 1)})²)
+              </>
+            }
+            wert={<strong>{fmtS(r.SF)}</strong>}
+            quelle="743-1 Gl. (25)"
+          />
+        </tbody>
+      </table>
+
+      {r.SA !== undefined && (
+        <>
+          <h3 className="r-h3">Nachweis gegen Anriss der harten Randschicht</h3>
+          <table className="r-steps">
+            <tbody>
+              <Step sym={<>S<sub>A</sub></>} wert={<strong>{fmtS(r.SA)}</strong>} quelle="743-1 Gl. (28)" />
+            </tbody>
+          </table>
+        </>
+      )}
+
+      <p className={r.ok ? 'r-fazit ok' : 'r-fazit fail'}>
+        {r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}: S<sub>D</sub> = {fmtS(r.SD)}, S<sub>F</sub> = {fmtS(r.SF)}
+        {r.SA !== undefined && <>, S<sub>A</sub> = {fmtS(r.SA)}</>} bei S<sub>min</sub> = {fmtS(r.Smin)}.
+      </p>
+      {r.notes.length > 0 && (
+        <ul className="r-notes">
+          {r.notes.map((x, i) => (
+            <li key={i}>{x.text}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (p: Projekt) => void }) {
+  const w = werkstoff(p);
+  const ergebnisse = p.querschnitte.map((q) => ({ q, ...berechne(p, q) }));
+  const alleOk = ergebnisse.length > 0 && ergebnisse.every((e) => e.result && !e.fehler && e.result.ok);
+  const datum = new Date().toLocaleDateString('de-DE');
+
+  return (
+    <div className="report-wrap">
+      <div className="report-tools no-print">
+        <div className="field">
+          <label htmlFor="bearb">Bearbeiter/in</label>
+          <input id="bearb" value={p.bearbeiter ?? ''} onChange={(e) => onChange({ ...p, bearbeiter: e.target.value })} placeholder="Name, Matrikelnummer" />
+        </div>
+        <div className="field">
+          <label htmlFor="bem">Bemerkung</label>
+          <input id="bem" value={p.bemerkung ?? ''} onChange={(e) => onChange({ ...p, bemerkung: e.target.value })} placeholder="z. B. Konstruktionsübung, Zwischenwelle" />
+        </div>
+        <button className="primary" onClick={() => window.print()}>
+          Drucken / als PDF speichern
+        </button>
+      </div>
+
+      <article className="report">
+        <header className="r-header">
+          <div>
+            <div className="r-muted">Festigkeitsnachweis nach DIN 743</div>
+            <h1 className="r-h1">{p.name}</h1>
+            {p.bemerkung && <div>{p.bemerkung}</div>}
+          </div>
+          <div className="r-meta">
+            {p.bearbeiter && <div>{p.bearbeiter}</div>}
+            <div>{datum}</div>
+          </div>
+        </header>
+
+        <h2 className="r-h2">Bauteil und Werkstoff</h2>
+        <table className="r-kv">
+          <tbody>
+            <tr><td>Bauteil</td><td>{p.art === 'welle' ? 'Welle' : 'Achse'}{p.di > 0 ? `, Hohlwelle d_i = ${n(p.di)} mm` : ''}</td></tr>
+            <tr><td>Werkstoff</td><td>{w.name} ({MATERIAL_GROUP_LABELS[w.group]}), σ<sub>B</sub>(d<sub>B</sub>) = {n(w.sigmaB)} N/mm², σ<sub>S</sub>(d<sub>B</sub>) = {n(w.sigmaS)} N/mm²</td></tr>
+            <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(p.deff)} mm</td></tr>
+            <tr><td>Oberflächenverfestigung</td><td>K<sub>V</sub> = {n(p.KV)}{p.hardLayer ? `, harte Randschicht${p.sigmaBRand ? `, σB,Rand = ${n(p.sigmaBRand)} N/mm²` : ''}` : ''}</td></tr>
+            <tr><td>Mindestsicherheit</td><td>S<sub>min</sub> = {fmtS(p.Smin)}</td></tr>
+            <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07</td></tr>
+          </tbody>
+        </table>
+
+        <h2 className="r-h2">Übersicht</h2>
+        <table className="r-overview">
+          <thead>
+            <tr>
+              <th>Nr.</th>
+              <th>Querschnitt</th>
+              <th>Kerbe</th>
+              <th className="num">d in mm</th>
+              <th className="num">S<sub>D</sub></th>
+              <th className="num">S<sub>F</sub></th>
+              <th>Ergebnis</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ergebnisse.map(({ q, result, fehler }, i) => (
+              <tr key={q.id}>
+                <td>{i + 1}</td>
+                <td>{q.name}</td>
+                <td>{kerbLabel(q.notch.kind)}</td>
+                <td className="num">{n(q.d)}</td>
+                <td className="num">{result && !fehler ? fmtS(result.SD) : '–'}</td>
+                <td className="num">{result && !fehler ? fmtS(result.SF) : '–'}</td>
+                <td>{fehler ? 'unvollständig' : result?.ok ? 'erfüllt' : 'nicht erfüllt'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className={alleOk ? 'r-fazit ok' : 'r-fazit fail'}>
+          {ergebnisse.length === 0
+            ? 'Es sind noch keine Querschnitte angelegt.'
+            : alleOk
+              ? 'Alle Querschnitte erfüllen den Festigkeitsnachweis.'
+              : 'Mindestens ein Querschnitt erfüllt den Nachweis nicht oder ist unvollständig.'}
+        </p>
+
+        {p.querschnitte.map((q, i) => (
+          <Querschnittsbericht key={q.id} p={p} q={q} nr={i + 1} />
+        ))}
+
+        <footer className="r-footer">
+          Erstellt mit dem DIN-743-Rechner. Die Berechnung ersetzt keine fachkundige Prüfung.
+        </footer>
+      </article>
+    </div>
+  );
+}

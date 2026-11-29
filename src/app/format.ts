@@ -1,7 +1,7 @@
 export function fmt(x: number | undefined, digits = 3): string {
   if (x === undefined || Number.isNaN(x)) return '–';
   if (!Number.isFinite(x)) return '∞';
-  return x.toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  return x.toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: 0, useGrouping: false });
 }
 
 export function fmtS(x: number | undefined): string {
