@@ -1,6 +1,8 @@
 # DIN-743-Rechner
 
 Web-App für den Festigkeitsnachweis von Wellen und Achsen nach **DIN 743-1 bis -3** (Ausgaben 2012-12 bzw. 2024-07).
+Online: https://ottoelle.github.io/DIN-743-Calculator/
+
 Gedacht für Studium und Konstruktionsübungen: Eine Welle wird als Projekt angelegt, darunter beliebig viele kritische
 Querschnitte, und die App führt Schritt für Schritt durch den Nachweis.
 
@@ -10,7 +12,7 @@ Querschnitte, und die App führt Schritt für Schritt durch den Nachweis.
 ## Stand
 
 - [x] **Rechenkern** (`src/core`) mit Tests gegen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07
-- [ ] Oberfläche mit Projekt- und Querschnittsverwaltung
+- [x] Oberfläche mit Projekt- und Querschnittsverwaltung (Speicherung im Browser, JSON-Export/-Import)
 - [ ] Hilfen (Skizzen, Diagramme, Erklärungen)
 - [ ] Druckbarer Nachweis
 

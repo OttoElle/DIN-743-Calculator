@@ -1,0 +1,252 @@
+import { useState } from 'react';
+import type { LoadType, Notch } from '../core';
+import { fmt, fmtS } from './format';
+import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
+import { berechne, mittelAmplitude, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { ResultView } from './ResultView';
+import { Badge, Checkbox, NumberField, SelectField } from './ui';
+
+const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
+
+export function SectionEditor(props: { projekt: Projekt; querschnitt: Querschnitt; onChange: (q: Querschnitt) => void }) {
+  const { projekt: p, querschnitt: q } = props;
+  const [schritt, setSchritt] = useState(0);
+  const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
+  const { result, fehler } = berechne(p, q);
+
+  return (
+    <div className="editor">
+      <div className="editor-head">
+        <input className="title-input" aria-label="Name des Querschnitts" value={q.name} onChange={(e) => set({ name: e.target.value })} />
+        <div className="summary">
+          {result && !fehler ? (
+            <>
+              <span>S<sub>D</sub> = {fmtS(result.SD)}</span>
+              <span>S<sub>F</sub> = {fmtS(result.SF)}</span>
+              {result.SA !== undefined && <span>S<sub>A</sub> = {fmtS(result.SA)}</span>}
+              <Badge ok={result.ok}>{result.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}</Badge>
+            </>
+          ) : (
+            <span className="muted">{fehler}</span>
+          )}
+        </div>
+      </div>
+
+      <ol className="steps">
+        {SCHRITTE.map((s, i) => (
+          <li key={s}>
+            <button className={i === schritt ? 'active' : undefined} onClick={() => setSchritt(i)}>
+              <span className="step-nr">{i + 1}</span> {s}
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      <section className="card">
+        {schritt === 0 && <GeometrieSchritt q={q} set={set} />}
+        {schritt === 1 && <OberflaecheSchritt q={q} set={set} />}
+        {schritt === 2 && <BelastungSchritt p={p} q={q} set={set} />}
+        {schritt === 3 && (result && !fehler ? <ResultView result={result} art={p.art} /> : <p className="muted">{fehler}</p>)}
+      </section>
+
+      <div className="step-nav">
+        <button disabled={schritt === 0} onClick={() => setSchritt(schritt - 1)}>
+          ← Zurück
+        </button>
+        {schritt < SCHRITTE.length - 1 && (
+          <button className="primary" onClick={() => setSchritt(schritt + 1)}>
+            Weiter: {SCHRITTE[schritt + 1]} →
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type SetQ = (patch: Partial<Querschnitt>) => void;
+
+function GeometrieSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
+  const n = q.notch;
+  const info = KERBEN.find((k) => k.kind === n.kind)!;
+  const setN = (patch: Partial<Notch>) => set({ notch: { ...n, ...patch } as Notch });
+  const dLabel =
+    n.kind === 'rundnut' || n.kind === 'rechtecknut' ? 'Kerbgrunddurchmesser d' : n.kind === 'freistich' ? 'Durchmesser im Freistichgrund d' : n.kind === 'keilwelle' ? 'Fußkreisdurchmesser d' : 'Durchmesser d';
+
+  return (
+    <>
+      <h3>Kerbform</h3>
+      <div className="kerb-grid" role="radiogroup" aria-label="Kerbform">
+        {KERBEN.map((k) => (
+          <button
+            key={k.kind}
+            role="radio"
+            aria-checked={k.kind === n.kind}
+            className={k.kind === n.kind ? 'kerb active' : 'kerb'}
+            onClick={() => set({ notch: standardKerbe(k.kind, q.d, n) })}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
+      <p className="hint">
+        {info.beschreibung} <span className="ref">{info.quelle}</span>
+      </p>
+
+      <h3>Abmessungen</h3>
+      <div className="grid">
+        <NumberField label={dLabel} unit="mm" value={q.d} min={0} onChange={(d) => set({ d })} hint="Durchmesser im Nachweisquerschnitt; auf ihn beziehen sich die Nennspannungen." />
+        {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} hint={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm`} />}
+        {'r' in n && <NumberField label={n.kind === 'rechtecknut' ? 'Radius im Nutgrund r' : 'Kerbradius r'} unit="mm" value={n.r} min={0} onChange={(r) => setN({ r })} />}
+        {n.kind === 'rechtecknut' && <NumberField label="Nutbreite m" unit="mm" value={n.m} min={0} onChange={(m) => setN({ m })} />}
+        {n.kind === 'querbohrung' && <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} />}
+        {n.kind === 'passfeder' && (
+          <SelectField label="Anzahl Passfedern" value={n.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => setN({ anzahl })} />
+        )}
+        {n.kind === 'keilwelle' && (
+          <SelectField
+            label="Profil"
+            value={n.profil}
+            options={[
+              { value: 'keilwelle', label: 'Keilwelle' },
+              { value: 'kerbzahnwelle', label: 'Kerbzahnwelle' },
+              { value: 'zahnwelle', label: 'Zahnwelle (Evolvente)' },
+            ]}
+            onChange={(profil) => setN({ profil })}
+          />
+        )}
+        <NumberField label="Lage auf der Welle (optional)" unit="mm" value={q.position} onChange={(position) => set({ position })} />
+      </div>
+      {(n.kind === 'formzahl' || n.kind === 'kerbwirkungszahl') && <EigeneWerte q={q} set={set} />}
+    </>
+  );
+}
+
+function EigeneWerte({ q, set }: { q: Querschnitt; set: SetQ }) {
+  const n = q.notch;
+  const loads: LoadType[] = ['zd', 'b', 't'];
+  if (n.kind === 'formzahl') {
+    return (
+      <>
+        <div className="grid three">
+          {loads.map((l) => (
+            <NumberField key={'a' + l} label={`α ${BEANSPRUCHUNG[l]}`} value={n.alpha[l]} min={1} onChange={(v) => set({ notch: { ...n, alpha: { ...n.alpha, [l]: v } } })} />
+          ))}
+          {loads.map((l) => (
+            <NumberField key={'g' + l} label={`G′ ${BEANSPRUCHUNG[l]}`} unit="1/mm" value={n.G[l]} min={0} onChange={(v) => set({ notch: { ...n, G: { ...n.G, [l]: v } } })} />
+          ))}
+        </div>
+        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
+      </>
+    );
+  }
+  if (n.kind === 'kerbwirkungszahl') {
+    return (
+      <>
+        <div className="grid three">
+          {loads.map((l) => (
+            <NumberField key={l} label={`β ${BEANSPRUCHUNG[l]}`} value={n.beta[l]} min={1} onChange={(v) => set({ notch: { ...n, beta: { ...n.beta, [l]: v } } })} />
+          ))}
+        </div>
+        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
+      </>
+    );
+  }
+  return null;
+}
+
+const RZ_TYPISCH = [
+  { label: 'geschliffen', Rz: 3.2 },
+  { label: 'feingedreht', Rz: 6.3 },
+  { label: 'geschlichtet', Rz: 16 },
+  { label: 'gedreht', Rz: 25 },
+  { label: 'Walzhaut', Rz: 200 },
+];
+
+function OberflaecheSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
+  const exp = ['passfeder', 'pressverband', 'keilwelle'].includes(q.notch.kind);
+  return (
+    <>
+      <h3>Oberflächenrauheit im Kerbgrund</h3>
+      <div className="grid">
+        <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} />
+      </div>
+      <div className="chips">
+        {RZ_TYPISCH.map((t) => (
+          <button key={t.label} className={q.oberflaeche.Rz === t.Rz ? 'chip active' : 'chip'} onClick={() => set({ oberflaeche: { Rz: t.Rz } })}>
+            {t.label} ({fmt(t.Rz)} µm)
+          </button>
+        ))}
+      </div>
+      {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}
+      <p className="hint">Oberflächenverfestigung und Randschicht werden für das ganze Bauteil in der Projektansicht festgelegt.</p>
+    </>
+  );
+}
+
+function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; onChange: (l: LastEingabe) => void; verlaeufe: typeof VERLAEUFE }) {
+  const l = props.last;
+  const hilfe = VERLAEUFE.find((v) => v.v === l.verlauf)?.hilfe;
+  const { m, a } = mittelAmplitude(l);
+  return (
+    <div className="last">
+      <h4>{props.titel}</h4>
+      <div className="grid">
+        <SelectField label="Verlauf" value={l.verlauf} options={props.verlaeufe.map((v) => ({ value: v.v, label: v.label }))} onChange={(verlauf) => props.onChange({ ...l, verlauf })} hint={hilfe} />
+        {l.verlauf === 'allgemein' ? (
+          <>
+            <NumberField label="Mittelwert" unit={props.einheit} value={l.mittel} onChange={(mittel) => props.onChange({ ...l, mittel })} />
+            <NumberField label="Amplitude" unit={props.einheit} value={l.amplitude} min={0} onChange={(amplitude) => props.onChange({ ...l, amplitude })} />
+          </>
+        ) : l.verlauf !== 'keine' ? (
+          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} />
+        ) : null}
+      </div>
+      {l.verlauf !== 'keine' && (
+        <p className="hint">
+          Mittelwert {fmt(m)} {props.einheit}, Amplitude {fmt(a)} {props.einheit}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
+  const setL = (k: keyof Querschnitt['lasten']) => (l: LastEingabe) => set({ lasten: { ...q.lasten, [k]: l } });
+  const ohneUmlauf = VERLAEUFE.filter((v) => v.v !== 'umlaufend');
+  return (
+    <>
+      <p className="hint">
+        Schnittgrößen im Querschnitt. Bei einer drehenden Welle mit ruhender Querkraft ist das Biegemoment eine Umlaufbiegung, also
+        eine reine Wechselbelastung.
+      </p>
+      <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} />
+      {p.art === 'welle' ? (
+        <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} />
+      ) : (
+        <p className="hint">Achse: Torsion wird nicht berücksichtigt.</p>
+      )}
+      <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} />
+
+      <h3>Maximalbelastung und Beanspruchungsfall</h3>
+      <div className="grid">
+        <NumberField
+          label="Faktor für Maximalbelastung"
+          value={q.stossfaktor}
+          min={1}
+          onChange={(stossfaktor) => set({ stossfaktor })}
+          hint="Maximalwert = Faktor · (|Mittelwert| + Amplitude), z. B. Anfahr- oder Stoßfaktor. Er geht in den Nachweis gegen bleibende Verformung ein."
+        />
+        <SelectField
+          label="Beanspruchungsfall"
+          value={q.lastfall}
+          options={[
+            { value: 2, label: 'Fall 2: Verhältnis Mittel-/Ausschlagspannung konstant' },
+            { value: 1, label: 'Fall 1: Mittelspannung konstant' },
+          ]}
+          onChange={(lastfall) => set({ lastfall })}
+          hint="Fall 2 gilt, wenn alle Lasten bei Überlast gemeinsam steigen, was bei Getriebewellen üblich ist. Im Zweifel ist Fall 2 bei nicht negativer Mittelspannung zulässig (DIN 743-1, 4.3)."
+        />
+      </div>
+    </>
+  );
+}
