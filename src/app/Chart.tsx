@@ -108,6 +108,20 @@ export function sample(f: (x: number) => number, x0: number, x1: number, n = 80)
   return pts;
 }
 
+/** Achsbeschriftung mit Pfeil in Richtung steigender Werte (bei der y-Achse nach oben) */
+function AchsTitel({ x, y, text, pfeil, drehen }: { x: number; y: number; text: string; pfeil: string; drehen?: boolean }) {
+  // Text und Pfeil gemeinsam zentrieren, damit der Pfeil nicht aus dem Bild ragt
+  const halb = (text.length * 5.6) / 2;
+  const tx = x - 12.5;
+  const x0 = tx + halb + 5;
+  return (
+    <g transform={drehen ? `rotate(-90 ${x} ${y})` : undefined}>
+      <text x={tx} y={y} textAnchor="middle">{text}</text>
+      <line className="axis-arrow" x1={x0} y1={y - 4} x2={x0 + 20} y2={y - 4} markerEnd={pfeil} />
+    </g>
+  );
+}
+
 export function LineChart(props: {
   series: Series[];
   markers?: Marker[];
@@ -159,8 +173,8 @@ export function LineChart(props: {
         ))}
         <line className="axis-line" x1={PAD.l} x2={W - PAD.r} y1={H - PAD.b} y2={H - PAD.b} />
         <line className="axis-line" x1={PAD.l} x2={PAD.l} y1={PAD.t} y2={H - PAD.b} />
-        <text x={(PAD.l + W - PAD.r) / 2} y={H - 4} textAnchor="middle">{props.xLabel}</text>
-        <text x={11} y={(PAD.t + H - PAD.b) / 2} textAnchor="middle" transform={`rotate(-90 11 ${(PAD.t + H - PAD.b) / 2})`}>{props.yLabel}</text>
+        <AchsTitel x={(PAD.l + W - PAD.r) / 2} y={H - 4} text={props.xLabel} pfeil={`url(#${clipId}-pfeil)`} />
+        <AchsTitel x={11} y={(PAD.t + H - PAD.b) / 2} text={props.yLabel} pfeil={`url(#${clipId}-pfeil)`} drehen />
         <g clipPath={`url(#${clipId})`}>
           {props.series.map((s) => (
             <polyline
@@ -196,10 +210,10 @@ export function LineChart(props: {
               const dx = p.cx - mx;
               const dy = p.cy - my;
               const len = Math.hypot(dx, dy) || 1;
-              const ex = p.cx - (dx / len) * 8;
-              const ey = p.cy - (dy / len) * 8;
+              const ex = p.cx - (dx / len) * 6;
+              const ey = p.cy - (dy / len) * 6;
               if (Math.hypot(ex - ax, ey - ay) > 4)
-                pfeil = <line className="marker-arrow" x1={ax} y1={ay} x2={ex} y2={ey} markerEnd={`url(#${clipId}-pfeil)`} />;
+                pfeil = <line className="marker-arrow" x1={ax} y1={ay} x2={ex} y2={ey} />;
             }
             return (
               <g key={i}>
