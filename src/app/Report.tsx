@@ -2,6 +2,7 @@
  * Druckbarer Festigkeitsnachweis einer Welle mit Rechengang und eingesetzten Zahlenwerten.
  */
 import type { ReactNode } from 'react';
+import { Icon } from './Icons';
 import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
@@ -300,7 +301,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
           <input id="bem" value={p.bemerkung ?? ''} onChange={(e) => onChange({ ...p, bemerkung: e.target.value })} placeholder="z. B. Konstruktionsübung, Zwischenwelle" />
         </div>
         <button className="primary" onClick={() => window.print()}>
-          Drucken / als PDF speichern
+          <Icon name="print" /> Drucken / als PDF speichern
         </button>
       </div>
 

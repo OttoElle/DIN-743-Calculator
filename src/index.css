@@ -261,3 +261,19 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .sketch .bore-line { stroke: #9aa7b8; stroke-width: 0.8; }
 .sketch .teeth { fill: #c9d4e3; stroke: none; }
 .sketch .root-line { fill: none; stroke: #3b4654; stroke-width: 0.9; }
+
+/* Abgeleitete Werte */
+.derived { margin-top: 1.1rem; border-top: 1px dashed var(--border); padding-top: 0.75rem; }
+.derived-head { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.4rem; }
+.derived-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.dchip { font-size: 0.82rem; padding: 0.18rem 0.55rem; border-radius: 6px; background: var(--bg); border-color: transparent; font-variant-numeric: tabular-nums; }
+.dchip:hover { border-color: var(--accent); }
+.dchip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.dchip-sym { font-weight: 600; }
+.derived-detail { margin-top: 0.5rem; padding: 0.55rem 0.75rem; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 6px 6px 0; font-size: 0.88rem; font-variant-numeric: tabular-nums; display: grid; gap: 0.2rem; }
+
+/* Icons in Schaltflächen */
+button:has(> .icon), a.button:has(> .icon) { display: inline-flex; align-items: center; gap: 0.4rem; }
+.add-card:has(> .icon) { display: flex; justify-content: center; }
+.icon { flex: none; }
+.derived + .fold-actions { margin-top: 1rem; }

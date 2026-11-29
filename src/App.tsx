@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './app/Icons';
 import { HelpProvider, HelpToggle } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { ProjectView } from './app/ProjectView';
@@ -106,9 +107,11 @@ function AppInner() {
               </p>
               <div className="actions">
                 <button className="primary" onClick={neu}>
-                  + Neue Welle
+                  <Icon name="plus" /> Neue Welle
                 </button>
-                <button onClick={() => fileRef.current?.click()}>Projektdatei öffnen</button>
+                <button onClick={() => fileRef.current?.click()}>
+                  <Icon name="import" /> Projektdatei importieren
+                </button>
                 <input
                   ref={fileRef}
                   type="file"

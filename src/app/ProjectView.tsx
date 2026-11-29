@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Icon } from './Icons';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
+import { DerivedBar, werkstoffItems } from './Derived';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
@@ -68,11 +70,13 @@ export function ProjectView(props: {
         <h1>{p.name || 'Unbenannt'}</h1>
         <div className="actions">
           <a className="button primary" href={`#/p/${p.id}/bericht`}>
-            Bericht / PDF
+            <Icon name="report" /> Bericht / PDF
           </a>
-          <button onClick={() => exportiere(p)}>Exportieren</button>
+          <button onClick={() => exportiere(p)} title="Projekt als Datei speichern">
+            <Icon name="export" /> Exportieren
+          </button>
           <button className="danger" onClick={() => window.confirm(`Projekt „${p.name}“ löschen?`) && props.onDelete()}>
-            Löschen
+            <Icon name="trash" /> Löschen
           </button>
         </div>
       </div>
@@ -205,12 +209,13 @@ export function ProjectView(props: {
             )}
           </div>
         </div>
+            <DerivedBar items={werkstoffItems(w, p.deff)} />
             <div className="fold-actions">
               <button className="primary" onClick={() => {
                 setWelleOffen(false);
                 if (p.querschnitte.length === 0) addQuerschnitt();
               }}>
-                {p.querschnitte.length === 0 ? '✓ Übernehmen und ersten Querschnitt anlegen' : '✓ Übernehmen'}
+                <Icon name="check" /> {p.querschnitte.length === 0 ? 'Übernehmen und ersten Querschnitt anlegen' : 'Übernehmen'}
               </button>
             </div>
           </div>
@@ -246,7 +251,7 @@ export function ProjectView(props: {
       ))}
 
       <button className="add-card" onClick={addQuerschnitt}>
-        + {p.querschnitte.length === 0 ? 'Ersten Querschnitt hinzufügen' : 'Weiteren Querschnitt hinzufügen'}
+        <Icon name="plus" /> {p.querschnitte.length === 0 ? 'Ersten Querschnitt hinzufügen' : 'Weiteren Querschnitt hinzufügen'}
       </button>
     </div>
   );
@@ -305,12 +310,12 @@ function QuerschnittKarte(props: {
           <Uebersicht p={p} q={q} />
           <div className="fold-actions">
             <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
-              Schritte anzeigen und bearbeiten
+              <Icon name="edit" /> Schritte anzeigen und bearbeiten
             </button>
-            <button onClick={() => props.onMove(-1)} disabled={props.first}>↑ nach oben</button>
-            <button onClick={() => props.onMove(1)} disabled={props.last}>↓ nach unten</button>
-            <button onClick={props.onDuplicate}>Kopieren</button>
-            <button className="danger" onClick={props.onRemove}>Löschen</button>
+            <button onClick={() => props.onMove(-1)} disabled={props.first} title="Nach oben verschieben"><Icon name="up" /> Nach oben</button>
+            <button onClick={() => props.onMove(1)} disabled={props.last} title="Nach unten verschieben"><Icon name="down" /> Nach unten</button>
+            <button onClick={props.onDuplicate}><Icon name="copy" /> Kopieren</button>
+            <button className="danger" onClick={props.onRemove}><Icon name="trash" /> Löschen</button>
           </div>
         </div>
       )}

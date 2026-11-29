@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { Icon } from './Icons';
 import { K1, type LoadType, type Notch } from '../core';
 import { GroessenDiagramm, HaighDiagramm, KerbDiagramm, RauheitDiagramm } from './Diagrams';
 import { Collapsible, Explain } from './help';
 import { NotchSketch } from './Sketch';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
+import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
 import { berechne, mittelAmplitude, pruefeEingaben, werkstoff, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { Checkbox, NumberField, SelectField } from './ui';
@@ -93,11 +95,11 @@ export function SectionWizard(props: {
 
         <div className="step-nav">
           <button disabled={schritt === 0} onClick={() => setSchritt(schritt - 1)}>
-            ← Zurück
+            <Icon name="left" /> Zurück
           </button>
           {schritt < SCHRITTE.length - 1 ? (
             <button className="primary" onClick={() => setSchritt(schritt + 1)}>
-              Weiter: {SCHRITTE[schritt + 1]} →
+              Weiter: {SCHRITTE[schritt + 1]} <Icon name="right" />
             </button>
           ) : (
             <button
@@ -108,7 +110,7 @@ export function SectionWizard(props: {
                 props.onConfirm();
               }}
             >
-              ✓ Querschnitt bestätigen
+              <Icon name="check" /> Querschnitt bestätigen
             </button>
           )}
         </div>
@@ -187,6 +189,7 @@ function GeometrieSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
           </div>
         </Collapsible>
       )}
+      <AbgeleitetGeo p={p} q={q} />
     </>
   );
 }
@@ -257,6 +260,7 @@ function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: Se
           <RauheitDiagramm Rz={q.oberflaeche.Rz} sigmaBd={festigkeiten(p).sigmaBd} />
         </Collapsible>
       )}
+      <Abgeleitet p={p} q={q} build={oberflaecheItems} />
     </>
   );
 }
@@ -326,6 +330,21 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
           hint="Fall 2 gilt, wenn alle Lasten bei Überlast gemeinsam steigen, was bei Getriebewellen üblich ist. Im Zweifel ist Fall 2 bei nicht negativer Mittelspannung zulässig (DIN 743-1, 4.3)."
         />
       </div>
+      <AbgeleitetLast p={p} q={q} />
     </>
   );
+}
+
+function Abgeleitet({ p, q, build }: { p: Projekt; q: Querschnitt; build: typeof oberflaecheItems }) {
+  const { result } = berechne(p, q);
+  if (!result) return null;
+  return <DerivedBar items={build(p, q, result)} />;
+}
+
+function AbgeleitetGeo({ p, q }: { p: Projekt; q: Querschnitt }) {
+  return <Abgeleitet p={p} q={q} build={geometrieItems} />;
+}
+
+function AbgeleitetLast({ p, q }: { p: Projekt; q: Querschnitt }) {
+  return <Abgeleitet p={p} q={q} build={(pp, _q, r) => belastungItems(pp, r)} />;
 }
