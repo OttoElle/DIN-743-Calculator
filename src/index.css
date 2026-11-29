@@ -19,24 +19,6 @@
   line-height: 1.5;
   color: var(--text);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171b;
-    --surface: #1d2126;
-    --text: #e6e9ed;
-    --muted: #9aa5b1;
-    --border: #343a42;
-    --accent: #6ea2ff;
-    --accent-soft: #1d2a40;
-    --ok: #5fd08f;
-    --ok-soft: #173326;
-    --fail: #ff8a80;
-    --fail-soft: #3a1d1b;
-    --warn: #f0c060;
-    --warn-soft: #3a2f14;
-    color-scheme: dark;
-  }
-}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
 h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 0.75rem; }
@@ -83,7 +65,6 @@ button { padding: 0.4rem 0.8rem; border: 1px solid var(--border); background: va
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-@media (prefers-color-scheme: dark) { button.primary { color: #0d1520; } }
 button.danger { color: var(--fail); }
 button.link { border: none; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-weight: 600; }
 
@@ -142,3 +123,40 @@ th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
   .values td:first-child { min-width: 160px; }
   .result-value { font-size: 1.6rem; }
 }
+
+/* Erklärungen */
+.help-toggle { margin-left: auto; display: flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+.help-toggle button { padding: 0.2rem 0.6rem; font-size: 0.82rem; border-radius: 999px; }
+.help-toggle button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.field-label { display: flex; align-items: center; gap: 0.35rem; margin-bottom: 0.25rem; }
+.field-label label { font-weight: 600; font-size: 0.88rem; }
+.info-btn { display: inline-grid; place-items: center; width: 1.15rem; height: 1.15rem; padding: 0; border-radius: 50%; font-size: 0.72rem; font-weight: 700; font-style: italic; font-family: Georgia, serif; color: var(--accent); border-color: var(--accent); line-height: 1; flex: none; }
+.info-btn.open { background: var(--accent); color: #fff; }
+.explain { background: var(--accent-soft); border-radius: 6px; padding: 0.55rem 0.75rem; font-size: 0.86rem; margin: 0.5rem 0; }
+.explain-compact { margin: 0.4rem 0; font-size: 0.85rem; }
+.collapsible { border: 1px solid var(--border); border-radius: var(--radius); margin: 0.75rem 0; }
+.collapsible > summary { cursor: pointer; padding: 0.5rem 0.75rem; font-weight: 600; font-size: 0.9rem; }
+.collapsible-body { padding: 0 0.75rem 0.75rem; }
+
+/* Skizzen und Diagramme */
+.geo-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 1.25rem; align-items: start; }
+@media (max-width: 760px) { .geo-layout { grid-template-columns: 1fr; } }
+.sketch { width: 100%; height: auto; background: var(--bg); border-radius: var(--radius); }
+.sketch .body { fill: #dfe6f0; stroke: #3b4654; stroke-width: 1.5; }
+.sketch .hub { fill: none; stroke: #8792a2; stroke-width: 1.2; stroke-dasharray: 5 3; }
+.sketch .axis { stroke: #8792a2; stroke-width: 1; stroke-dasharray: 10 3 2 3; }
+.sketch .dim { stroke: var(--accent); stroke-width: 1; fill: none; }
+.sketch .dim-text { fill: var(--accent); font-size: 12px; font-weight: 600; }
+.sketch .mark { stroke: var(--fail); stroke-width: 1.5; fill: none; }
+.chart { width: 100%; height: auto; }
+.chart .grid-line { stroke: var(--border); stroke-width: 1; }
+.chart .axis-line { stroke: var(--muted); stroke-width: 1; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .series { fill: none; stroke-width: 2; }
+.chart .marker { stroke: #fff; stroke-width: 1.5; }
+.chart .marker-label { fill: var(--text); font-size: 11px; font-weight: 600; }
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); margin-top: 0.3rem; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 0.35rem; border-radius: 2px; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 460px)); gap: 1rem; }
+.collapsible-body > figure { max-width: 460px; }
+.chart-title { font-size: 0.85rem; font-weight: 600; margin: 0 0 0.25rem; }

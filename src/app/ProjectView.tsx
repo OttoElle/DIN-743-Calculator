@@ -1,5 +1,7 @@
 import { MATERIALS, MATERIAL_GROUP_LABELS, K1, type MaterialGroup } from '../core';
+import { K1Diagramm } from './Diagrams';
 import { fmt, fmtS } from './format';
+import { Collapsible, Explain } from './help';
 import { kerbLabel } from './labels';
 import { berechne, exportiere, neuerQuerschnitt, uid, werkstoff, type Projekt, type Querschnitt } from './model';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
@@ -119,6 +121,13 @@ export function ProjectView(props: {
             }
           />
         </div>
+        <Collapsible summary="Diagramm zum technologischen Größeneinfluss">
+          <Explain>
+            Große Querschnitte lassen sich beim Vergüten oder Härten weniger gut durchhärten. Die Festigkeitswerte aus DIN 743-3
+            gelten für den Bezugsdurchmesser und werden deshalb mit K<sub>1</sub> abgemindert.
+          </Explain>
+          <K1Diagramm deff={p.deff} group={w.group} />
+        </Collapsible>
         {p.werkstoffName === 'eigener' && (
           <div className="grid sub">
             <div className="field">
@@ -168,11 +177,12 @@ export function ProjectView(props: {
             + Querschnitt
           </button>
         </div>
+        <Explain>
+          Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
+          Passfedernuten, Sicherungsringnuten und Stellen mit großem Biegemoment.
+        </Explain>
         {p.querschnitte.length === 0 ? (
-          <p className="empty">
-            Lege für jede gefährdete Stelle der Welle einen Querschnitt an, etwa an Absätzen, Passfedernuten, Sicherungsringnuten
-            und Stellen mit großem Biegemoment.
-          </p>
+          <p className="empty">Noch keine Querschnitte angelegt.</p>
         ) : (
           <div className="table-wrap">
             <table className="sections">

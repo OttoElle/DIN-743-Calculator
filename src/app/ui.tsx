@@ -1,16 +1,23 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt, parseZahl } from './format';
+import { InfoButton, useHelp } from './help';
 
 export function Field(props: { label: ReactNode; unit?: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
   const id = useId();
+  const { ausfuehrlich } = useHelp();
+  const [open, setOpen] = useState(false);
+  const showHint = props.hint && (ausfuehrlich || open);
   return (
     <div className="field">
-      <label htmlFor={id}>{props.label}</label>
+      <div className="field-label">
+        <label htmlFor={id}>{props.label}</label>
+        {props.hint && !ausfuehrlich && <InfoButton open={open} onClick={() => setOpen(!open)} />}
+      </div>
       <div className="field-input">
         {props.children(id)}
         {props.unit && <span className="unit">{props.unit}</span>}
       </div>
-      {props.hint && <p className="hint">{props.hint}</p>}
+      {showHint && <p className="hint">{props.hint}</p>}
     </div>
   );
 }

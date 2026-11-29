@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { HelpProvider, HelpToggle } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { ProjectView } from './app/ProjectView';
 import { SectionEditor } from './app/SectionEditor';
@@ -22,6 +23,14 @@ function useRoute(): [{ pid?: string; qid?: string }, (pid?: string, qid?: strin
 }
 
 export default function App() {
+  return (
+    <HelpProvider>
+      <AppInner />
+    </HelpProvider>
+  );
+}
+
+function AppInner() {
   const [projekte, setProjekte] = useState<Projekt[]>(laden);
   const [route, go] = useRoute();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -70,6 +79,7 @@ export default function App() {
             </>
           )}
         </nav>
+        <HelpToggle />
       </header>
 
       <main className="content">

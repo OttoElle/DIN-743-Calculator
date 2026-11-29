@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import type { LoadType, Notch } from '../core';
+import { K1, type LoadType, type Notch } from '../core';
+import { GroessenDiagramm, HaighDiagramm, KerbDiagramm, RauheitDiagramm } from './Diagrams';
+import { Collapsible, Explain } from './help';
+import { NotchSketch } from './Sketch';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
-import { berechne, mittelAmplitude, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { berechne, mittelAmplitude, werkstoff, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
@@ -43,10 +46,29 @@ export function SectionEditor(props: { projekt: Projekt; querschnitt: Querschnit
       </ol>
 
       <section className="card">
-        {schritt === 0 && <GeometrieSchritt q={q} set={set} />}
-        {schritt === 1 && <OberflaecheSchritt q={q} set={set} />}
+        {schritt === 0 && <GeometrieSchritt p={p} q={q} set={set} />}
+        {schritt === 1 && <OberflaecheSchritt p={p} q={q} set={set} />}
         {schritt === 2 && <BelastungSchritt p={p} q={q} set={set} />}
-        {schritt === 3 && (result && !fehler ? <ResultView result={result} art={p.art} /> : <p className="muted">{fehler}</p>)}
+        {schritt === 3 &&
+          (result && !fehler ? (
+            <>
+              <ResultView result={result} art={p.art} />
+              <Collapsible summary="Dauerfestigkeitsschaubild">
+                <Explain>
+                  Die Kurve zeigt, welche Spannungsamplitude das Bauteil bei einer bestimmten Mittelspannung dauerhaft erträgt. Je
+                  weiter der rote Betriebspunkt unter der Kurve liegt, desto größer ist die Sicherheit. Bei großer Mittelspannung
+                  begrenzt die Fließgrenze die Kurve.
+                </Explain>
+                <div className="chart-grid">
+                  {(['b', 't', 'zd'] as LoadType[]).map((l) => (
+                    <HaighDiagramm key={l} result={result} load={l} />
+                  ))}
+                </div>
+              </Collapsible>
+            </>
+          ) : (
+            <p className="muted">{fehler}</p>
+          ))}
       </section>
 
       <div className="step-nav">
@@ -65,7 +87,12 @@ export function SectionEditor(props: { projekt: Projekt; querschnitt: Querschnit
 
 type SetQ = (patch: Partial<Querschnitt>) => void;
 
-function GeometrieSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
+function festigkeiten(p: Projekt) {
+  const w = werkstoff(p);
+  return { sigmaBd: K1(p.deff, w.group, 'B') * w.sigmaB, sigmaSd: K1(p.deff, w.group, 'S') * w.sigmaS };
+}
+
+function GeometrieSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
   const n = q.notch;
   const info = KERBEN.find((k) => k.kind === n.kind)!;
   const setN = (patch: Partial<Notch>) => set({ notch: { ...n, ...patch } as Notch });
@@ -88,11 +115,12 @@ function GeometrieSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
           </button>
         ))}
       </div>
-      <p className="hint">
+      <Explain title={`Zur Kerbform ${info.label}`}>
         {info.beschreibung} <span className="ref">{info.quelle}</span>
-      </p>
+      </Explain>
 
       <h3>Abmessungen</h3>
+      <div className="geo-layout">
       <div className="grid">
         <NumberField label={dLabel} unit="mm" value={q.d} min={0} onChange={(d) => set({ d })} hint="Durchmesser im Nachweisquerschnitt; auf ihn beziehen sich die Nennspannungen." />
         {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} hint={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm`} />}
@@ -116,7 +144,17 @@ function GeometrieSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
         )}
         <NumberField label="Lage auf der Welle (optional)" unit="mm" value={q.position} onChange={(position) => set({ position })} />
       </div>
+      <NotchSketch notch={n} d={q.d} />
+      </div>
       {(n.kind === 'formzahl' || n.kind === 'kerbwirkungszahl') && <EigeneWerte q={q} set={set} />}
+      {q.d > 0 && (
+        <Collapsible summary="Diagramme zu Kerbe und Größeneinfluss">
+          <div className="chart-grid">
+            <KerbDiagramm notch={n} d={q.d} {...festigkeiten(p)} />
+            <GroessenDiagramm d={q.d} />
+          </div>
+        </Collapsible>
+      )}
     </>
   );
 }
@@ -162,7 +200,7 @@ const RZ_TYPISCH = [
   { label: 'Walzhaut', Rz: 200 },
 ];
 
-function OberflaecheSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
+function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
   const exp = ['passfeder', 'pressverband', 'keilwelle'].includes(q.notch.kind);
   return (
     <>
@@ -178,7 +216,15 @@ function OberflaecheSchritt({ q, set }: { q: Querschnitt; set: SetQ }) {
         ))}
       </div>
       {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}
-      <p className="hint">Oberflächenverfestigung und Randschicht werden für das ganze Bauteil in der Projektansicht festgelegt.</p>
+      <Explain>
+        Raue Oberflächen wirken wie viele kleine Kerben und senken die Dauerfestigkeit. Der Einfluss wächst mit der Festigkeit des
+        Werkstoffs. Oberflächenverfestigung und Randschicht werden für das ganze Bauteil in der Projektansicht festgelegt.
+      </Explain>
+      {!exp && (
+        <Collapsible summary="Diagramm zum Rauheitsfaktor">
+          <RauheitDiagramm Rz={q.oberflaeche.Rz} sigmaBd={festigkeiten(p).sigmaBd} />
+        </Collapsible>
+      )}
     </>
   );
 }
@@ -215,10 +261,11 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
   const ohneUmlauf = VERLAEUFE.filter((v) => v.v !== 'umlaufend');
   return (
     <>
-      <p className="hint">
-        Schnittgrößen im Querschnitt. Bei einer drehenden Welle mit ruhender Querkraft ist das Biegemoment eine Umlaufbiegung, also
-        eine reine Wechselbelastung.
-      </p>
+      <Explain>
+        Gesucht sind die Schnittgrößen im Querschnitt, also Biegemoment, Torsionsmoment und Längskraft an dieser Stelle der Welle.
+        Bei einer drehenden Welle mit ruhender Querkraft (z. B. Zahnkraft) ist das Biegemoment eine Umlaufbiegung, also eine reine
+        Wechselbelastung.
+      </Explain>
       <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} />
       {p.art === 'welle' ? (
         <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} />
