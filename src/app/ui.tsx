@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { fmt, parseZahl } from './format';
+import { fmt } from './format';
+import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
 import { InfoButton, useInfo } from './help';
 
 export function Field(props: {
@@ -109,14 +110,16 @@ export function NumberField(props: {
   /** Auswahltabelle für den Wert */
   tabelle?: Wertetabelle;
 }) {
-  const [text, setText] = useState(props.value === undefined ? '' : fmt(props.value, 6).replace(/\./g, ''));
+  const zeige = (v: number | undefined) => (v === undefined ? '' : fmt(v, 6));
+  const [text, setText] = useState(zeige(props.value));
+  const [fokus, setFokus] = useState(false);
   useEffect(() => {
-    const current = parseZahl(text);
-    if (props.value !== undefined && current !== props.value) setText(fmt(props.value, 6).replace(/\./g, ''));
+    if (fokus) return;
+    if (props.value !== undefined && rechne(text) !== props.value) setText(zeige(props.value));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.value]);
-  const v = parseZahl(text);
-  const invalid = text !== '' && (Number.isNaN(v) || (props.min !== undefined && v < props.min));
+  const v = rechne(text);
+  const invalid = text.trim() !== '' && (Number.isNaN(v) || (props.min !== undefined && v < props.min));
   return (
     <Field
       label={props.label}
@@ -143,10 +146,23 @@ export function NumberField(props: {
           inputMode="decimal"
           className={invalid ? 'invalid' : undefined}
           value={text}
+          title={fokus ? undefined : termFuer(props.value) ? `= ${termFuer(props.value)}` : undefined}
+          onFocus={() => {
+            setFokus(true);
+            const t = termFuer(props.value);
+            if (t && rechne(t) === props.value) setText(t);
+          }}
+          onBlur={() => {
+            setFokus(false);
+            const n = rechne(text);
+            if (Number.isNaN(n)) return;
+            if (istAusdruck(text)) merkeTerm(text, n);
+            setText(zeige(n));
+          }}
           onChange={(e) => {
             setText(e.target.value);
-            const n = parseZahl(e.target.value);
-            if (e.target.value.trim() !== '' && !Number.isNaN(n)) props.onChange(n);
+            const n = rechne(e.target.value);
+            if (!Number.isNaN(n)) props.onChange(n);
           }}
         />
       )}

@@ -30,6 +30,7 @@ export function SectionWizard(props: {
   querschnitt: Querschnitt;
   onChange: (q: Querschnitt) => void;
   onConfirm: () => void;
+  naechster?: string;
 }) {
   const { projekt: p, querschnitt: q } = props;
   const status = schrittStatus(p, q);
@@ -113,7 +114,7 @@ export function SectionWizard(props: {
                 props.onConfirm();
               }}
             >
-              <Icon name="check" /> Querschnitt bestätigen
+              <Icon name="check" /> {props.naechster ? <>Bestätigen, weiter zu „{props.naechster}“</> : 'Querschnitt bestätigen'}
             </button>
           )}
         </div>

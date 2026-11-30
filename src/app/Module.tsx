@@ -272,13 +272,28 @@ export function ModulKopf({ p, m, children }: { p: Projekt; m: Modul; children?:
         <Icon name={info.icon} size={22} /> {info.titel}
         <span className="muted modul-welle">{p.name}</span>
       </h1>
-      <div className="actions">
-        {children}
-        <a className="button" href={href(p.id)}>
-          <Icon name="left" /> Zur Welle
-        </a>
-      </div>
+      <div className="actions">{children}</div>
     </div>
+  );
+}
+
+/** Fertig und Verwerfen: Eingaben werden sofort gespeichert, „Verwerfen“ stellt den Stand beim Öffnen wieder her */
+export function ModulAktionen({ p, geaendert, onVerwerfen }: { p: Projekt; geaendert: boolean; onVerwerfen: () => void }) {
+  return (
+    <>
+      <button
+        disabled={!geaendert}
+        title="Alle Änderungen seit dem Öffnen dieser Seite zurücknehmen"
+        onClick={() => {
+          if (window.confirm('Alle Änderungen seit dem Öffnen dieser Seite verwerfen?')) onVerwerfen();
+        }}
+      >
+        <Icon name="verwerfen" /> Verwerfen
+      </button>
+      <a className="button primary" href={href(p.id)} title="Änderungen sind gespeichert, zurück zur Welle">
+        <Icon name="check" /> Fertig
+      </a>
+    </>
   );
 }
 

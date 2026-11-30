@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
@@ -7,7 +7,7 @@ import { beispielProjekt, importiere, laden, neuesProjekt, speichern, type Proje
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
 import { GestaltungSeite } from './app/GestaltungView';
-import { href, MODULE, ModulKopf, modulTitel, ProjektListe, WellenSeite, type Modul } from './app/Module';
+import { href, MODULE, ModulAktionen, ModulKopf, modulTitel, ProjektListe, WellenSeite, type Modul } from './app/Module';
 import { Report } from './app/Report';
 
 type Route = { pid?: string; modul?: Modul; qid?: string; bericht?: boolean };
@@ -160,9 +160,24 @@ export default function App() {
 function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qid?: string; onChange: (p: Projekt) => void }) {
   const set = (patch: Partial<Projekt>) => onChange({ ...p, ...patch });
   const fehlt = (modul === 'entwurf' && !p.entwurf) || (modul === 'gestaltung' && !p.gestaltung);
+  // Stand beim Öffnen, für „Verwerfen“
+  const [start] = useState(p);
+  const [runde, setRunde] = useState(0);
+  const ohneZeit = (x: Projekt) => JSON.stringify({ ...x, geaendert: '' });
+  const geaendert = useMemo(() => ohneZeit(p) !== ohneZeit(start), [p, start]);
+  const aktionen = (
+    <ModulAktionen
+      p={p}
+      geaendert={geaendert}
+      onVerwerfen={() => {
+        onChange(start);
+        setRunde((r) => r + 1);
+      }}
+    />
+  );
   return (
-    <div className="project">
-      <ModulKopf p={p} m={modul} />
+    <div className="project" key={runde}>
+      <ModulKopf p={p} m={modul}>{aktionen}</ModulKopf>
       {fehlt ? (
         <p className="hint">Dieses Modul ist für die Welle nicht angelegt. <a href={href(p.id)}>Zur Welle</a></p>
       ) : modul === 'welle' ? (
@@ -173,9 +188,9 @@ function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qi
         <GestaltungSeite
           p={p}
           set={set}
-          onQuerschnittAnlegen={(q) => {
-            set({ querschnitte: [...p.querschnitte, q] });
-            window.location.hash = href(p.id, 'nachweis', q.id);
+          onQuerschnittAnlegen={(qs) => {
+            set({ querschnitte: [...p.querschnitte, ...qs] });
+            window.location.hash = href(p.id, 'nachweis', qs[0].id);
           }}
           onQuerschnittOeffnen={(id) => {
             window.location.hash = href(p.id, 'nachweis', id);
@@ -184,6 +199,7 @@ function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qi
       ) : (
         <NachweisSeite projekt={p} onChange={onChange} initialOffen={qid} />
       )}
+      <div className="modul-fuss actions">{aktionen}</div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ const PFADE = {
   print: 'M6 9V3h12v6M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2M6 14h12v7H6z',
   check: 'M5 12l5 5 9-10',
   left: 'M15 6l-6 6 6 6',
+  verwerfen: 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3',
   right: 'M9 6l6 6-6 6',
   welle: 'M3 10h4V8h4v-1h4v1h4v2h2v4h-2v2h-4v1h-4v-1H7v-2H3z',
   entwurf: 'M3 20h18M4 16l4-6 4 3 4-7 4 5',

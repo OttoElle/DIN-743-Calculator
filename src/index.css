@@ -425,3 +425,4 @@ sub, sup { line-height: 0; }
 .geltung li { margin: 0.15rem 0; }
 
 .abschnitt-info { display: inline-flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.82rem; color: var(--muted); font-family: var(--mono); }
+.modul-fuss { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }

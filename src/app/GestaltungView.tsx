@@ -136,7 +136,7 @@ export function gestaltungLoeschen(p: Projekt): Partial<Projekt> {
 export function GestaltungSeite(props: {
   p: Projekt;
   set: (patch: Partial<Projekt>) => void;
-  onQuerschnittAnlegen: (q: Querschnitt) => void;
+  onQuerschnittAnlegen: (qs: Querschnitt[]) => void;
   onQuerschnittOeffnen: (id: string) => void;
 }) {
   const { p, set } = props;
@@ -311,8 +311,23 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
   );
 }
 
-function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Querschnitt) => void; onOeffnen: (id: string) => void }) {
+/** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
+function ausKerbstelle(p: Projekt, k: Kerbstelle, nr: number): Querschnitt {
+  return {
+    ...neuerQuerschnitt(nr, k.d),
+    name: k.name,
+    d: k.d,
+    notch: k.notch,
+    x: k.x,
+    geoQuelle: 'gestaltung',
+    kerbstelle: k.id,
+    lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
+  };
+}
+
+function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
   const { p, ks } = props;
+  const frei = ks.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
   const mb = mbFunktion(p);
   const hohl = ks.some((k) => k.di > 0);
   if (ks.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
@@ -349,21 +364,7 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Quers
                       {qi + 1}. {p.querschnitte[qi].name}
                     </button>
                   ) : (
-                    <button
-                      onClick={() => {
-                        const q: Querschnitt = {
-                          ...neuerQuerschnitt(p.querschnitte.length + 1, k.d),
-                          name: k.name,
-                          d: k.d,
-                          notch: k.notch,
-                          x: k.x,
-                          geoQuelle: 'gestaltung',
-                          kerbstelle: k.id,
-                          lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
-                        };
-                        props.onAnlegen(q);
-                      }}
-                    >
+                    <button onClick={() => props.onAnlegen([ausKerbstelle(p, k, p.querschnitte.length + 1)])}>
                       <Icon name="plus" /> Querschnitt anlegen
                     </button>
                   )}
@@ -373,6 +374,13 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Quers
           })}
         </tbody>
       </table>
+      {frei.length > 1 && (
+        <div className="fold-actions">
+          <button onClick={() => props.onAnlegen(frei.map((k, n) => ausKerbstelle(p, k, p.querschnitte.length + 1 + n)))}>
+            <Icon name="plus" /> Für alle {frei.length} offenen Kerbstellen Querschnitte anlegen
+          </button>
+        </div>
+      )}
     </div>
   );
 }

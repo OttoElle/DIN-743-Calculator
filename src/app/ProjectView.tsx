@@ -196,6 +196,16 @@ export function NachweisSeite(props: {
     set({ querschnitte: list });
   };
 
+  /** nächster noch nicht bestätigter Querschnitt nach Nr. i (danach wieder von vorn) */
+  const naechsterOffen = (i: number) => {
+    const n = p.querschnitte.length;
+    for (let k = 1; k < n; k++) {
+      const q = p.querschnitte[(i + k) % n];
+      if (!q.bestaetigt) return q;
+    }
+    return undefined;
+  };
+
   return (
     <div className="project">
       {p.querschnitte.length > 0 && (
@@ -214,9 +224,16 @@ export function NachweisSeite(props: {
           ansicht={ansicht[q.id] ?? 'zu'}
           setAnsicht={(a) => zeige(q.id, a, a === 'bearbeiten')}
           onChange={updateQ}
+          naechster={naechsterOffen(i)?.name}
           onConfirm={() => {
-            zeige(q.id, 'zu');
-            scrollZu(q.id);
+            const n = naechsterOffen(i);
+            if (n) {
+              zeige(n.id, 'bearbeiten', true);
+              scrollZu(n.id);
+            } else {
+              zeige(q.id, 'zu');
+              scrollZu(q.id);
+            }
           }}
           onDuplicate={() => duplicate(q)}
           onRemove={() => remove(q)}
@@ -245,6 +262,7 @@ function QuerschnittKarte(props: {
   setAnsicht: (a: Ansicht) => void;
   onChange: (q: Querschnitt) => void;
   onConfirm: () => void;
+  naechster?: string;
   onDuplicate: () => void;
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
@@ -297,7 +315,7 @@ function QuerschnittKarte(props: {
       )}
       {ansicht === 'bearbeiten' && (
         <div className="fold-body">
-          <SectionWizard projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} />
+          <SectionWizard projekt={p} querschnitt={q} onChange={props.onChange} onConfirm={props.onConfirm} naechster={props.naechster} />
         </div>
       )}
     </section>
