@@ -74,8 +74,8 @@ function AppInner() {
     <div className="layout">
       <header className="topbar no-print">
         <a className="brand" href="#/">
-          <span className="brand-mark">DIN 743</span>
-          <span className="brand-sub">Festigkeitsnachweis Wellen und Achsen</span>
+          <span className="brand-name">Shaft<b>Check</b></span>
+          <span className="brand-sub">Wellen und Achsen nach DIN 743</span>
         </a>
         <nav className="crumbs" aria-label="Pfad">
           <span>/</span>
@@ -112,7 +112,7 @@ function AppInner() {
         ) : (
           <div className="home">
             <section className="intro">
-              <h1>Festigkeitsnachweis für Wellen und Achsen</h1>
+              <h1>ShaftCheck</h1>
               <p>Entwurf, Gestaltung und Festigkeitsnachweis nach DIN 743 für Wellen und Achsen.</p>
               <div className="actions">
                 <button className="primary" onClick={neu}>

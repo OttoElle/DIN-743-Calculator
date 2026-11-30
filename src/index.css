@@ -421,3 +421,4 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .umbenennen input { flex: 1; max-width: 420px; font-weight: 600; }
 .modul-link { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
 .card > h3:first-child { margin-top: 0; }
+.brand-name { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; color: #fff; } .brand-name b { font-weight: 700; color: #8fb8ea; }

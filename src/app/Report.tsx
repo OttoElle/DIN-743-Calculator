@@ -383,7 +383,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
         ))}
 
         <footer className="r-footer">
-          Erstellt mit dem DIN-743-Rechner. Die Berechnung ersetzt keine fachkundige Prüfung.
+          Erstellt mit ShaftCheck. Die Berechnung ersetzt keine fachkundige Prüfung.
         </footer>
       </article>
     </div>
