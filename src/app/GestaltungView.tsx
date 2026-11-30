@@ -68,7 +68,7 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
     case 'rundnut':
       return { kind, xRel: a.l / 2, t: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2), r: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2) };
     case 'spitzkerbe':
-      return { kind, xRel: a.l / 3, t: Math.max(0.5, Math.round(a.d * 0.03 * 2) / 2) };
+      return { kind, xRel: Math.round((a.l / 3) * 10) / 10, t: Math.max(0.5, Math.round(a.d * 0.03 * 2) / 2) };
     case 'keilwelle': {
       // Fußkreis etwa 0,88·d (übliche Zahnwellen nach DIN 5480), Profil über den ganzen Abschnitt
       const df = Math.round(a.d * 0.88 * 10) / 10;
