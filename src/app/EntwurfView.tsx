@@ -206,12 +206,16 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
   );
 }
 
+/** Lagerkraft der ungünstigeren Lage (größte Radialkraft) */
+export function lagerMax(l: EntwurfLoesung, k: 'A' | 'B') {
+  return l.minus.lager[k].radial > l.spitze.lager[k].radial + 1e-9 ? { ...l.minus.lager[k], lage: 2 as const } : { ...l.spitze.lager[k], lage: 1 as const };
+}
+
 /** berechnete Größen des Entwurfs für die Zusammenfassung */
 export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: ReturnType<typeof entwurfKennwerte>): Derived[] {
   const { sigmaBW, sigmaZul } = sigmaZulEntwurf(p, e);
-  const lagerMax = (k: 'A' | 'B') => (l.minus.lager[k].radial > l.spitze.lager[k].radial + 1e-9 ? { ...l.minus.lager[k], lage: 2 } : { ...l.spitze.lager[k], lage: 1 });
-  const A = lagerMax('A');
-  const B = lagerMax('B');
+  const A = lagerMax(l, 'A');
+  const B = lagerMax(l, 'B');
   const lage = (n: number) => (kw.dynamisch ? `, ${LAGE_TEXT[n as 1 | 2]}` : '');
   return [
     { key: 'FA', sym: <>F<sub>A</sub></>, wert: A.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>Ay</sub>² + F<sub>Az</sub>²)</>, info: <>Radialkraft Lager A, Höchstwert ohne K<sub>A</sub>{lage(A.lage)}{e.festlager === 'A' ? <>; axial {fmt(A.axial, 0)} N</> : null}</> },

@@ -9,7 +9,7 @@ import { BEANSPRUCHUNG, kerbLabel } from './labels';
 import { berechne, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
-import { entwurfItems, entwurfKennwerte, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
+import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
 import { gestaltungKerbstellen, loeseEntwurf } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
 import { kontur } from '../core';
@@ -470,9 +470,10 @@ function EntwurfBericht({ p }: { p: Projekt }) {
                 </tr>
               ))}
               <tr><td>Faktoren</td><td>K<sub>A</sub> = {n(e.KA)}, Maximalbelastung {n(e.stossfaktor)}, {e.umlaufend ? 'Welle dreht sich (Umlaufbiegung)' : 'stillstehend'}</td></tr>
-              {(['A', 'B'] as const).map((k) => (
-                <tr key={k}><td>Lagerkraft {k} (Höchstwert ohne K<sub>A</sub>)</td><td>F<sub>y</sub> = {n(ergebnis.spitze.lager[k].y, 0)} N, F<sub>z</sub> = {n(ergebnis.spitze.lager[k].z, 0)} N, radial {n(ergebnis.spitze.lager[k].radial, 0)} N, axial {n(ergebnis.spitze.lager[k].axial, 0)} N</td></tr>
-              ))}
+              {(['A', 'B'] as const).map((k) => {
+                const L = lagerMax(ergebnis, k);
+                return <tr key={k}><td>Lagerkraft {k} (Höchstwert ohne K<sub>A</sub>{istDynamisch(e) ? `, ${LAGE_TEXT[L.lage]}` : ''})</td><td>F<sub>y</sub> = {n(L.y, 0)} N, F<sub>z</sub> = {n(L.z, 0)} N, radial {n(L.radial, 0)} N, axial {n(L.axial, 0)} N</td></tr>;
+              })}
             </tbody>
           </table>
           {ergebnis.hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}

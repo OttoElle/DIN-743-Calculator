@@ -4,7 +4,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { kontur } from '../core';
-import { entwurfKennwerte, ZEIT_LABEL } from './EntwurfView';
+import { entwurfKennwerte, istDynamisch, lagerMax, ZEIT_LABEL } from './EntwurfView';
 import { fmt, fmtS } from './format';
 import { gestaltungAnlegen, gestaltungLoeschen } from './GestaltungView';
 import { Icon, type IconName } from './Icons';
@@ -132,9 +132,10 @@ function modulDetails(p: Projekt, m: Modul): [ReactNode, ReactNode][] {
       ['Faktoren', <>K<sub>A</sub> = {fmt(e.KA)}, S<sub>D</sub> = {fmt(e.SD)}{e.umlaufend ? ', Umlaufbiegung' : ''}</>],
     ];
     if (ergebnis) {
-      const A = ergebnis.spitze.lager.A;
-      const B = ergebnis.spitze.lager.B;
-      rows.push(['Lagerkräfte', <>F<sub>A</sub> = {fmt(A.radial, 0)} N, F<sub>B</sub> = {fmt(B.radial, 0)} N, axial {fmt(Math.abs(A.axial + B.axial), 0)} N</>]);
+      const A = lagerMax(ergebnis, 'A');
+      const B = lagerMax(ergebnis, 'B');
+      const lage = (n: 1 | 2) => (istDynamisch(e) ? ` (Lage ${n})` : '');
+      rows.push(['Lagerkräfte', <>F<sub>A</sub> = {fmt(A.radial, 0)} N{lage(A.lage)}, F<sub>B</sub> = {fmt(B.radial, 0)} N{lage(B.lage)}, axial {fmt(Math.max(Math.abs(A.axial), Math.abs(B.axial)), 0)} N</>]);
     }
     return rows;
   }
