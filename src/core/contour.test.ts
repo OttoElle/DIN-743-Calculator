@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { durchmesserBei, gestaltungshinweise, groessterDurchmesser, kerbstellen, kontur, type Abschnitt } from './index';
+
+const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
+  id,
+  art: 'zylinder',
+  name: id,
+  d,
+  l,
+  elemente: [],
+  uebergang: { kind: 'absatz', r: 2 },
+  ...extra,
+});
+
+const welle = [
+  ab('Zapfen', 40, 50, { uebergang: { kind: 'absatz', r: 2 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
+  ab('Lager', 45, 20, { art: 'lagersitz', uebergang: { kind: 'freistich', r: 0.6, t: 0.3 } }),
+  ab('Bund', 55, 10),
+  ab('Nabe', 50, 60, { art: 'nabensitz', elemente: [{ kind: 'pressverband' }, { kind: 'sicherungsring', xRel: 55, m: 2.15, t: 1.5, r: 0.2 }] }),
+  ab('Ende', 50, 30, { elemente: [{ kind: 'querbohrung', xRel: 15, dL: 6 }] }),
+];
+
+describe('Kontur', () => {
+  it('Lage der Abschnitte und Durchmesser an einer Stelle', () => {
+    const k = kontur(welle);
+    expect(k.map((s) => [s.x0, s.x1])).toEqual([[0, 50], [50, 70], [70, 80], [80, 140], [140, 170]]);
+    expect(durchmesserBei(welle, 60)).toBe(45);
+    expect(durchmesserBei(welle, 50)).toBe(40); // an der Grenze der kleinere
+    expect(durchmesserBei(welle, 200)).toBeUndefined();
+    expect(groessterDurchmesser(welle)).toBe(55);
+  });
+});
+
+describe('Kerbstellen', () => {
+  const ks = kerbstellen(welle);
+  const by = (id: string) => ks.find((k) => k.id === id)!;
+
+  it('Absatz: kleiner und großer Durchmesser, Radius, Lage an der Kante', () => {
+    expect(by('Zapfen:uebergang')).toMatchObject({ x: 50, d: 40, notch: { kind: 'absatz', D: 45, r: 2 } });
+    // Absatz nach unten (55 → 50) wird ebenfalls erkannt
+    expect(by('Bund:uebergang')).toMatchObject({ x: 80, d: 50, notch: { kind: 'absatz', D: 55 } });
+  });
+
+  it('Freistich: Durchmesser im Freistichgrund', () => {
+    expect(by('Lager:uebergang')).toMatchObject({ x: 70, d: 44.4, notch: { kind: 'freistich', D: 55, r: 0.6 } });
+  });
+
+  it('kein Übergang bei gleichem Durchmesser', () => {
+    expect(ks.find((k) => k.id === 'Nabe:uebergang')).toBeUndefined();
+  });
+
+  it('Elemente: Passfeder mit Bereich, Pressverband, Sicherungsringnut, Querbohrung', () => {
+    expect(by('Zapfen:passfeder:0')).toMatchObject({ bereich: [5, 45], d: 40, notch: { kind: 'passfeder', anzahl: 1 } });
+    expect(by('Nabe:pressverband:0')).toMatchObject({ bereich: [80, 140], notch: { kind: 'pressverband' } });
+    expect(by('Nabe:sicherungsring:1')).toMatchObject({ x: 135, d: 47, notch: { kind: 'rechtecknut', D: 50, r: 0.2, m: 2.15 } });
+    expect(by('Ende:querbohrung:0')).toMatchObject({ x: 155, d: 50, notch: { kind: 'querbohrung', dL: 6 } });
+  });
+
+  it('wählt bei ausgedehnten Kerben die Stelle mit dem größten Moment', () => {
+    const mb = (x: number) => 1000 - Math.abs(x - 20) * 10; // Maximum bei x = 20
+    const k = kerbstellen(welle, mb);
+    expect(k.find((s) => s.id === 'Zapfen:passfeder:0')!.x).toBeCloseTo(20, 6);
+    const mb2 = (x: number) => x; // steigt nach rechts
+    expect(kerbstellen(welle, mb2).find((s) => s.id === 'Nabe:pressverband:0')!.x).toBe(140);
+    expect(kerbstellen(welle, (x) => 200 - x).find((s) => s.id === 'Nabe:pressverband:0')!.x).toBe(80);
+  });
+
+  it('ist nach x sortiert', () => {
+    const xs = ks.map((k) => k.x);
+    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+  });
+});
+
+describe('Gestaltungshinweise', () => {
+  it('meldet D/d > 1,4, kleine Radien und Passfedernut am Absatz', () => {
+    const h = gestaltungshinweise([
+      ab('A', 30, 40, { uebergang: { kind: 'absatz', r: 0.5 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 10, laenge: 30 }] }),
+      ab('B', 50, 20),
+    ]).map((x) => x.text);
+    expect(h.some((t) => t.includes('D/d'))).toBe(true);
+    expect(h.some((t) => t.includes('d/20'))).toBe(true);
+    expect(h.some((t) => t.includes('Passfedernut reicht bis an den Absatz'))).toBe(true);
+  });
+  it('keine Hinweise für eine saubere Welle', () => {
+    expect(gestaltungshinweise([ab('A', 40, 40), ab('B', 45, 20), ab('C', 40, 40)])).toEqual([]);
+  });
+});
