@@ -1,7 +1,7 @@
 # ShaftCheck
 
 Web-App für den Festigkeitsnachweis von Wellen und Achsen nach **DIN 743-1 bis -3** (Ausgaben 2012-12 bzw. 2024-07).
-Online: https://ottoelle.github.io/DIN-743-Calculator/
+Online: https://ottoelle.github.io/ShaftCheck/
 
 Gedacht für Studium und Konstruktionsübungen: Eine Welle wird als Projekt angelegt, darunter beliebig viele kritische
 Querschnitte, und die App führt Schritt für Schritt durch den Nachweis.
