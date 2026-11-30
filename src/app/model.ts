@@ -609,6 +609,7 @@ export function lastFehler(p: Projekt, q: Querschnitt): string | undefined {
 
 // ---------- Speicherung ----------
 
+/** Schlüssel und Exportkennung behalten den alten Namen, damit gespeicherte Projekte und Dateien gültig bleiben */
 const KEY = 'din743-projekte-v2';
 /** Schlüssel der Version 1; wird nur gelesen und nie überschrieben */
 const KEY_V1 = 'din743-projekte-v1';
@@ -678,7 +679,7 @@ export function exportiere(p: Projekt) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${p.name.replace(/[^\wäöüÄÖÜß-]+/g, '_') || 'welle'}.din743.json`;
+  a.download = `${p.name.replace(/[^\wäöüÄÖÜß-]+/g, '_') || 'welle'}.shaftcheck.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

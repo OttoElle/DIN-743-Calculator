@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { durchmesserBei, gestaltungshinweise, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
+import { gestaltungshinweise, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -21,12 +21,9 @@ const welle = [
 ];
 
 describe('Kontur', () => {
-  it('Lage der Abschnitte und Durchmesser an einer Stelle', () => {
+  it('Lage der Abschnitte und größter Durchmesser', () => {
     const k = kontur(welle);
     expect(k.map((s) => [s.x0, s.x1])).toEqual([[0, 50], [50, 70], [70, 80], [80, 140], [140, 170]]);
-    expect(durchmesserBei(welle, 60)).toBe(45);
-    expect(durchmesserBei(welle, 50)).toBe(40); // an der Grenze der kleinere
-    expect(durchmesserBei(welle, 200)).toBeUndefined();
     expect(groessterDurchmesser(welle)).toBe(55);
   });
 });

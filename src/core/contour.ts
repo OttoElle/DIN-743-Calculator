@@ -136,14 +136,6 @@ export function kontur(abschnitte: Abschnitt[]): Konturstueck[] {
   });
 }
 
-/** Außendurchmesser an der Stelle x (an Grenzen der kleinere der beiden) */
-export function durchmesserBei(abschnitte: Abschnitt[], x: number): number | undefined {
-  const k = kontur(abschnitte);
-  let d: number | undefined;
-  for (const s of k) if (x >= s.x0 && x <= s.x1) d = d === undefined ? s.abschnitt.d : Math.min(d, s.abschnitt.d);
-  return d;
-}
-
 /** größter Durchmesser, Vorschlag für deff */
 export function groessterDurchmesser(abschnitte: Abschnitt[]): number {
   return Math.max(0, ...abschnitte.map((a) => a.d));
