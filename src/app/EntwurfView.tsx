@@ -152,7 +152,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.stossfaktor}
               min={1}
               onChange={(stossfaktor) => setE({ stossfaktor })}
-              hint="Verhältnis von seltener Höchstlast (z. B. Anfahren) zur äquivalenten Last. Wird an verknüpfte Querschnitte für den statischen Nachweis übergeben."
+              hint="Verhältnis von seltener Höchstlast (z. B. Anfahren) zur KA-fachen Last, also Höchstlast = Faktor · KA · Nennlast. Wird an verknüpfte Querschnitte für den statischen Nachweis übergeben."
             />
             <NumberField
               label={<>Sicherheit für Richtdurchmesser S<sub>D</sub></>}

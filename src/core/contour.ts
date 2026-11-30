@@ -45,8 +45,6 @@ export interface Abschnitt {
   l: number;
   elemente: Element[];
   uebergang: Uebergang;
-  /** Rautiefe in µm (optional, sonst Vorgabe des Querschnitts) */
-  Rz?: number;
   /** nur bei art 'gewinde' */
   gewinde?: Gewinde;
 }
@@ -121,7 +119,6 @@ export interface Kerbstelle {
   /** Innendurchmesser an der Kerbstelle (Hohlwelle), 0 bei Vollwelle */
   di: number;
   notch: Notch;
-  Rz?: number;
 }
 
 export interface Gestaltungshinweis {
@@ -184,11 +181,11 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
       if (e.kind === 'passfeder') {
         const b0 = s.x0 + Math.max(0, e.xRel);
         const b1 = Math.min(s.x1, b0 + e.laenge);
-        out.push({ id, name: `${a.name}: Passfedernut`, abschnittId: a.id, x: ungunst(b0, b1), bereich: [b0, b1], d: a.d, notch: { kind: 'passfeder', anzahl: e.anzahl }, Rz: a.Rz });
+        out.push({ id, name: `${a.name}: Passfedernut`, abschnittId: a.id, x: ungunst(b0, b1), bereich: [b0, b1], d: a.d, notch: { kind: 'passfeder', anzahl: e.anzahl } });
       } else if (e.kind === 'pressverband') {
         // Nachweis an der Nabenkante mit dem größeren Moment
         const x = mb ? (Math.abs(mb(s.x0)) >= Math.abs(mb(s.x1)) ? s.x0 : s.x1) : s.x1;
-        out.push({ id, name: `${a.name}: Pressverband`, abschnittId: a.id, x, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' }, Rz: a.Rz });
+        out.push({ id, name: `${a.name}: Pressverband`, abschnittId: a.id, x, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' } });
       } else if (e.kind === 'sicherungsring') {
         out.push({
           id,
@@ -197,12 +194,11 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
           x: s.x0 + e.xRel,
           d: a.d - 2 * e.t,
           notch: { kind: 'rechtecknut', D: a.d, r: e.r, m: e.m },
-          Rz: a.Rz,
         });
       } else if (e.kind === 'querbohrung') {
-        out.push({ id, name: `${a.name}: Querbohrung`, abschnittId: a.id, x: s.x0 + e.xRel, d: a.d, notch: { kind: 'querbohrung', dL: e.dL }, Rz: a.Rz });
+        out.push({ id, name: `${a.name}: Querbohrung`, abschnittId: a.id, x: s.x0 + e.xRel, d: a.d, notch: { kind: 'querbohrung', dL: e.dL } });
       } else if (e.kind === 'keilwelle') {
-        out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'keilwelle', profil: e.profil }, Rz: a.Rz });
+        out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'keilwelle', profil: e.profil } });
       }
     }
     if (a.art === 'gewinde') {
@@ -210,9 +206,9 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
       // D = Nenndurchmesser und r = Radius im Gewindegrund; die Längsnut für das Sicherungsblech als Nut im Kerndurchmesser.
       const P = a.gewinde?.P ?? wellenmutterSteigung(a.d);
       const d3 = kerndurchmesser(a.d, P);
-      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) }, Rz: a.Rz });
+      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) } });
       if (a.gewinde?.laengsnut) {
-        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 }, Rz: a.Rz });
+        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 } });
       }
     }
     const n = k[i + 1];
@@ -221,13 +217,12 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
     if (a.d === b.d) return;
     const d = Math.min(a.d, b.d);
     const D = Math.max(a.d, b.d);
-    const klein = a.d < b.d ? a : b;
     const name = `Übergang ${a.name} / ${b.name}`;
     const u = a.uebergang;
     if (u.kind === 'freistich') {
-      out.push({ id: `${a.id}:uebergang`, name: `${name} (Freistich)`, abschnittId: a.id, x: s.x1, d: d - 2 * u.t, notch: { kind: 'freistich', D, r: u.r }, Rz: klein.Rz });
+      out.push({ id: `${a.id}:uebergang`, name: `${name} (Freistich)`, abschnittId: a.id, x: s.x1, d: d - 2 * u.t, notch: { kind: 'freistich', D, r: u.r } });
     } else {
-      out.push({ id: `${a.id}:uebergang`, name: `${name} (Absatz)`, abschnittId: a.id, x: s.x1, d, notch: { kind: 'absatz', D, r: u.r }, Rz: klein.Rz });
+      out.push({ id: `${a.id}:uebergang`, name: `${name} (Absatz)`, abschnittId: a.id, x: s.x1, d, notch: { kind: 'absatz', D, r: u.r } });
     }
   });
   return out.map((ks) => ({ ...ks, di: innendurchmesserBei(bohrungen, laenge, ks.x) })).sort((u, v) => u.x - v.x);
