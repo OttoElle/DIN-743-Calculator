@@ -15,6 +15,7 @@ import {
   richtdurchmesser,
   sigmaZulEntwurf,
   uid,
+  wirksam,
   ZEITANTEILE,
   type Entwurf,
   type EntwurfLast,
@@ -391,7 +392,7 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
   const yAchse = SKIZZE + zeilen.length * (ZEILE + LUECKE);
   const hoehe = yAchse + XACHSE;
   const xt = ticks(lo, hi, 8);
-  const querschnitte = p.querschnitte.map((q, i) => ({ q, nr: i + 1 })).filter(({ q }) => q.x !== undefined && q.x >= lo && q.x <= hi);
+  const querschnitte = p.querschnitte.map((q, i) => ({ q: wirksam(p, q), nr: i + 1 })).filter(({ q }) => q.x !== undefined && q.x >= lo && q.x <= hi);
 
   return (
     <figure className="verlaeufe">

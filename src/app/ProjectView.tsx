@@ -4,6 +4,7 @@ import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../cor
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
 import { EntwurfKarte } from './EntwurfView';
+import { GestaltungKarte } from './GestaltungView';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
@@ -155,9 +156,10 @@ export function ProjectView(props: {
             unit="mm"
             value={p.deff}
             min={0}
-            onChange={(deff) => set({ deff })}
+            onChange={(deff) => set({ deff, deffQuelle: 'eigen' })}
             hint={
               <>
+                {p.deffQuelle === 'gestaltung' && <>Aus der Gestaltung übernommen (größter Durchmesser). Eine Eingabe hier hebt die Verknüpfung auf. </>}
                 Ohne genauere Kenntnis der größte Durchmesser der Welle. Ergibt K<sub>1</sub> = {fmt(K1(p.deff, w.group, 'B'))}{' '}
                 (σ<sub>B</sub>) und {fmt(K1(p.deff, w.group, 'S'))} (σ<sub>S</sub>).
               </>
@@ -226,6 +228,19 @@ export function ProjectView(props: {
       </section>
 
       <EntwurfKarte p={p} set={set} />
+      <GestaltungKarte
+        p={p}
+        set={set}
+        onQuerschnittAnlegen={(q) => {
+          set({ querschnitte: [...p.querschnitte, q] });
+          zeige(q.id, 'bearbeiten', true);
+          scrollZu(q.id);
+        }}
+        onQuerschnittOeffnen={(id) => {
+          zeige(id, 'bearbeiten', true);
+          scrollZu(id);
+        }}
+      />
 
       {p.querschnitte.length > 0 && (
         <Explain title="Welche Querschnitte nachzuweisen sind">
@@ -294,7 +309,7 @@ function QuerschnittKarte(props: {
           <span className="qs-nr">{props.nr}.</span>
           <span className="fold-title">{q.name}</span>
           <span className="fold-meta">
-            {kerbLabel(q.notch.kind)}, d = {fmt(q.d)} mm
+            {kerbLabel(wirksam(p, q).notch.kind)}, d = {fmt(wirksam(p, q).d)} mm{q.geoQuelle === 'gestaltung' && p.gestaltung ? ' · aus Gestaltung' : ''}
           </span>
         </button>
         <div className="qs-status">

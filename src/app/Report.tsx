@@ -6,11 +6,13 @@ import { Icon } from './Icons';
 import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
-import { berechne, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
 import { entwurfKennwerte, RichtdurchmesserText, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
-import { loeseEntwurf } from './model';
+import { gestaltungKerbstellen, loeseEntwurf } from './model';
+import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
+import { kontur } from '../core';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -58,7 +60,8 @@ function adkFormel(r: CrossSectionResult, l: LoadType): ReactNode {
 
 function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnitt; nr: number }) {
   const q = wirksam(p, qEingabe);
-  const ausEntwurf = q.lastQuelle === 'entwurf' && !!p.entwurf && q !== qEingabe;
+  const ausEntwurf = q.lastQuelle === 'entwurf' && !!p.entwurf && !lastFehler(p, qEingabe);
+  const ausGestaltung = q.geoQuelle === 'gestaltung' && !!p.gestaltung && !geoFehler(p, qEingabe);
   const { result: r, fehler } = berechne(p, q);
   const w = werkstoff(p);
   const kopf = (
@@ -92,6 +95,7 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnit
           <table className="r-kv">
             <tbody>
               <tr><td>Kerbform</td><td>{kerbLabel(notch.kind)}</td></tr>
+              {ausGestaltung && <tr><td>Herkunft der Geometrie</td><td>Gestaltung, x = {n(q.x, 1)} mm</td></tr>}
               <tr><td>Durchmesser d</td><td>{n(q.d)} mm</td></tr>
               {'D' in notch && <tr><td>großer Durchmesser D</td><td>{n(notch.D)} mm (t = {n(t)} mm)</td></tr>}
               {'r' in notch && <tr><td>Radius r</td><td>{n(notch.r)} mm</td></tr>}
@@ -337,6 +341,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
         </table>
 
         {p.entwurf && <EntwurfBericht p={p} />}
+        {p.gestaltung && <GestaltungBericht p={p} />}
 
         <h2 className="r-h2">Übersicht</h2>
         <table className="r-overview">
@@ -356,8 +361,8 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
               <tr key={q.id}>
                 <td>{i + 1}</td>
                 <td>{q.name}</td>
-                <td>{kerbLabel(q.notch.kind)}</td>
-                <td className="num">{n(q.d)}</td>
+                <td>{kerbLabel(wirksam(p, q).notch.kind)}</td>
+                <td className="num">{n(wirksam(p, q).d)}</td>
                 <td className="num">{result && !fehler ? fmtS(result.SD) : '–'}</td>
                 <td className="num">{result && !fehler ? fmtS(result.SF) : '–'}</td>
                 <td>{fehler ? 'unvollständig' : result?.ok ? 'erfüllt' : 'nicht erfüllt'}</td>
@@ -382,6 +387,46 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
         </footer>
       </article>
     </div>
+  );
+}
+
+function GestaltungBericht({ p }: { p: Projekt }) {
+  const g = p.gestaltung!;
+  const dStrich = dStrichFunktion(p);
+  const ks = gestaltungKerbstellen(p);
+  return (
+    <section className="r-section">
+      <h2 className="r-h2">Gestaltung: Wellenabschnitte und Kerbstellen</h2>
+      <WellenSkizze p={p} g={g} ks={ks} duenn={zuDuenn(g, dStrich)} dStrich={dStrich} />
+      <table className="r-overview">
+        <thead>
+          <tr><th>Abschnitt</th><th>Art</th><th>x in mm</th><th>d in mm</th><th>Übergang nach rechts</th></tr>
+        </thead>
+        <tbody>
+          {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1 }, i) => (
+            <tr key={a.id}>
+              <td>{a.name}</td>
+              <td>{ART_LABEL[a.art]}</td>
+              <td>{n(x0)} … {n(x1)}</td>
+              <td>{n(a.d)}</td>
+              <td>{i === g.abschnitte.length - 1 ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {ks.length > 0 && (
+        <table className="r-overview" style={{ marginTop: '1rem' }}>
+          <thead>
+            <tr><th>Nr.</th><th>Kerbstelle</th><th>Kerbform</th><th>x in mm</th><th>d in mm</th></tr>
+          </thead>
+          <tbody>
+            {ks.map((k, i) => (
+              <tr key={k.id}><td>K{i + 1}</td><td>{k.name}</td><td>{kerbLabel(k.notch.kind)}</td><td>{n(k.x)}</td><td>{n(k.d)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

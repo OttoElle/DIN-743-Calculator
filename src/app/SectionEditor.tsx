@@ -7,7 +7,7 @@ import { NotchSketch } from './Sketch';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { berechne, entwurfsLasten, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
 import { Checkbox, NumberField, SelectField } from './ui';
@@ -16,7 +16,7 @@ export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Erg
 
 /** Welche Schritte eines Querschnitts sind vollständig? */
 export function schrittStatus(p: Projekt, q: Querschnitt): boolean[] {
-  const geo = pruefeEingaben(p, q) === undefined;
+  const geo = geoFehler(p, q) === undefined && pruefeEingaben(p, wirksam(p, q)) === undefined;
   const ofl = q.oberflaeche.Rz > 0;
   const { result, fehler } = berechne(p, q);
   const last = !!result && !fehler;
@@ -41,6 +41,8 @@ export function SectionWizard(props: {
   const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
   const { result, fehler } = berechne(p, q);
   const fertig = status.filter(Boolean).length;
+  // wirksame Werte (Geometrie aus der Gestaltung, Lasten aus dem Entwurf) für die Anzeige
+  const qw = wirksam(p, q);
 
   return (
     <div className="wizard">
@@ -68,11 +70,11 @@ export function SectionWizard(props: {
               <label htmlFor={`qn-${q.id}`}>Bezeichnung des Querschnitts</label>
               <input id={`qn-${q.id}`} value={q.name} onChange={(e) => props.onChange({ ...q, name: e.target.value })} />
             </div>
-            <GeometrieSchritt p={p} q={q} set={set} />
+            <GeometrieSchritt p={p} q={q} qw={qw} set={set} />
           </>
         )}
-        {schritt === 1 && <OberflaecheSchritt p={p} q={q} set={set} />}
-        {schritt === 2 && <BelastungSchritt p={p} q={q} set={set} />}
+        {schritt === 1 && <OberflaecheSchritt p={p} q={qw} set={set} />}
+        {schritt === 2 && <BelastungSchritt p={p} q={qw} set={set} />}
         {schritt === 3 &&
           (result && !fehler ? (
             <>
@@ -127,7 +129,94 @@ function festigkeiten(p: Projekt) {
   return { sigmaBd: K1(p.deff, w.group, 'B') * w.sigmaB, sigmaSd: K1(p.deff, w.group, 'S') * w.sigmaS };
 }
 
-function GeometrieSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
+function GeometrieSchritt({ p, q, qw, set }: { p: Projekt; q: Querschnitt; qw: Querschnitt; set: SetQ }) {
+  if (!p.gestaltung) return <GeometrieEigen p={p} q={q} set={set} />;
+  const ks = gestaltungKerbstellen(p);
+  const naechste = () => {
+    if (!ks.length) return undefined;
+    const x = q.x ?? 0;
+    return ks.reduce((b, k) => (Math.abs(k.x - x) < Math.abs(b.x - x) ? k : b), ks[0]).id;
+  };
+  return (
+    <>
+      <SelectField
+        label="Herkunft von Durchmesser und Kerbe"
+        value={q.geoQuelle}
+        options={[
+          { value: 'gestaltung', label: 'aus der Gestaltung (Kerbstelle wählen)' },
+          { value: 'eigen', label: 'eigene Werte' },
+        ]}
+        onChange={(geoQuelle) =>
+          set(
+            geoQuelle === 'eigen'
+              ? { geoQuelle, d: qw.d, notch: qw.notch, x: qw.x }
+              : { geoQuelle, kerbstelle: q.kerbstelle && ks.some((k) => k.id === q.kerbstelle) ? q.kerbstelle : naechste() },
+          )
+        }
+        hint="Aus der Gestaltung: Durchmesser, Kerbform und Lage x kommen aus der gewählten Kerbstelle und ändern sich mit, wenn du die Gestaltung änderst. Eigene Werte: Eingabe von Hand, ausgehend von den zuletzt übernommenen Werten."
+      />
+      {q.geoQuelle === 'gestaltung' ? <GeometrieAusGestaltung p={p} q={q} qw={qw} set={set} /> : <GeometrieEigen p={p} q={q} set={set} />}
+    </>
+  );
+}
+
+function GeometrieAusGestaltung({ p, q, qw, set }: { p: Projekt; q: Querschnitt; qw: Querschnitt; set: SetQ }) {
+  const ks = gestaltungKerbstellen(p);
+  const k = verknuepfteKerbstelle(p, q);
+  const n = qw.notch;
+  return (
+    <>
+      <SelectField
+        label="Kerbstelle"
+        value={k?.id ?? ''}
+        options={[...(k ? [] : [{ value: '', label: 'bitte wählen' }]), ...ks.map((x) => ({ value: x.id, label: `${x.name} (x = ${fmt(x.x, 1)} mm)` }))]}
+        onChange={(kerbstelle) => kerbstelle && set({ kerbstelle })}
+      />
+      {!k ? (
+        <p className="warn-box">{geoFehler(p, q)}</p>
+      ) : (
+        <>
+          <h3>Abmessungen aus der Gestaltung</h3>
+          <div className="geo-layout">
+            <div className="source-box">
+              <table>
+                <tbody>
+                  <tr><td>Kerbform</td><td>{KERBEN.find((x) => x.kind === n.kind)?.label}</td></tr>
+                  <tr><td>Durchmesser d</td><td className="num">{fmt(qw.d)} mm</td></tr>
+                  {'D' in n && <tr><td>großer Durchmesser D</td><td className="num">{fmt(n.D)} mm</td></tr>}
+                  {'r' in n && <tr><td>Radius r</td><td className="num">{fmt(n.r)} mm</td></tr>}
+                  {n.kind === 'rechtecknut' && <tr><td>Nutbreite m</td><td className="num">{fmt(n.m)} mm</td></tr>}
+                  {n.kind === 'querbohrung' && <tr><td>Bohrungsdurchmesser d<sub>L</sub></td><td className="num">{fmt(n.dL)} mm</td></tr>}
+                  {n.kind === 'passfeder' && <tr><td>Anzahl Passfedern</td><td className="num">{n.anzahl}</td></tr>}
+                  <tr><td>Lage x</td><td className="num">{fmt(qw.x, 1)} mm</td></tr>
+                </tbody>
+              </table>
+              {k.bereich && (
+                <p className="hint">
+                  Die Kerbe reicht von x = {fmt(k.bereich[0], 1)} bis {fmt(k.bereich[1], 1)} mm. Nachgewiesen wird die Stelle mit dem größten
+                  Biegemoment{p.entwurf ? '' : ' (ohne Entwurf: das rechte Ende)'}.
+                </p>
+              )}
+              <p className="hint">Ändern kannst du die Maße in der Gestaltung.</p>
+            </div>
+            <NotchSketch notch={n} d={qw.d} />
+          </div>
+          {qw.d > 0 && (
+            <Collapsible summary="Diagramme zu Kerbe und Größeneinfluss">
+              <div className="chart-grid">
+                <KerbDiagramm notch={n} d={qw.d} {...festigkeiten(p)} />
+                <GroessenDiagramm d={qw.d} />
+              </div>
+            </Collapsible>
+          )}
+          <AbgeleitetGeo p={p} q={qw} />
+        </>
+      )}
+    </>
+  );
+}
+
+function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
   const n = q.notch;
   const info = KERBEN.find((k) => k.kind === n.kind)!;
   const setN = (patch: Partial<Notch>) => set({ notch: { ...n, ...patch } as Notch });

@@ -10,8 +10,13 @@ import {
   wechselfestigkeiten,
   zahnkraefte,
   type Balkenergebnis,
+  type Element,
   type Einzellast,
   type Schnittgroessen,
+  type Abschnitt,
+  type Kerbstelle,
+  kerbstellen,
+  groessterDurchmesser,
   findMaterial,
   type CrossSectionInput,
   type CrossSectionResult,
@@ -47,6 +52,8 @@ export interface Querschnitt {
   lastQuelle: 'entwurf' | 'eigen';
   /** Herkunft von Durchmesser und Kerbe: aus der Gestaltung der Welle oder eigene Eingabe */
   geoQuelle: 'gestaltung' | 'eigen';
+  /** verknüpfte Kerbstelle der Gestaltung (bei geoQuelle 'gestaltung') */
+  kerbstelle?: string;
   d: number;
   notch: Notch;
   oberflaeche: Oberflaeche;
@@ -254,6 +261,104 @@ export function richtdurchmesser(p: Projekt, e: Entwurf, s: Schnittgroessen, a0:
   return da;
 }
 
+// ---------- Gestaltung ----------
+
+export interface Gestaltung {
+  abschnitte: Abschnitt[];
+}
+
+export function neueGestaltung(p: Projekt): Gestaltung {
+  const ab = (art: Abschnitt['art'], name: string, dd: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
+    id: uid(),
+    art,
+    name,
+    d: dd,
+    l: Math.round(l * 10) / 10,
+    elemente: [],
+    uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(dd / 10) / 2) },
+    ...extra,
+  });
+  const e = p.entwurf;
+  const l = e ? loeseEntwurf(e).ergebnis : undefined;
+  if (!e || !l) {
+    const d = 40;
+    return {
+      abschnitte: [
+        ab('wellenende', 'Wellenende', d - 5, 50, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
+        ab('lagersitz', 'Lagersitz A', d, 20),
+        ab('zylinder', 'Bund', d + 10, 10),
+        ab('nabensitz', 'Nabensitz', d + 5, 60, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 50 }] }),
+        ab('lagersitz', 'Lagersitz B', d, 20),
+      ],
+    };
+  }
+  // Startvorschlag aus dem Entwurf: Lagersitze an den Lagern, Nabensitze an den Lasten, Bunde dazwischen.
+  // Jeder Abschnitt ist mindestens so dick wie der Richtdurchmesser in seinem Bereich (auf 5 mm gerundet).
+  const dStrich = (x: number) => {
+    const a0 = alpha0An(e, l, x);
+    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
+  };
+  const rund = (v: number) => Math.max(5, Math.ceil(v / 5 - 1e-9) * 5);
+  const dMin = (x0: number, x1: number) => {
+    let m = 0;
+    for (let i = 0; i <= 20; i++) m = Math.max(m, dStrich(x0 + ((x1 - x0) * i) / 20));
+    return rund(m);
+  };
+  const [lo, hi] = entwurfBereich(e);
+  const d = dMin(lo, hi);
+  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; dd: number; nut: boolean };
+  const sitze: Sitz[] = [
+    { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', dd: d, nut: false },
+    { x: e.xB, w: 20, art: 'lagersitz' as const, name: 'Lagersitz B', dd: d, nut: false },
+    ...e.lasten.map((q): Sitz => ({ x: q.x, w: 40, art: 'nabensitz', name: `Sitz ${q.name}`, dd: d + 5, nut: true })),
+  ].sort((u, v) => u.x - v.x);
+  // Bereiche ohne Überlappung
+  const bereiche = sitze.map((s0, i) => {
+    let x0 = s0.x - s0.w / 2;
+    let x1 = s0.x + s0.w / 2;
+    const vor = sitze[i - 1];
+    const nach = sitze[i + 1];
+    if (vor) x0 = Math.max(x0, (vor.x + s0.x) / 2);
+    if (nach) x1 = Math.min(x1, (s0.x + nach.x) / 2);
+    return { ...s0, x0: Math.max(0, x0), x1 };
+  });
+  const out: Abschnitt[] = [];
+  let x = 0;
+  bereiche.forEach((s0, i) => {
+    if (s0.x0 - x > 1) {
+      const erst = i === 0;
+      const dd = Math.max(erst ? d - 5 : d + 10, dMin(x, s0.x0));
+      out.push(ab(erst ? 'wellenende' : 'zylinder', erst ? 'Wellenende' : 'Bund', dd, s0.x0 - x));
+    }
+    const len = s0.x1 - Math.max(x, s0.x0);
+    if (len > 0) {
+      const dd = Math.max(s0.dd, dMin(s0.x0, s0.x1));
+      const elemente: Element[] = s0.nut && len > 12 ? [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(len - 10) }] : [];
+      out.push(ab(s0.art, s0.name, dd, len, { elemente }));
+    }
+    x = s0.x1;
+  });
+  if (hi - x > 1) out.push(ab('wellenende', 'Wellenende', Math.max(d - 5, dMin(x, hi)), hi - x));
+  return { abschnitte: out };
+}
+
+/** Biegemoment (größter Wert im Lastzyklus) aus dem Entwurf, falls vorhanden */
+export function mbFunktion(p: Projekt): ((x: number) => number) | undefined {
+  const l = p.entwurf ? loeseEntwurf(p.entwurf).ergebnis : undefined;
+  if (!l) return undefined;
+  return (x) => Math.max(l.spitze.amStelle(x).Mb, l.minus.amStelle(x).Mb);
+}
+
+/** Kerbstellen der Gestaltung, bei vorhandenem Entwurf an der ungünstigsten Stelle ausgedehnter Kerben */
+export function gestaltungKerbstellen(p: Projekt): Kerbstelle[] {
+  if (!p.gestaltung) return [];
+  return kerbstellen(p.gestaltung.abschnitte, mbFunktion(p));
+}
+
+export function deffAusGestaltung(g: Gestaltung): number {
+  return groessterDurchmesser(g.abschnitte);
+}
+
 export interface Projekt {
   id: string;
   name: string;
@@ -275,6 +380,10 @@ export interface Projekt {
   bemerkung?: string;
   /** optionaler Entwurf (Lager, Lasten, Schnittgrößen) */
   entwurf?: Entwurf;
+  /** optionale Gestaltung (Wellenabschnitte) */
+  gestaltung?: Gestaltung;
+  /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
+  deffQuelle?: 'gestaltung' | 'eigen';
   querschnitte: Querschnitt[];
   geaendert: string;
 }
@@ -384,12 +493,29 @@ export function entwurfsLasten(
   };
 }
 
-/** Querschnitt mit den tatsächlich wirksamen Lasten (aus dem Entwurf, falls so gewählt und möglich) */
+/** verknüpfte Kerbstelle eines Querschnitts, falls Geometrie aus der Gestaltung gewählt ist */
+export function verknuepfteKerbstelle(p: Projekt, q: Querschnitt): Kerbstelle | undefined {
+  if (q.geoQuelle !== 'gestaltung' || !p.gestaltung || !q.kerbstelle) return undefined;
+  return gestaltungKerbstellen(p).find((k) => k.id === q.kerbstelle);
+}
+
+/** Querschnitt mit der tatsächlich wirksamen Geometrie (Gestaltung) und den wirksamen Lasten (Entwurf) */
 export function wirksam(p: Projekt, q: Querschnitt): Querschnitt {
-  if (q.lastQuelle !== 'entwurf') return q;
-  const r = entwurfsLasten(p, q.x);
-  if ('fehler' in r) return q;
-  return { ...q, lasten: r.lasten, stossfaktor: r.stossfaktor };
+  let r = q;
+  const k = verknuepfteKerbstelle(p, q);
+  if (k) r = { ...r, d: k.d, notch: k.notch, x: k.x };
+  if (r.lastQuelle !== 'entwurf') return r;
+  const l = entwurfsLasten(p, r.x);
+  if ('fehler' in l) return r;
+  return { ...r, lasten: l.lasten, stossfaktor: l.stossfaktor };
+}
+
+/** Fehler der Geometrieübernahme aus der Gestaltung */
+export function geoFehler(p: Projekt, q: Querschnitt): string | undefined {
+  if (q.geoQuelle !== 'gestaltung' || !p.gestaltung) return undefined;
+  if (!q.kerbstelle) return 'Bitte eine Kerbstelle der Gestaltung auswählen.';
+  if (!verknuepfteKerbstelle(p, q)) return 'Die verknüpfte Kerbstelle gibt es in der Gestaltung nicht mehr. Bitte neu auswählen.';
+  return undefined;
 }
 
 export function rechenEingabe(p: Projekt, qEingabe: Querschnitt): CrossSectionInput {
@@ -414,7 +540,8 @@ export function rechenEingabe(p: Projekt, qEingabe: Querschnitt): CrossSectionIn
 
 /** Berechnet einen Querschnitt; liefert bei ungültigen Eingaben eine Fehlermeldung */
 export function berechne(p: Projekt, q: Querschnitt): { result?: CrossSectionResult; fehler?: string } {
-  const f = pruefeEingaben(p, q) ?? lastFehler(p, q);
+  const qw = wirksam(p, q);
+  const f = geoFehler(p, q) ?? pruefeEingaben(p, qw) ?? lastFehler(p, qw);
   if (f) return { fehler: f };
   try {
     const result = berechneQuerschnitt(rechenEingabe(p, q));
@@ -444,7 +571,7 @@ export function pruefeEingaben(p: Projekt, q: Querschnitt): string | undefined {
 /** Fehler der Lastübernahme aus dem Entwurf; nur wenn der Entwurf existiert (sonst gelten die eigenen Werte) */
 export function lastFehler(p: Projekt, q: Querschnitt): string | undefined {
   if (q.lastQuelle !== 'entwurf' || !p.entwurf) return undefined;
-  const r = entwurfsLasten(p, q.x);
+  const r = entwurfsLasten(p, wirksam(p, q).x);
   return 'fehler' in r ? r.fehler : undefined;
 }
 

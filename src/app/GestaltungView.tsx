@@ -1,0 +1,549 @@
+/**
+ * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
+ */
+import { useState, type ReactNode } from 'react';
+import { gestaltungshinweise, kontur, type Abschnitt, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { AchsTitel, ticks } from './Chart';
+import { fmt } from './format';
+import { Explain } from './help';
+import { Icon } from './Icons';
+import { kerbLabel } from './labels';
+import {
+  alpha0An,
+  deffAusGestaltung,
+  entwurfBereich,
+  gestaltungKerbstellen,
+  loeseEntwurf,
+  mbFunktion,
+  neueGestaltung,
+  neuerQuerschnitt,
+  richtdurchmesser,
+  uid,
+  wirksam,
+  type Gestaltung,
+  type Projekt,
+  type Querschnitt,
+} from './model';
+import { Checkbox, NumberField, SelectField } from './ui';
+
+export const ART_LABEL: Record<AbschnittArt, string> = {
+  zylinder: 'Zylinder / Bund',
+  lagersitz: 'Lagersitz',
+  nabensitz: 'Nabensitz (Rad, Kupplung)',
+  dichtung: 'Dichtungslauffläche',
+  wellenende: 'Wellenende',
+};
+
+const ELEMENT_LABEL: Record<Element['kind'], string> = {
+  passfeder: 'Passfedernut',
+  pressverband: 'Pressverband',
+  sicherungsring: 'Sicherungsringnut',
+  querbohrung: 'Querbohrung',
+  keilwelle: 'Profilwelle',
+};
+
+function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
+  switch (kind) {
+    case 'passfeder':
+      return { kind, anzahl: 1, xRel: Math.min(5, a.l / 10), laenge: Math.max(1, a.l - 2 * Math.min(5, a.l / 10)) };
+    case 'pressverband':
+      return { kind };
+    case 'sicherungsring':
+      return { kind, xRel: Math.max(0, a.l - 3), m: 1.6, t: 1, r: 0.2 };
+    case 'querbohrung':
+      return { kind, xRel: a.l / 2, dL: Math.max(1, Math.round(a.d * 0.15)) };
+    case 'keilwelle':
+      return { kind, profil: 'zahnwelle' };
+  }
+}
+
+/** Richtdurchmesser d'(x) aus dem Entwurf (größter Wert im Lastzyklus) */
+export function dStrichFunktion(p: Projekt): ((x: number) => number) | undefined {
+  const e = p.entwurf;
+  const l = e ? loeseEntwurf(e).ergebnis : undefined;
+  if (!e || !l) return undefined;
+  return (x) => {
+    const a0 = alpha0An(e, l, x);
+    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
+  };
+}
+
+/** Abschnitte, deren Durchmesser irgendwo unter dem Richtdurchmesser liegt */
+export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!dStrich) return out;
+  for (const s of kontur(g.abschnitte)) {
+    for (let i = 0; i <= 20; i++) {
+      const x = s.x0 + ((s.x1 - s.x0) * i) / 20;
+      if (s.abschnitt.d < dStrich(x) - 1e-6) {
+        out.add(s.abschnitt.id);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+export function GestaltungKarte(props: {
+  p: Projekt;
+  set: (patch: Partial<Projekt>) => void;
+  onQuerschnittAnlegen: (q: Querschnitt) => void;
+  onQuerschnittOeffnen: (id: string) => void;
+}) {
+  const { p, set } = props;
+  const [offen, setOffen] = useState(false);
+  const g = p.gestaltung;
+
+  if (!g) {
+    return (
+      <button
+        className="add-card"
+        onClick={() => {
+          const neu = neueGestaltung(p);
+          set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
+          setOffen(true);
+        }}
+      >
+        <Icon name="plus" /> Gestaltung anlegen (optional): Wellenabschnitte, Übergänge und Kerbstellen
+      </button>
+    );
+  }
+
+  const setG = (neu: Gestaltung) => set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
+  const setAbschnitte = (abschnitte: Abschnitt[]) => setG({ ...g, abschnitte });
+  const ks = gestaltungKerbstellen(p);
+  const dStrich = dStrichFunktion(p);
+  const duenn = zuDuenn(g, dStrich);
+  const hinweise = gestaltungshinweise(g.abschnitte);
+  const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
+
+  return (
+    <section className={offen ? 'card fold open' : 'card fold'}>
+      <button className="fold-head" aria-expanded={offen} onClick={() => setOffen(!offen)}>
+        <span className="chevron" aria-hidden>▸</span>
+        <span className="fold-title">Gestaltung: Wellenabschnitte und Kerbstellen</span>
+        {!offen && (
+          <span className="fold-meta">
+            {g.abschnitte.length} Abschnitte · Länge {fmt(laenge, 1)} mm · {ks.length} Kerbstellen
+            {duenn.size > 0 && <> · {duenn.size} unter d′</>}
+          </span>
+        )}
+      </button>
+      {offen && (
+        <div className="fold-body">
+          <Explain title="So funktioniert die Gestaltung">
+            Die Welle wird von links nach rechts aus Abschnitten zusammengesetzt. Jeder Abschnitt hat einen Durchmesser, eine Länge
+            und einen Übergang zum rechten Nachbarn. Die Lage x ergibt sich aus den Längen und beginnt am linken Wellenende, so wie im
+            Entwurf. Aus Übergängen und Elementen (Nuten, Bohrungen, Pressverbände) leitet das Tool die Kerbstellen ab, die
+            nachgewiesen werden sollten. Liegt ein Entwurf vor, zeigt die Skizze die Mindestkontur ±d′/2 und markiert Abschnitte, die
+            dünner sind.
+          </Explain>
+
+          <WellenSkizze p={p} g={g} ks={ks} duenn={duenn} dStrich={dStrich} />
+
+          <h3>Abschnitte von links nach rechts</h3>
+          {kontur(g.abschnitte).map((s, i) => (
+            <AbschnittZeile
+              key={s.abschnitt.id}
+              a={s.abschnitt}
+              x0={s.x0}
+              letzter={i === g.abschnitte.length - 1}
+              duenn={duenn.has(s.abschnitt.id)}
+              onChange={(neu) => setAbschnitte(g.abschnitte.map((x) => (x.id === neu.id ? neu : x)))}
+              onRemove={() => setAbschnitte(g.abschnitte.filter((x) => x.id !== s.abschnitt.id))}
+              onMove={(dir) => {
+                const list = [...g.abschnitte];
+                const j = i + dir;
+                if (j < 0 || j >= list.length) return;
+                [list[i], list[j]] = [list[j], list[i]];
+                setAbschnitte(list);
+              }}
+              onInsert={() => {
+                const a = s.abschnitt;
+                const neu: Abschnitt = { id: uid(), art: 'zylinder', name: `Abschnitt ${g.abschnitte.length + 1}`, d: a.d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: a.uebergang.r } };
+                setAbschnitte([...g.abschnitte.slice(0, i + 1), neu, ...g.abschnitte.slice(i + 1)]);
+              }}
+              first={i === 0}
+            />
+          ))}
+
+          {hinweise.length > 0 && (
+            <ul className="notes">
+              {hinweise.map((h) => (
+                <li key={h.text} className="warn">{h.text}</li>
+              ))}
+            </ul>
+          )}
+
+          <h3>Wärmebehandlungsdurchmesser</h3>
+          <Checkbox
+            label={<>d<sub>eff</sub> = größter Durchmesser der Gestaltung ({fmt(deffAusGestaltung(g))} mm) für alle Querschnitte verwenden</>}
+            checked={p.deffQuelle === 'gestaltung'}
+            onChange={(v) => set(v ? { deffQuelle: 'gestaltung', deff: deffAusGestaltung(g) } : { deffQuelle: 'eigen' })}
+          />
+
+          <h3>Kerbstellen</h3>
+          <Kerbstellen p={p} ks={ks} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
+
+          <div className="fold-actions">
+            <button className="primary" onClick={() => setOffen(false)}>
+              <Icon name="check" /> Übernehmen
+            </button>
+            <button
+              className="danger"
+              onClick={() => {
+                if (window.confirm('Gestaltung löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Maße.')) set({
+                    gestaltung: undefined,
+                    deffQuelle: 'eigen',
+                    querschnitte: p.querschnitte.map((q) => {
+                      if (q.geoQuelle !== 'gestaltung') return q;
+                      const w = wirksam(p, q);
+                      return { ...q, d: w.d, notch: w.notch, x: w.x, geoQuelle: 'eigen' as const, kerbstelle: undefined };
+                    }),
+                  });
+              }}
+            >
+              <Icon name="trash" /> Gestaltung löschen
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Querschnitt) => void; onOeffnen: (id: string) => void }) {
+  const { p, ks } = props;
+  const mb = mbFunktion(p);
+  if (ks.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Nr.</th>
+            <th>Kerbstelle</th>
+            <th>Kerbform</th>
+            <th className="num">x in mm</th>
+            <th className="num">d in mm</th>
+            {mb && <th className="num">M<sub>b</sub> in Nm</th>}
+            <th>Querschnitt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ks.map((k, i) => {
+            const qi = p.querschnitte.findIndex((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id);
+            return (
+              <tr key={k.id}>
+                <td>K{i + 1}</td>
+                <td>{k.name}</td>
+                <td>{kerbLabel(k.notch.kind)}</td>
+                <td className="num">{fmt(k.x, 1)}</td>
+                <td className="num">{fmt(k.d)}</td>
+                {mb && <td className="num">{fmt(mb(k.x), 1)}</td>}
+                <td>
+                  {qi >= 0 ? (
+                    <button className="link" onClick={() => props.onOeffnen(p.querschnitte[qi].id)}>
+                      {qi + 1}. {p.querschnitte[qi].name}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        const q: Querschnitt = {
+                          ...neuerQuerschnitt(p.querschnitte.length + 1, k.d),
+                          name: k.name,
+                          d: k.d,
+                          notch: k.notch,
+                          x: k.x,
+                          geoQuelle: 'gestaltung',
+                          kerbstelle: k.id,
+                          lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
+                        };
+                        props.onAnlegen(q);
+                      }}
+                    >
+                      <Icon name="plus" /> Querschnitt anlegen
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AbschnittZeile(props: {
+  a: Abschnitt;
+  x0: number;
+  letzter: boolean;
+  first: boolean;
+  duenn: boolean;
+  onChange: (a: Abschnitt) => void;
+  onRemove: () => void;
+  onMove: (dir: -1 | 1) => void;
+  onInsert: () => void;
+}) {
+  const { a } = props;
+  const set = (patch: Partial<Abschnitt>) => props.onChange({ ...a, ...patch });
+  const setU = (u: Uebergang) => set({ uebergang: u });
+  const setEl = (j: number, e: Element) => set({ elemente: a.elemente.map((x, k) => (k === j ? e : x)) });
+  return (
+    <div className={props.duenn ? 'entwurf-last abschnitt duenn' : 'entwurf-last abschnitt'}>
+      <div className="entwurf-last-head">
+        <span className="badge open">x = {fmt(props.x0, 1)} … {fmt(props.x0 + a.l, 1)}</span>
+        <input className="entwurf-last-name" aria-label="Bezeichnung" value={a.name} onChange={(ev) => set({ name: ev.target.value })} />
+        {props.duenn && <span className="badge fail">dünner als d′</span>}
+        <span className="abschnitt-tools">
+          <button onClick={() => props.onMove(-1)} disabled={props.first} title="nach links"><Icon name="left" /></button>
+          <button onClick={() => props.onMove(1)} disabled={props.letzter} title="nach rechts"><Icon name="right" /></button>
+          <button onClick={props.onInsert} title="Abschnitt rechts davon einfügen"><Icon name="plus" /></button>
+          <button className="danger" onClick={props.onRemove} title="Abschnitt entfernen"><Icon name="trash" /></button>
+        </span>
+      </div>
+      <div className="grid three">
+        <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={(art) => set({ art })} />
+        <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
+        <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
+        {!props.letzter && (
+          <>
+            <SelectField
+              label="Übergang nach rechts"
+              value={a.uebergang.kind}
+              options={[
+                { value: 'absatz', label: 'Absatz mit Radius' },
+                { value: 'freistich', label: 'Absatz mit Freistich' },
+              ]}
+              onChange={(kind) => setU(kind === 'absatz' ? { kind, r: a.uebergang.r } : { kind, r: a.uebergang.r, t: 0.3 })}
+              hint="Nur wirksam, wenn sich der Durchmesser ändert. Der Freistich (DIN 509) liegt im kleineren Durchmesser."
+            />
+            <NumberField label="Übergangsradius r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ ...a.uebergang, r })} hint="Richtwert r = d/20 … d/10 (Roloff/Matek)." />
+            {a.uebergang.kind === 'freistich' && (
+              <NumberField label="Freistichtiefe t" unit="mm" value={a.uebergang.t} min={0} onChange={(t) => setU({ ...(a.uebergang as Extract<Uebergang, { kind: 'freistich' }>), t })} />
+            )}
+          </>
+        )}
+      </div>
+      {a.elemente.map((e, j) => (
+        <ElementZeile key={j} e={e} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
+      ))}
+      <div className="actions element-actions">
+        {(Object.keys(ELEMENT_LABEL) as Element['kind'][]).map((kind) => (
+          <button key={kind} onClick={() => set({ elemente: [...a.elemente, neuesElement(kind, a)] })}>
+            <Icon name="plus" /> {ELEMENT_LABEL[kind]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ElementZeile({ e, onChange, onRemove }: { e: Element; onChange: (e: Element) => void; onRemove: () => void }) {
+  const set = (patch: Partial<Element>) => onChange({ ...e, ...patch } as Element);
+  let felder: ReactNode = null;
+  if (e.kind === 'passfeder') {
+    felder = (
+      <>
+        <SelectField label="Anzahl" value={e.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => set({ anzahl })} />
+        <NumberField label="Nutbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Nutlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} />
+      </>
+    );
+  } else if (e.kind === 'sicherungsring') {
+    felder = (
+      <>
+        <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Nutbreite m" unit="mm" value={e.m} min={0} onChange={(m) => set({ m })} />
+        <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Nutgrunddurchmesser = d − 2t (DIN 471)." />
+        <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
+      </>
+    );
+  } else if (e.kind === 'querbohrung') {
+    felder = (
+      <>
+        <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={e.dL} min={0} onChange={(dL) => set({ dL })} />
+      </>
+    );
+  } else if (e.kind === 'keilwelle') {
+    felder = (
+      <SelectField
+        label="Profil"
+        value={e.profil}
+        options={[
+          { value: 'keilwelle', label: 'Keilwelle' },
+          { value: 'kerbzahnwelle', label: 'Kerbzahnwelle' },
+          { value: 'zahnwelle', label: 'Zahnwelle (Evolvente)' },
+        ]}
+        onChange={(profil) => set({ profil })}
+        hint="Der Abschnittsdurchmesser gilt dann als Fußkreisdurchmesser."
+      />
+    );
+  } else {
+    felder = <p className="hint">Nabensitz mit Übermaß über die ganze Abschnittslänge; nachgewiesen wird die Nabenkante.</p>;
+  }
+  return (
+    <div className="element-zeile">
+      <div className="element-head">
+        <span className="badge open">{ELEMENT_LABEL[e.kind]}</span>
+        <button className="danger" onClick={onRemove} title="Element entfernen"><Icon name="trash" /></button>
+      </div>
+      <div className="grid three">{felder}</div>
+    </div>
+  );
+}
+
+// ---------- Skizze ----------
+
+const VB = 900;
+const RAND = 24;
+
+/** Maßstäbliche Wellenskizze mit Mindestkontur, Lagern, Lasten und Kerbstellen */
+export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[]; duenn: Set<string>; dStrich?: (x: number) => number }) {
+  const { p, g, ks, duenn, dStrich } = props;
+  const k = kontur(g.abschnitte);
+  const laenge = k.length ? k[k.length - 1].x1 : 0;
+  let lo = 0;
+  let hi = Math.max(laenge, 1);
+  if (p.entwurf) {
+    const [a, b] = entwurfBereich(p.entwurf);
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, b);
+  }
+  const s = (VB - 2 * RAND) / (hi - lo);
+  const X = (x: number) => RAND + (x - lo) * s;
+  const dmax = Math.max(1, ...g.abschnitte.map((a) => a.d));
+  const oben = 100;
+  const yM = oben + (dmax / 2) * s + 8;
+  const unten = yM + (dmax / 2) * s;
+  const hoehe = unten + 92;
+  const Y = (r: number) => yM - r * s;
+  const e = p.entwurf;
+
+  const dPts: [number, number][] = [];
+  if (dStrich) for (let i = 0; i <= 200; i++) {
+    const x = lo + ((hi - lo) * i) / 200;
+    dPts.push([x, dStrich(x)]);
+  }
+  const qs = p.querschnitte.map((q, i) => ({ q: wirksam(p, q), nr: i + 1 }));
+  // Querschnitts-Tags nebeneinander, wenn sie sich überdecken würden
+  const qsTags = qs
+    .filter(({ q }) => q.x !== undefined)
+    .map(({ q, nr }) => ({ id: q.id, px: X(q.x!), nr }))
+    .sort((u, v) => u.px - v.px);
+  for (let i = 1; i < qsTags.length; i++) qsTags[i].px = Math.max(qsTags[i].px, qsTags[i - 1].px + 21);
+  // Kerbstellen-Tags bei engem Abstand auf zwei Reihen verteilen
+  const reihe: number[] = [];
+  ks.forEach((kk, i) => {
+    const vor = i > 0 && X(kk.x) - X(ks[i - 1].x) < 30 && reihe[i - 1] === 0;
+    reihe.push(vor ? 1 : 0);
+  });
+
+  return (
+    <figure className="verlaeufe">
+      <svg className="chart" viewBox={`0 0 ${VB} ${hoehe}`} role="img" aria-label="Wellenskizze">
+        <defs>
+          <marker id="skizze-pfeil" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 1 L10 5 L0 9 z" className="marker-arrowhead" />
+          </marker>
+          <pattern id="schraffur" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" strokeWidth="1" />
+          </pattern>
+        </defs>
+        {/* Abschnitte */}
+        {k.map(({ abschnitt: a, x0, x1 }) => (
+          <g key={a.id}>
+            <rect x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={a.d * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} stroke="var(--text)" strokeWidth={1.3} />
+            {a.elemente.map((el, j) => {
+              if (el.kind === 'passfeder') {
+                const b0 = x0 + el.xRel;
+                const t = Math.max(1.5, a.d * 0.12);
+                return <rect key={j} x={X(b0)} y={Y(a.d / 2)} width={el.laenge * s} height={t * s} fill="url(#schraffur)" stroke="var(--text)" strokeWidth={0.8} />;
+              }
+              if (el.kind === 'sicherungsring') {
+                const xm = x0 + el.xRel;
+                return (
+                  <g key={j}>
+                    <rect x={X(xm - el.m / 2)} y={Y(a.d / 2)} width={el.m * s} height={el.t * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />
+                    <rect x={X(xm - el.m / 2)} y={Y(-a.d / 2 + el.t)} width={el.m * s} height={el.t * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />
+                  </g>
+                );
+              }
+              if (el.kind === 'querbohrung') {
+                const xm = x0 + el.xRel;
+                return <rect key={j} x={X(xm - el.dL / 2)} y={Y(a.d / 2)} width={el.dL * s} height={a.d * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} strokeDasharray="3 2" />;
+              }
+              if (el.kind === 'pressverband') {
+                return <rect key={j} x={X(x0)} y={Y(a.d / 2) - 10} width={(x1 - x0) * s} height={10} fill="url(#schraffur)" stroke="var(--muted)" strokeWidth={0.8} />;
+              }
+              return <line key={j} x1={X(x0)} x2={X(x1)} y1={Y(a.d / 2 - 1)} y2={Y(a.d / 2 - 1)} stroke="var(--text)" strokeDasharray="2 2" />;
+            })}
+            <text x={X((x0 + x1) / 2)} y={unten + 16} textAnchor="middle" className="skizze-mass">
+              Ø{fmt(a.d)}
+            </text>
+          </g>
+        ))}
+        {/* Mittellinie */}
+        <line x1={X(lo)} x2={X(hi)} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={0.8} />
+        {/* Mindestkontur */}
+        {dPts.length > 0 && (
+          <>
+            <polyline points={dPts.map(([x, d]) => `${X(x)},${Y(d / 2)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 3" />
+            <polyline points={dPts.map(([x, d]) => `${X(x)},${Y(-d / 2)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 3" />
+          </>
+        )}
+        {/* Lager und Lasten aus dem Entwurf */}
+        {e && (
+          <>
+            {[{ x: e.xA, n: 'A', fest: e.festlager === 'A' }, { x: e.xB, n: 'B', fest: e.festlager === 'B' }].map((l) => {
+              const d = (k.find((t) => l.x >= t.x0 && l.x <= t.x1)?.abschnitt.d ?? 0) / 2;
+              return (
+                <g key={l.n}>
+                  <path d={`M${X(l.x)} ${Y(-d) + 3} l-8 14 h16 z`} fill={l.fest ? 'var(--text)' : 'var(--surface)'} stroke="var(--text)" strokeWidth={1.2} />
+                  <text x={X(l.x) + 12} y={Y(-d) + 16} className="verlauf-name">{l.n}</text>
+                </g>
+              );
+            })}
+            {e.lasten.map((l) => (
+              <g key={l.id}>
+                <line x1={X(l.x)} x2={X(l.x)} y1={oben - 82} y2={oben - 62} stroke="var(--accent)" strokeWidth={1.4} />
+                <path d={`M${X(l.x)} ${oben - 58} l-4 -7 h8 z`} fill="var(--accent)" />
+                <text x={X(l.x)} y={oben - 86} textAnchor="middle" className="verlauf-last">{l.name}</text>
+              </g>
+            ))}
+          </>
+        )}
+        {/* Kerbstellen */}
+        {ks.map((kk, i) => {
+          const y = oben - 18 - reihe[i] * 20;
+          return (
+            <g key={kk.id}>
+              <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={unten} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
+              <rect className="marker-tag" x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
+              <text className="marker-label" x={X(kk.x)} y={y + 11} textAnchor="middle">K{i + 1}</text>
+            </g>
+          );
+        })}
+        {/* Querschnitte (Nummern unten) */}
+        {qsTags.map(({ id, px, nr }) => (
+          <g key={id}>
+            <rect x={px - 9} y={unten + 24} width={18} height={15} rx={3} fill="#b42318" />
+            <text x={px} y={unten + 35} textAnchor="middle" className="skizze-qs">{nr}</text>
+          </g>
+        ))}
+        {/* x-Achse */}
+        <line className="axis-line" x1={X(lo)} x2={X(hi)} y1={unten + 50} y2={unten + 50} />
+        {ticks(lo, hi, 8).map((v) => (
+          <text key={v} x={X(v)} y={unten + 64} textAnchor="middle">{fmt(v, 1)}</text>
+        ))}
+        <AchsTitel x={VB / 2} y={hoehe - 6} text="x in mm" pfeil="url(#skizze-pfeil)" />
+      </svg>
+      <figcaption className="hint">
+        Maßstäblich. K = Kerbstellen, rote Kästchen unten = Querschnitte mit ihrer Nummer.
+        {dStrich && <> Gestrichelt blau: Mindestkontur ±d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>}
+      </figcaption>
+    </figure>
+  );
+}

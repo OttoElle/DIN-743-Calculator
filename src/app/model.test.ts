@@ -174,3 +174,57 @@ describe('Zahnrad mit wechselndem Drehmoment', () => {
     expect(minus.Fz).toBeCloseTo(-plus.Fz, 9); // Umfangskraft kehrt um
   });
 });
+
+describe('Geometrie aus der Gestaltung', () => {
+  const basis = migriereProjekt(v1Projekt);
+  const entwurf = {
+    xA: 20, xB: 220, festlager: 'A' as const, KA: 1, stossfaktor: 1, umlaufend: true, SD: 4,
+    lasten: [
+      { id: 'f', art: 'kraft' as const, name: 'Rad', x: 120, Fy: 2000, Fz: 0, Fa: 0, r: 0, phi: 0 },
+      { id: 'm1', art: 'moment' as const, name: 'An', x: 0, T: 200 },
+      { id: 'm2', art: 'moment' as const, name: 'Ab', x: 120, T: -200 },
+    ],
+  };
+
+  it('Startvorschlag deckt den Entwurf ab und ist nirgends dünner als nötig', async () => {
+    const { neueGestaltung, loeseEntwurf, richtdurchmesser, alpha0An } = await import('./model');
+    const p = { ...basis, entwurf };
+    const g = neueGestaltung(p);
+    const l = loeseEntwurf(entwurf).ergebnis!;
+    let x = 0;
+    for (const a of g.abschnitte) {
+      for (let i = 0; i <= 10; i++) {
+        const xi = x + (a.l * i) / 10;
+        const ds = richtdurchmesser(p, entwurf, l.spitze.amStelle(xi), alpha0An(entwurf, l, xi));
+        expect(a.d).toBeGreaterThanOrEqual(ds - 1e-6);
+      }
+      x += a.l;
+    }
+    expect(x).toBeGreaterThanOrEqual(220);
+    expect(g.abschnitte.some((a) => a.name === 'Sitz Rad' && a.elemente.some((e) => e.kind === 'passfeder'))).toBe(true);
+  });
+
+  it('verknüpfter Querschnitt übernimmt d, Kerbe und x und die Lasten an dieser Stelle', async () => {
+    const { neueGestaltung, gestaltungKerbstellen } = await import('./model');
+    const p0 = { ...basis, entwurf };
+    const p = { ...p0, gestaltung: neueGestaltung(p0) };
+    const k = gestaltungKerbstellen(p).find((kk) => kk.notch.kind === 'passfeder')!;
+    const q = { ...basis.querschnitte[0], geoQuelle: 'gestaltung' as const, kerbstelle: k.id, lastQuelle: 'entwurf' as const, d: 1, x: 0 };
+    const w = wirksam(p, q);
+    expect(w.d).toBe(k.d);
+    expect(w.notch).toEqual(k.notch);
+    expect(w.x).toBe(k.x);
+    const l = entwurfsLasten(p, k.x);
+    if ('fehler' in l) throw new Error(l.fehler);
+    expect(w.lasten.Mb.wert).toBeCloseTo(l.lasten.Mb.wert, 9);
+  });
+
+  it('meldet eine verlorene Kerbstelle und ignoriert die Verknüpfung ohne Gestaltung', async () => {
+    const { neueGestaltung, geoFehler } = await import('./model');
+    const p = { ...basis, gestaltung: neueGestaltung(basis) };
+    const q = { ...basis.querschnitte[0], geoQuelle: 'gestaltung' as const, kerbstelle: 'gibt-es-nicht' };
+    expect(geoFehler(p, q)).toMatch(/nicht mehr/);
+    expect(geoFehler(basis, q)).toBeUndefined();
+    expect(wirksam(basis, q).d).toBe(q.d);
+  });
+});
