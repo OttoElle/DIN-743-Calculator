@@ -437,3 +437,4 @@ sub, sup { line-height: 0; }
 .skizze-klick { cursor: pointer; }
 .skizze-klick:hover .marker-tag, .skizze-klick:focus .marker-tag { stroke-width: 2; }
 .nachweis-skizze { margin-bottom: 0.8rem; }
+.abschnitt-notes { margin: 0.5rem 0 0.3rem; }

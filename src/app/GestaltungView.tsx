@@ -186,6 +186,7 @@ export function GestaltungSeite(props: {
               info={abschnittInfo(p, s.abschnitt)}
               dStrichMax={dStrichMax(s.x0, s.x0 + s.abschnitt.l, dStrich)}
               kerben={ks.map((k, j) => ({ k, nr: j + 1 })).filter(({ k }) => k.abschnittId === s.abschnitt.id)}
+              hinweise={hinweise.filter((h) => h.abschnittId === s.abschnitt.id).map((h) => h.text)}
               letzter={i === g.abschnitte.length - 1}
               duenn={duenn.has(s.abschnitt.id)}
               onChange={(neu) => setAbschnitte(g.abschnitte.map((x) => (x.id === neu.id ? neu : x)))}
@@ -224,9 +225,9 @@ export function GestaltungSeite(props: {
           <h3>Bohrungen (Hohlwelle)</h3>
           <BohrungenEditor g={g} laenge={laenge} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
 
-          {hinweise.length > 0 && (
+          {hinweise.some((h) => !h.abschnittId) && (
             <ul className="notes">
-              {hinweise.map((h) => (
+              {hinweise.filter((h) => !h.abschnittId).map((h) => (
                 <li key={h.text} className="warn">{h.text}</li>
               ))}
             </ul>
@@ -408,6 +409,7 @@ function AbschnittZeile(props: {
   info?: ReactNode;
   dStrichMax?: number;
   kerben: { k: Kerbstelle; nr: number }[];
+  hinweise: string[];
 }) {
   const { a } = props;
   const artWechsel = (art: AbschnittArt) => {
@@ -502,6 +504,13 @@ function AbschnittZeile(props: {
       {a.elemente.map((e, j) => (
         <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
+      {props.hinweise.length > 0 && (
+        <ul className="notes abschnitt-notes">
+          {props.hinweise.map((t) => (
+            <li key={t} className="warn">{t}</li>
+          ))}
+        </ul>
+      )}
       <div className="actions element-actions">
         {(Object.keys(ELEMENT_LABEL) as Element['kind'][]).map((kind) => (
           <button key={kind} onClick={() => set({ elemente: [...a.elemente, neuesElement(kind, a)] })}>
