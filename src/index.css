@@ -432,3 +432,5 @@ sub, sup { line-height: 0; }
 .field-label, .field > label, .field > .label { min-height: 1.3rem; margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.35rem; }
 .field input:not([type='checkbox']):not([type='radio']), .field select { height: 2.25rem; box-sizing: border-box; }
 .table-btn { line-height: 1; }
+.verlauf-legende { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; font-size: 0.85rem; color: var(--muted); margin: 0.3rem 0 0.2rem; } .verlauf-legende span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.leg-linie { display: inline-block; width: 26px; border-top: 2px solid var(--text); } .leg-linie.gestrichelt { border-top-style: dashed; }

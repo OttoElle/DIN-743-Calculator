@@ -44,12 +44,28 @@ function neueLast(art: EntwurfLast['art'], x: number): EntwurfLast {
   return { id: uid(), art, name: 'Kupplung', x, T: 0 };
 }
 
+/** true, wenn mindestens eine Last zeitlich veränderlich ist (dann gibt es zwei Extremlagen) */
+export function istDynamisch(e: Entwurf) {
+  return e.lasten.some((l) => (l.zeit ?? 'statisch') !== 'statisch');
+}
+
+export const LAGE_TEXT = {
+  1: 'Lage 1: Lasten wie eingegeben',
+  2: 'Lage 2: wechselnde Lasten umgekehrt, schwellende null',
+};
+
 /** Größte Beträge der Schnittgrößen (Höchstwerte) und ihre Stellen */
 export function entwurfKennwerte(p: Projekt, e: Entwurf, l: EntwurfLoesung) {
   const [lo, hi] = entwurfBereich(e);
   const pts = verlaufsPunkte(l.spitze, lo, hi, 400);
-  const max = (f: (s: Schnittgroessen) => number) =>
-    pts.reduce((b, pt) => (Math.abs(f(pt.s)) > Math.abs(b.v) ? { v: f(pt.s), x: pt.x } : b), { v: 0, x: lo });
+  const pts2 = verlaufsPunkte(l.minus, lo, hi, 400);
+  // größter Betrag über beide Extremlagen des Lastzyklus; lage 1 = wie eingegeben, 2 = wechselnde Lasten umgekehrt
+  const max = (f: (s: Schnittgroessen) => number) => {
+    let b = { v: 0, x: lo, lage: 1 as 1 | 2 };
+    for (const [lage, ps] of [[1, pts], [2, pts2]] as const)
+      for (const pt of ps) if (Math.abs(f(pt.s)) > Math.abs(b.v) + 1e-9) b = { v: f(pt.s), x: pt.x, lage };
+    return b;
+  };
   const dmax = pts.reduce(
     (b, pt) => {
       const a0 = alpha0An(e, l, pt.x);
@@ -58,7 +74,7 @@ export function entwurfKennwerte(p: Projekt, e: Entwurf, l: EntwurfLoesung) {
     },
     { v: 0, x: lo, a0: 0.7 },
   );
-  return { Mb: max((s) => s.Mb), T: max((s) => s.T), N: max((s) => s.N), d: dmax };
+  return { Mb: max((s) => s.Mb), T: max((s) => s.T), N: max((s) => s.N), d: dmax, dynamisch: istDynamisch(e) };
 }
 
 /** Kleines Symbol für den zeitlichen Verlauf einer Last (eine Periode) */
@@ -178,7 +194,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 <p key={h} className="warn-box">{h}</p>
               ))}
               <h3>Lagerkräfte (Höchstwerte, ohne K<sub>A</sub>)</h3>
-              <Lagerkraefte erg={ergebnis.spitze} />
+              <Lagerkraefte l={ergebnis} dynamisch={istDynamisch(e)} />
 
               <h3>Verläufe</h3>
               <Verlaeufe p={p} e={e} l={ergebnis} />
@@ -193,13 +209,15 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
 /** berechnete Größen des Entwurfs für die Zusammenfassung */
 export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: ReturnType<typeof entwurfKennwerte>): Derived[] {
   const { sigmaBW, sigmaZul } = sigmaZulEntwurf(p, e);
-  const A = l.spitze.lager.A;
-  const B = l.spitze.lager.B;
+  const lagerMax = (k: 'A' | 'B') => (l.minus.lager[k].radial > l.spitze.lager[k].radial + 1e-9 ? { ...l.minus.lager[k], lage: 2 } : { ...l.spitze.lager[k], lage: 1 });
+  const A = lagerMax('A');
+  const B = lagerMax('B');
+  const lage = (n: number) => (kw.dynamisch ? `, ${LAGE_TEXT[n as 1 | 2]}` : '');
   return [
-    { key: 'FA', sym: <>F<sub>A</sub></>, wert: A.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>Ay</sub>² + F<sub>Az</sub>²)</>, info: <>Radialkraft Lager A, Höchstwert ohne K<sub>A</sub>{e.festlager === 'A' ? <>; axial {fmt(A.axial, 0)} N</> : null}</> },
-    { key: 'FB', sym: <>F<sub>B</sub></>, wert: B.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>By</sub>² + F<sub>Bz</sub>²)</>, info: <>Radialkraft Lager B, Höchstwert ohne K<sub>A</sub>{e.festlager === 'B' ? <>; axial {fmt(B.axial, 0)} N</> : null}</> },
-    { key: 'Mb', sym: <>M<sub>b,max</sub></>, wert: Math.abs(kw.Mb.v), digits: 1, einheit: 'Nm', info: <>bei x = {fmt(kw.Mb.x, 0)} mm, Nennwert</> },
-    ...(p.art === 'welle' ? [{ key: 'T', sym: <>T<sub>max</sub></>, wert: Math.abs(kw.T.v), digits: 1, einheit: 'Nm', info: <>bei x = {fmt(kw.T.x, 0)} mm, Nennwert</> }] : []),
+    { key: 'FA', sym: <>F<sub>A</sub></>, wert: A.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>Ay</sub>² + F<sub>Az</sub>²)</>, info: <>Radialkraft Lager A, Höchstwert ohne K<sub>A</sub>{lage(A.lage)}{e.festlager === 'A' ? <>; axial {fmt(A.axial, 0)} N</> : null}</> },
+    { key: 'FB', sym: <>F<sub>B</sub></>, wert: B.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>By</sub>² + F<sub>Bz</sub>²)</>, info: <>Radialkraft Lager B, Höchstwert ohne K<sub>A</sub>{lage(B.lage)}{e.festlager === 'B' ? <>; axial {fmt(B.axial, 0)} N</> : null}</> },
+    { key: 'Mb', sym: <>M<sub>b,max</sub></>, wert: Math.abs(kw.Mb.v), digits: 1, einheit: 'Nm', info: <>bei x = {fmt(kw.Mb.x, 0)} mm, Nennwert{lage(kw.Mb.lage)}</> },
+    ...(p.art === 'welle' ? [{ key: 'T', sym: <>T<sub>max</sub></>, wert: Math.abs(kw.T.v), digits: 1, einheit: 'Nm', info: <>bei x = {fmt(kw.T.x, 0)} mm, Nennwert{lage(kw.T.lage)}</> }] : []),
     {
       key: 'sz',
       sym: <>σ<sub>b,zul</sub></>,
@@ -294,14 +312,18 @@ function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChang
   );
 }
 
-function Lagerkraefte({ erg }: { erg: Balkenergebnis }) {
-  const zeile = (name: string, k: Balkenergebnis['lager']['A']) => (
-    <tr>
+/** ganze Newton ohne „−0“ */
+const n0 = (v: number) => fmt(Math.abs(v) < 0.5 ? 0 : v, 0);
+
+function Lagerkraefte({ l, dynamisch }: { l: EntwurfLoesung; dynamisch: boolean }) {
+  const zeile = (name: string, k: Balkenergebnis['lager']['A'], lage?: number) => (
+    <tr key={name + (lage ?? '')}>
       <td>{name}</td>
-      <td className="num">{fmt(k.y, 0)}</td>
-      <td className="num">{fmt(k.z, 0)}</td>
-      <td className="num">{fmt(k.radial, 0)}</td>
-      <td className="num">{fmt(k.axial, 0)}</td>
+      {dynamisch && <td>{lage}</td>}
+      <td className="num">{n0(k.y)}</td>
+      <td className="num">{n0(k.z)}</td>
+      <td className="num">{n0(k.radial)}</td>
+      <td className="num">{n0(k.axial)}</td>
     </tr>
   );
   return (
@@ -310,6 +332,7 @@ function Lagerkraefte({ erg }: { erg: Balkenergebnis }) {
         <thead>
           <tr>
             <th>Lager</th>
+            {dynamisch && <th title={`${LAGE_TEXT[1]}; ${LAGE_TEXT[2]}`}>Lage</th>}
             <th className="num">F<sub>y</sub> in N</th>
             <th className="num">F<sub>z</sub> in N</th>
             <th className="num">F<sub>r</sub> (radial) in N</th>
@@ -317,8 +340,10 @@ function Lagerkraefte({ erg }: { erg: Balkenergebnis }) {
           </tr>
         </thead>
         <tbody>
-          {zeile('A', erg.lager.A)}
-          {zeile('B', erg.lager.B)}
+          {zeile('A', l.spitze.lager.A, 1)}
+          {dynamisch && zeile('A', l.minus.lager.A, 2)}
+          {zeile('B', l.spitze.lager.B, 1)}
+          {dynamisch && zeile('B', l.minus.lager.B, 2)}
         </tbody>
       </table>
     </div>
@@ -349,6 +374,8 @@ interface Zeile {
 export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesung }) {
   const [lo, hi] = entwurfBereich(e);
   const pts = verlaufsPunkte(l.spitze, lo, hi, 300);
+  const dyn = istDynamisch(e);
+  const pts2 = dyn ? verlaufsPunkte(l.minus, lo, hi, 300) : undefined;
   const X = (x: number) => PL + ((x - lo) / (hi - lo)) * (VB - PL - PR);
   const zeilen: Zeile[] = [
     { titel: 'Mb Ebene x-y', einheit: 'Nm', farbe: FARBEN.b, wert: (s) => s.Mby },
@@ -380,7 +407,7 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
         ))}
         <Skizze e={e} X={X} y0={8} />
         {zeilen.map((z, i) => (
-          <Diagrammzeile key={z.titel} zeile={z} pts={pts} X={X} y0={SKIZZE + i * (ZEILE + LUECKE)} senkrechte={querschnitte.map(({ q }) => X(q.x!))} />
+          <Diagrammzeile key={z.titel} zeile={z} pts={pts} pts2={z.linie ? undefined : pts2} X={X} y0={SKIZZE + i * (ZEILE + LUECKE)} senkrechte={querschnitte.map(({ q }) => X(q.x!))} />
         ))}
         {/* x-Achse */}
         <line className="axis-line" x1={PL} x2={VB - PR} y1={yAchse - LUECKE} y2={yAchse - LUECKE} />
@@ -402,9 +429,18 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
         ))}
       </svg>
       <figcaption>
+        {dyn && (
+          <div className="verlauf-legende">
+            <span><i className="leg-linie" /> {LAGE_TEXT[1]}</span>
+            <span><i className="leg-linie gestrichelt" /> {LAGE_TEXT[2]}</span>
+          </div>
+        )}
         <Explain title="Legende">
-        Höchstwerte (alle Lasten gleichzeitig auf ihrem Höchstwert), Nennwerte ohne K<sub>A</sub>; der Richtdurchmesser enthält K<sub>A</sub>.
-        Rot gestrichelt mit Nummer: Querschnitte mit angegebener Lage x.
+          Nennwerte ohne K<sub>A</sub>; der Richtdurchmesser enthält K<sub>A</sub>. Bei zeitlich veränderlichen Lasten treten die
+          Extremwerte in einer der beiden Lagen auf: alle wechselnden Lasten mit dem eingegebenen Vorzeichen (Lage 1) oder umgekehrt
+          (Lage 2, schwellende Lasten dann null). Beide Lagen werden ausgewertet, die Eingabe in der einen oder anderen Lage liefert
+          dasselbe Ergebnis. Die Tags zeigen den größten Betrag und die Lage, in der er auftritt. Rot gestrichelt mit Nummer:
+          Querschnitte mit angegebener Lage x.
         </Explain>
       </figcaption>
     </figure>
@@ -450,11 +486,13 @@ function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number
   );
 }
 
-function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroessen }[]; X: (x: number) => number; y0: number; senkrechte: number[] }) {
+function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroessen }[]; pts2?: { x: number; s: Schnittgroessen }[]; X: (x: number) => number; y0: number; senkrechte: number[] }) {
   const { zeile, pts, X, y0 } = props;
-  const vals = pts.map((pt) => ({ x: pt.x, v: zeile.wert(pt.s, pt.x) })).filter((p) => Number.isFinite(p.v));
-  const vmin = Math.min(0, ...vals.map((p) => p.v));
-  const vmax = Math.max(0, ...vals.map((p) => p.v));
+  const vals = pts.map((pt) => ({ x: pt.x, v: zeile.wert(pt.s, pt.x), lage: 1 })).filter((p) => Number.isFinite(p.v));
+  const vals2 = (props.pts2 ?? []).map((pt) => ({ x: pt.x, v: zeile.wert(pt.s, pt.x), lage: 2 })).filter((p) => Number.isFinite(p.v));
+  const alle = [...vals, ...vals2];
+  const vmin = Math.min(0, ...alle.map((p) => p.v));
+  const vmax = Math.max(0, ...alle.map((p) => p.v));
   const spanne = vmax - vmin || 1;
   // etwas Platz oberhalb und unterhalb für die Tags
   const lo = vmin - spanne * (vmin < 0 ? 0.3 : 0.06);
@@ -462,26 +500,31 @@ function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroess
   const Y = (v: number) => y0 + ZEILE - ((v - lo) / (hi - lo)) * ZEILE;
   const yt = ticks(lo, hi, 4).filter((v) => v >= lo && v <= hi);
   const linie = vals.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p.v).toFixed(1)}`).join('');
+  const linie2 = vals2.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p.v).toFixed(1)}`).join('');
   const flaeche = vals.length
     ? `M${X(vals[0].x)} ${Y(0)}${vals.map((p) => `L${X(p.x).toFixed(1)} ${Y(p.v).toFixed(1)}`).join('')}L${X(vals[vals.length - 1].x)} ${Y(0)}Z`
     : '';
   const feld: Rect = { x: PL + 2, y: y0 + 2, w: VB - PL - PR - 4, h: ZEILE - 4 };
 
   // Extremwerte (größter positiver und kleinster negativer Wert) als Tag mit Pfeil
-  const extreme: { x: number; v: number }[] = [];
-  const pmax = vals.reduce((b, p) => (p.v > b.v ? p : b), { x: 0, v: 0 });
-  const pmin = vals.reduce((b, p) => (p.v < b.v ? p : b), { x: 0, v: 0 });
+  const extreme: { x: number; v: number; lage: number }[] = [];
+  const pmax = alle.reduce((b, p) => (p.v > b.v + 1e-9 ? p : b), { x: 0, v: 0, lage: 1 });
+  const pmin = alle.reduce((b, p) => (p.v < b.v - 1e-9 ? p : b), { x: 0, v: 0, lage: 1 });
   const schwelle = spanne * 1e-6;
   if (pmax.v > schwelle) extreme.push(pmax);
   if (pmin.v < -schwelle) extreme.push(pmin);
   // Kurve und Querschnittslinien sollen nicht verdeckt werden
   const kurve = [
     vals.map((p) => [X(p.x), Y(p.v)] as [number, number]),
+    vals2.map((p) => [X(p.x), Y(p.v)] as [number, number]),
     ...props.senkrechte.map((sx) => [[sx, y0], [sx, y0 + ZEILE]] as [number, number][]),
   ];
   const belegt: Rect[] = extreme.map((p) => ({ x: X(p.x) - 5, y: Y(p.v) - 5, w: 10, h: 10 }));
   const tags = extreme.map((p) => {
-    const label = `${fmt(p.v, zeile.einheit === 'N' ? 0 : 1)} ${zeile.einheit}`;
+    // gleich großer Extremwert in beiden Lagen (z. B. Torsion bei wechselndem Moment)
+    const beide = vals2.length > 0 && [vals, vals2].every((reihe) => reihe.some((q) => Math.abs(q.v - p.v) <= spanne * 1e-6));
+    const lage = vals2.length ? ` · Lage ${beide ? '1 und 2' : p.lage}` : '';
+    const label = `${fmt(p.v, zeile.einheit === 'N' ? 0 : 1)} ${zeile.einheit}${lage}`;
     const r = platziere(label, X(p.x), Y(p.v), kurve, belegt, [], feld);
     belegt.push(r);
     return { p, r, label };
@@ -505,6 +548,7 @@ function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroess
       {!zeile.linie && <path d={flaeche} fill={zeile.farbe} fillOpacity={0.12} />}
       <line x1={PL} x2={VB - PR} y1={Y(0)} y2={Y(0)} stroke="var(--muted)" strokeWidth={1} />
       <path className="series" d={linie} stroke={zeile.farbe} />
+      {linie2 && <path className="series" d={linie2} stroke={zeile.farbe} strokeDasharray="6 4" />}
       {tags.map(({ p, r, label }) => {
         const cx = X(p.x);
         const cy = Y(p.v);

@@ -254,3 +254,59 @@ describe('Gewinde im Nachweis', () => {
     expect(r.result?.SD).toBeGreaterThan(0);
   });
 });
+
+describe('Referenz: Abtriebswelle mit Kurbeln (Konstruktionsübung)', () => {
+  // Kurbelkräfte konstant und senkrecht, Rad mit wechselndem Drehmoment (T ~ cos φ), Eingriff waagerecht.
+  // x ab Kurbel 1: Kurbel 1 bei 0, Lager A bei 120, Rad bei 276, Lager B bei 350, Kurbel 2 bei 470.
+  const entwurf = (T: number) => ({
+    xA: 120, xB: 350, festlager: 'B' as const, KA: 1, stossfaktor: 1, umlaufend: true, SD: 4,
+    lasten: [
+      { id: 'k1', art: 'kraft' as const, name: 'Kurbel 1', x: 0, Fy: -52630, Fz: 0, Fa: 0, r: 0, phi: 0 },
+      { id: 'k2', art: 'kraft' as const, name: 'Kurbel 2', x: 470, Fy: -52630, Fz: 0, Fa: 0, r: 0, phi: 0 },
+      { id: 'rad', art: 'zahnrad' as const, name: 'Rad', x: 276, d: 761, beta: 0, alphaN: 20, flanke: 'rechts' as const, phi: 90, T, zeit: 'wechselnd' as const },
+      { id: 't1', art: 'moment' as const, name: 'Kurbel 1', x: 0, T: -T / 2, zeit: 'wechselnd' as const },
+      { id: 't2', art: 'moment' as const, name: 'Kurbel 2', x: 470, T: -T / 2, zeit: 'wechselnd' as const },
+    ],
+  });
+  const kN = (v: number) => v / 1000;
+
+  it('Lagerkräfte und Biegemomente bei 0°, 90° und 180° wie in der Handrechnung', async () => {
+    const { loeseEntwurf } = await import('./model');
+    const l = loeseEntwurf(entwurf(75785)).ergebnis!;
+    // welche Lage φ = 0° entspricht, hängt vom Vorzeichen ab: 0° ist die Lage, in der Ft nach unten zeigt (A_y groß)
+    const [l0, l180] = l.spitze.lager.A.radial > l.minus.lager.A.radial ? [l.spitze, l.minus] : [l.minus, l.spitze];
+    expect(kN(l0.lager.A.radial)).toBeCloseTo(119.02, 1);
+    expect(kN(l0.lager.B.radial)).toBeCloseTo(194.05, 1);
+    expect(kN(l180.lager.A.radial)).toBeCloseTo(25.98, 1);
+    expect(kN(l180.lager.B.radial)).toBeCloseTo(96.01, 1);
+    expect(l0.amStelle(276).Mb / 1).toBeCloseTo(5176, -1);
+    expect(l180.amStelle(276).Mb).toBeCloseTo(16713, -1);
+    expect(l0.amStelle(120).Mb).toBeCloseTo(6315, -1);
+    expect(l180.amStelle(350).Mb).toBeCloseTo(6315, -1);
+    expect(Math.abs(l0.amStelle(200).T)).toBeCloseTo(37892.5, 0);
+    // 90°: Drehmoment und Zahnkräfte null, nur die Kurbelkräfte
+    const l90 = loeseEntwurf(entwurf(0)).ergebnis!.spitze;
+    expect(kN(l90.lager.A.radial)).toBeCloseTo(52.63, 2);
+    expect(kN(l90.lager.B.radial)).toBeCloseTo(52.63, 2);
+    expect(l90.amStelle(276).Mb).toBeCloseTo(6315, -1);
+  });
+
+  it('Eingabe in der 0°- oder der 180°-Lage liefert dieselben Nachweislasten und denselben Richtdurchmesser', async () => {
+    const { entwurfsLasten, richtdurchmesser, alpha0An, loeseEntwurf } = await import('./model');
+    const basis = migriereProjekt(v1Projekt);
+    const ergebnisse = [75785, -75785].map((T) => {
+      const e = entwurf(T);
+      const p = { ...basis, entwurf: e };
+      const r = entwurfsLasten(p, 276);
+      if ('fehler' in r) throw new Error(r.fehler);
+      const l = loeseEntwurf(e).ergebnis!;
+      const a0 = alpha0An(e, l, 276);
+      const d = Math.max(richtdurchmesser(p, e, l.spitze.amStelle(276), a0), richtdurchmesser(p, e, l.minus.amStelle(276), a0));
+      return { Mb: r.lasten.Mb.wert, Mt: r.lasten.Mt, d };
+    });
+    expect(ergebnisse[0].Mb).toBeCloseTo(16713, -1);
+    expect(ergebnisse[1].Mb).toBeCloseTo(ergebnisse[0].Mb, 6);
+    expect(ergebnisse[1].d).toBeCloseTo(ergebnisse[0].d, 6);
+    expect(Math.abs(ergebnisse[1].Mt.wert)).toBeCloseTo(Math.abs(ergebnisse[0].Mt.wert), 6);
+  });
+});
