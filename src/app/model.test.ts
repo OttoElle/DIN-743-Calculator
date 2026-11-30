@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { beispielProjekt, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { kerbstellen, type Abschnitt } from '../core';
 
 /** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
 const v1Projekt = {
@@ -375,5 +376,16 @@ describe('Umstellung Pressverband und Profilwelle', () => {
     expect(ks).toContain('n:pressverband');
     expect(ks).toContain('n:sicherungsring:0');
     expect(ks).toContain('n:keilwelle:1');
+  });
+});
+
+describe('Rauheit nach Art', () => {
+  it('Übergang nimmt den kleineren Abschnitt, Elemente ihren eigenen', () => {
+    const mk = (id: string, art: Abschnitt['art'], d: number): Abschnitt => ({ id, art, name: id, d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: 1 } });
+    const ab = [mk('a', 'lagersitz', 40), mk('b', 'zylinder', 50), mk('c', 'dichtung', 45)];
+    const ks = kerbstellen(ab);
+    expect(rauheitFuer(ab, ks.find((k) => k.id === 'a:uebergang')!)).toBe(3.2);
+    expect(rauheitFuer(ab, ks.find((k) => k.id === 'b:uebergang')!)).toBe(3.2);
+    expect(rauheitFuer([mk('a', 'zylinder', 40), mk('b', 'zylinder', 50)], kerbstellen([mk('a', 'zylinder', 40), mk('b', 'zylinder', 50)])[0])).toBe(16);
   });
 });

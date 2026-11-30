@@ -510,6 +510,29 @@ export function neuesProjekt(name = 'Neue Welle'): Projekt {
   };
 }
 
+/** übliche Rautiefe Rz in µm je Art des Abschnitts (Vorschlag für neue Querschnitte) */
+export const RZ_ART: Record<Abschnitt['art'], number> = {
+  lagersitz: 3.2,
+  dichtung: 3.2,
+  nabensitz: 6.3,
+  wellenende: 6.3,
+  gewinde: 16,
+  zylinder: 16,
+};
+
+/**
+ * Vorgeschlagene Rautiefe für eine Kerbstelle: Art des Abschnitts; an einem Übergang zählt der Abschnitt mit dem kleineren
+ * Durchmesser, denn dort liegt der Kerbgrund (Radius oder Freistich).
+ */
+export function rauheitFuer(abschnitte: Abschnitt[], k: Kerbstelle): number {
+  const i = abschnitte.findIndex((a) => a.id === k.abschnittId);
+  if (i < 0) return 6.3;
+  const a = abschnitte[i];
+  const n = abschnitte[i + 1];
+  const massgebend = k.id === `${a.id}:uebergang` && n && n.d < a.d ? n : a;
+  return RZ_ART[massgebend.art];
+}
+
 /** Beispielprojekt: Zwischenwelle mit Kupplungsmoment und Ritzel, Entwurf, Gestaltung und ein verknüpfter Querschnitt */
 export function beispielProjekt(): Projekt {
   const p0: Projekt = {
@@ -528,7 +551,7 @@ export function beispielProjekt(): Projekt {
   // Querschnitt an der Kerbstelle mit dem größten Biegemoment
   const k = ks.reduce<(typeof ks)[number] | undefined>((m, x) => (!m || (mb ? mb(x.x) / x.d ** 3 > mb(m.x) / m.d ** 3 : false) ? x : m), undefined);
   if (!k) return p;
-  const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf' };
+  const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf', oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) } };
   return { ...p, querschnitte: [q] };
 }
 

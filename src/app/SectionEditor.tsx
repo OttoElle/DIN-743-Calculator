@@ -7,7 +7,7 @@ import { NotchSketch } from './Sketch';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
 import { Checkbox, NumberField, SelectField } from './ui';
@@ -329,6 +329,10 @@ const RZ_TYPISCH = [
 
 function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
   const exp = ['passfeder', 'pressverband', 'keilwelle'].includes(q.notch.kind);
+  // Vorschlag aus der Art des Abschnitts, wenn der Querschnitt mit einer Kerbstelle der Gestaltung verknüpft ist
+  const k = q.geoQuelle === 'gestaltung' && q.kerbstelle ? gestaltungKerbstellen(p).find((x) => x.id === q.kerbstelle) : undefined;
+  const ab = p.gestaltung?.abschnitte ?? [];
+  const vorschlag = k ? rauheitFuer(ab, k) : undefined;
   return (
     <>
       <h3>Oberflächenrauheit im Kerbgrund</h3>
@@ -342,6 +346,17 @@ function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: Se
           </button>
         ))}
       </div>
+      {vorschlag !== undefined && (
+        <p className="hint">
+          Vorschlag aus der Art des Abschnitts: R<sub>z</sub> = {fmt(vorschlag)} µm
+          {q.oberflaeche.Rz !== vorschlag && (
+            <>
+              {' '}
+              <button className="link" onClick={() => set({ oberflaeche: { Rz: vorschlag } })}>übernehmen</button>
+            </>
+          )}
+        </p>
+      )}
       {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}
       <Explain title="Warum die Rauheit zählt">
         Raue Oberflächen wirken wie viele kleine Kerben und senken die Dauerfestigkeit. Der Einfluss wächst mit der Festigkeit des

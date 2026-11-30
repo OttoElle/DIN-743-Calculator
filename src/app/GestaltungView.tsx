@@ -17,6 +17,7 @@ import {
   loeseEntwurf,
   mbFunktion,
   neueGestaltung,
+  rauheitFuer,
   abschnittName,
   istAutoName,
   neuerQuerschnitt,
@@ -172,7 +173,9 @@ export function GestaltungSeite(props: {
               key={s.abschnitt.id}
               a={s.abschnitt}
               x0={s.x0}
-              info={abschnittInfo(p, s.x0, s.x0 + s.abschnitt.l, s.abschnitt, dStrich)}
+              info={abschnittInfo(p, s.abschnitt)}
+              dStrichMax={dStrichMax(s.x0, s.x0 + s.abschnitt.l, dStrich)}
+              kerben={ks.map((k, j) => ({ k, nr: j + 1 })).filter(({ k }) => k.abschnittId === s.abschnitt.id)}
               letzter={i === g.abschnitte.length - 1}
               duenn={duenn.has(s.abschnitt.id)}
               onChange={(neu) => setAbschnitte(g.abschnitte.map((x) => (x.id === neu.id ? neu : x)))}
@@ -327,6 +330,7 @@ function ausKerbstelle(p: Projekt, k: Kerbstelle, nr: number): Querschnitt {
     geoQuelle: 'gestaltung',
     kerbstelle: k.id,
     lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
+    oberflaeche: { Rz: rauheitFuer(p.gestaltung?.abschnitte ?? [], k) },
   };
 }
 
@@ -402,6 +406,8 @@ function AbschnittZeile(props: {
   onInsert: () => void;
   alle: Abschnitt[];
   info?: ReactNode;
+  dStrichMax?: number;
+  kerben: { k: Kerbstelle; nr: number }[];
 }) {
   const { a } = props;
   const artWechsel = (art: AbschnittArt) => {
@@ -421,6 +427,9 @@ function AbschnittZeile(props: {
       <div className="entwurf-last-head">
         <span className="badge open">x = {fmt(props.x0, 1)} … {fmt(props.x0 + a.l, 1)}</span>
         <input className="entwurf-last-name" aria-label="Bezeichnung" value={a.name} onChange={(ev) => set({ name: ev.target.value })} />
+        {props.kerben.map(({ k, nr }) => (
+          <span key={k.id} className="k-tag" title={k.name}>K{nr}</span>
+        ))}
         {props.duenn && <span className="badge fail">dünner als d′</span>}
         {props.info}
         <span className="abschnitt-tools">
@@ -441,7 +450,13 @@ function AbschnittZeile(props: {
           onChange={artWechsel}
         />
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
-        <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
+        <NumberField
+          label={<>Durchmesser d{props.dStrichMax ? <span className="label-zusatz"> d′<sub>max</sub> = {fmt(props.dStrichMax, 1)}</span> : null}</>}
+          unit="mm"
+          value={a.d}
+          min={0}
+          onChange={(d) => set({ d })}
+        />
         {!props.letzter && (
           <>
             <SelectField
@@ -611,22 +626,28 @@ const RAND = 24;
 /** Maßstäbliche Wellenskizze mit Mindestkontur, Lagern, Lasten und Kerbstellen */
 type KonturStueck = ReturnType<typeof kontur>[number];
 
-/** Kurzinfo je Abschnitt aus dem Entwurf: größter d′ im Bereich, am Lagersitz die größten Lagerkräfte */
-function abschnittInfo(p: Projekt, x0: number, x1: number, a: Abschnitt, dStrich?: (x: number) => number): ReactNode {
+/** größter Richtdurchmesser im Bereich x0…x1 */
+function dStrichMax(x0: number, x1: number, dStrich?: (x: number) => number): number | undefined {
+  if (!dStrich) return undefined;
+  let dm = 0;
+  for (let i = 0; i <= 20; i++) dm = Math.max(dm, dStrich(x0 + ((x1 - x0) * i) / 20));
+  return dm > 0 ? dm : undefined;
+}
+
+/** Kurzinfo je Abschnitt aus dem Entwurf: am Lagersitz die größten Lagerkräfte */
+function abschnittInfo(p: Projekt, a: Abschnitt): ReactNode {
   const e = p.entwurf;
   const l = e ? loeseEntwurf(e).ergebnis : undefined;
-  if (!e || !l) return null;
-  let dm = 0;
-  if (dStrich) for (let i = 0; i <= 20; i++) dm = Math.max(dm, dStrich(x0 + ((x1 - x0) * i) / 20));
+  if (!e || !l || a.art !== 'lagersitz') return null;
+  const x0 = kontur(p.gestaltung?.abschnitte ?? []).find((s) => s.abschnitt.id === a.id)?.x0 ?? 0;
+  const x1 = x0 + a.l;
   const lager = (['A', 'B'] as const).filter((k) => {
     const x = k === 'A' ? e.xA : e.xB;
     return x >= x0 - 1e-9 && x <= x1 + 1e-9;
   });
   return (
     <span className="abschnitt-info">
-      {dm > 0 && <span title="größter Richtdurchmesser im Bereich dieses Abschnitts">d′<sub>max</sub> = {fmt(dm, 1)} mm</span>}
-      {a.art === 'lagersitz' &&
-        lager.map((k) => {
+      {lager.map((k) => {
           const L = lagerMax(l, k);
           return (
             <span key={k} title={`größte Lagerkräfte ohne K_A${istDynamisch(e) ? ` (Lage ${L.lage})` : ''}`}>

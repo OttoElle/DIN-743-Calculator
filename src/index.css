@@ -427,3 +427,5 @@ sub, sup { line-height: 0; }
 .abschnitt-info { display: inline-flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.82rem; color: var(--muted); font-family: var(--mono); }
 .modul-fuss { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
 .pressverband-zeile { display: flex; align-items: center; gap: 0.5rem; margin: 0.4rem 0; }
+.k-tag { display: inline-flex; align-items: center; height: 1.25rem; padding: 0 0.35rem; border: 1px solid var(--muted); border-radius: 2px; background: var(--surface); font-family: var(--mono); font-size: 0.75rem; font-weight: 600; color: var(--text); }
+.label-zusatz { font-family: var(--mono); font-size: 0.78rem; font-weight: 400; color: var(--muted); margin-left: 0.4rem; }
