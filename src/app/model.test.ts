@@ -81,12 +81,12 @@ describe('Lasten aus dem Entwurf', () => {
       festlager: 'A' as const,
       KA: 1.5,
       stossfaktor: 2,
-      mtVerlauf: 'schwellend' as const,
+      umlaufend: true,
       SD: 4,
       lasten: [
-        { id: 'k', art: 'moment' as const, name: 'Kupplung', x: -50, T: 100 },
+        { id: 'k', art: 'moment' as const, name: 'Kupplung', x: -50, T: 100, zeit: 'schwellend' as const },
         { id: 'f', art: 'kraft' as const, name: 'Kraft', x: 100, Fy: 1000, Fz: 0, Fa: 0, r: 0, phi: 0 },
-        { id: 'm', art: 'moment' as const, name: 'Abtrieb', x: 100, T: -100 },
+        { id: 'm', art: 'moment' as const, name: 'Abtrieb', x: 100, T: -100, zeit: 'schwellend' as const },
       ],
     },
   };
@@ -97,7 +97,7 @@ describe('Lasten aus dem Entwurf', () => {
     expect(r.lasten.Mb.verlauf).toBe('umlaufend');
     expect(r.lasten.Mb.wert).toBeCloseTo(1.5 * 25, 6);
     expect(r.lasten.Mt).toMatchObject({ verlauf: 'schwellend' });
-    expect(r.lasten.Mt.wert).toBeCloseTo(150, 6);
+    expect(r.lasten.Mt.wert).toBeCloseTo(150, 6); // schwellend: Höchstwert 1,5 · 100
     expect(r.lasten.F.verlauf).toBe('keine');
     expect(r.stossfaktor).toBe(2);
   });
@@ -110,5 +110,67 @@ describe('Lasten aus dem Entwurf', () => {
     // ohne Entwurf gelten die eigenen Werte
     expect(wirksam({ ...p, entwurf: undefined }, q).lasten.Mb.wert).toBe(250);
     expect(lastFehler({ ...p, entwurf: undefined }, q)).toBeUndefined();
+  });
+});
+
+describe('Zeitverlauf der Entwurfslasten', () => {
+  const basis = migriereProjekt(v1Projekt);
+  const projekt = (zeitKurbel: 'statisch' | 'wechselnd', umlaufend = true) => ({
+    ...basis,
+    entwurf: {
+      xA: 0,
+      xB: 200,
+      festlager: 'A' as const,
+      KA: 1,
+      stossfaktor: 1,
+      umlaufend,
+      SD: 4,
+      lasten: [
+        // Kurbel: konstante senkrechte Kraft, wechselndes Drehmoment
+        { id: 'f', art: 'kraft' as const, name: 'Kurbelkraft', x: 100, Fy: 2000, Fz: 0, Fa: 0, r: 0, phi: 0 },
+        { id: 't', art: 'moment' as const, name: 'Kurbelmoment', x: 100, T: 300, zeit: zeitKurbel },
+        { id: 'a', art: 'moment' as const, name: 'Abtrieb', x: 250, T: -300, zeit: zeitKurbel },
+      ],
+    },
+  });
+
+  it('Kurbel: Umlaufbiegung aus konstanter Kraft, rein wechselndes Drehmoment', () => {
+    const r = entwurfsLasten(projekt('wechselnd'), 150);
+    if ('fehler' in r) throw new Error(r.fehler);
+    expect(r.lasten.Mb.verlauf).toBe('umlaufend');
+    expect(r.lasten.Mb.wert).toBeCloseTo(50, 6); // 1000 N Lagerkraft · 50 mm
+    expect(r.lasten.Mt.verlauf).toBe('wechselnd');
+    expect(r.lasten.Mt.wert).toBeCloseTo(300, 6);
+  });
+
+  it('statische Lasten bleiben statisch, stillstehende Achse ohne Umlaufbiegung', () => {
+    const r = entwurfsLasten(projekt('statisch', false), 150);
+    if ('fehler' in r) throw new Error(r.fehler);
+    expect(r.lasten.Mb.verlauf).toBe('statisch');
+    expect(r.lasten.Mb.wert).toBeCloseTo(50, 6);
+    expect(r.lasten.Mt).toMatchObject({ verlauf: 'statisch' });
+  });
+
+  it('übernimmt den früheren Torsionsverlauf beim Laden', () => {
+    const alt = { ...v1Projekt, entwurf: { xA: 0, xB: 100, festlager: 'A', KA: 1, stossfaktor: 1, mtVerlauf: 'wechselnd', SD: 4, lasten: [{ id: 'k', art: 'moment', name: 'K', x: 0, T: 10 }] } };
+    const p = migriereProjekt(alt);
+    expect(p.entwurf?.umlaufend).toBe(true);
+    expect(p.entwurf?.lasten[0].zeit).toBe('wechselnd');
+    expect('mtVerlauf' in (p.entwurf ?? {})).toBe(false);
+  });
+});
+
+describe('Zahnrad mit wechselndem Drehmoment', () => {
+  it('Radialkraft zeigt in beiden Extremzuständen zur Radmitte', async () => {
+    const { einzellasten } = await import('./model');
+    const e = {
+      xA: 0, xB: 200, festlager: 'A' as const, KA: 1, stossfaktor: 1, umlaufend: true, SD: 4,
+      lasten: [{ id: 'z', art: 'zahnrad' as const, name: 'Z', x: 100, d: 100, beta: 0, alphaN: 20, flanke: 'rechts' as const, phi: 0, T: 100, zeit: 'wechselnd' as const }],
+    };
+    const [plus] = einzellasten(e, '+');
+    const [minus] = einzellasten(e, '-');
+    expect(plus.Fy).toBeLessThan(0);
+    expect(minus.Fy).toBeCloseTo(plus.Fy, 9); // radial unverändert
+    expect(minus.Fz).toBeCloseTo(-plus.Fz, 9); // Umfangskraft kehrt um
   });
 });

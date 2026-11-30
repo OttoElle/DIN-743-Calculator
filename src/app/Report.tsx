@@ -9,7 +9,7 @@ import { BEANSPRUCHUNG, kerbLabel } from './labels';
 import { berechne, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
-import { entwurfKennwerte, RichtdurchmesserText, Verlaeufe } from './EntwurfView';
+import { entwurfKennwerte, RichtdurchmesserText, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
 import { loeseEntwurf } from './model';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
@@ -402,7 +402,7 @@ function EntwurfBericht({ p }: { p: Projekt }) {
                 <tr key={l.id}>
                   <td>{l.name}</td>
                   <td>
-                    x = {n(l.x)} mm;{' '}
+                    x = {n(l.x)} mm, {ZEIT_LABEL[l.zeit ?? 'statisch']};{' '}
                     {l.art === 'zahnrad' ? (() => {
                       const z = zahnkraefte(l);
                       return <>Zahnrad d = {n(l.d)} mm, β = {n(l.beta)}°, α<sub>n</sub> = {n(l.alphaN)}°, {l.flanke === 'rechts' ? 'rechtssteigend' : 'linkssteigend'}, Eingriff bei φ = {n(l.phi)}°, T = {n(l.T)} Nm: F<sub>t</sub> = {n(z.Ft, 0)} N, F<sub>r</sub> = {n(z.Fr, 0)} N, F<sub>a</sub> = {n(z.Fa, 0)} N</>;
@@ -414,14 +414,14 @@ function EntwurfBericht({ p }: { p: Projekt }) {
                   </td>
                 </tr>
               ))}
-              <tr><td>Faktoren</td><td>K<sub>A</sub> = {n(e.KA)}, Maximalbelastung {n(e.stossfaktor)}, Torsion {e.mtVerlauf}</td></tr>
+              <tr><td>Faktoren</td><td>K<sub>A</sub> = {n(e.KA)}, Maximalbelastung {n(e.stossfaktor)}, {e.umlaufend ? 'Welle dreht sich (Umlaufbiegung)' : 'stillstehend'}</td></tr>
               {(['A', 'B'] as const).map((k) => (
-                <tr key={k}><td>Lagerkraft {k} (Nennwert)</td><td>F<sub>y</sub> = {n(ergebnis.lager[k].y, 0)} N, F<sub>z</sub> = {n(ergebnis.lager[k].z, 0)} N, radial {n(ergebnis.lager[k].radial, 0)} N, axial {n(ergebnis.lager[k].axial, 0)} N</td></tr>
+                <tr key={k}><td>Lagerkraft {k} (Höchstwert ohne K<sub>A</sub>)</td><td>F<sub>y</sub> = {n(ergebnis.spitze.lager[k].y, 0)} N, F<sub>z</sub> = {n(ergebnis.spitze.lager[k].z, 0)} N, radial {n(ergebnis.spitze.lager[k].radial, 0)} N, axial {n(ergebnis.spitze.lager[k].axial, 0)} N</td></tr>
               ))}
             </tbody>
           </table>
           {ergebnis.hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}
-          <Verlaeufe p={p} e={e} erg={ergebnis} />
+          <Verlaeufe p={p} e={e} l={ergebnis} />
           <RichtdurchmesserText p={p} e={e} kw={entwurfKennwerte(p, e, ergebnis)} />
         </>
       )}

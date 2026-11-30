@@ -4,6 +4,7 @@ import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../cor
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
 import { EntwurfKarte } from './EntwurfView';
+import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
@@ -193,6 +194,7 @@ export function ProjectView(props: {
             value={p.KV}
             min={1}
             onChange={(KV) => set({ KV })}
+            tabelle={KV_TABELLE}
             hint="1 ohne Verfestigung. Richtwerte für Nitrieren, Einsatzhärten, Rollen usw. in DIN 743-2, Tabelle 4."
           />
           <div className="field">

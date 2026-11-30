@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { fmt } from './format';
 
-interface Rect {
+export interface Rect {
   x: number;
   y: number;
   w: number;
@@ -35,7 +35,7 @@ function ueberlappt(a: Rect, b: Rect) {
 }
 
 /** Sucht für die Beschriftung eines Punkts eine freie Stelle in der Nähe */
-function platziere(label: string, cx: number, cy: number, linien: [number, number][][], belegt: Rect[], senkrechte: number[], feld: Rect): Rect {
+export function platziere(label: string, cx: number, cy: number, linien: [number, number][][], belegt: Rect[], senkrechte: number[], feld: Rect): Rect {
   const w = label.length * 6.3 + 12;
   let best: Rect | undefined;
   let bestScore = Infinity;
@@ -61,7 +61,7 @@ function platziere(label: string, cx: number, cy: number, linien: [number, numbe
 }
 
 /** Punkt auf dem Rand des Rechtecks in Richtung (px, py) */
-function randpunkt(r: Rect, px: number, py: number): [number, number] {
+export function randpunkt(r: Rect, px: number, py: number): [number, number] {
   const mx = r.x + r.w / 2;
   const my = r.y + r.h / 2;
   const dx = px - mx;
@@ -88,7 +88,7 @@ const W = 420;
 const H = 260;
 const PAD = { l: 44, r: 12, t: 12, b: 36 };
 
-function ticks(min: number, max: number, n = 5): number[] {
+export function ticks(min: number, max: number, n = 5): number[] {
   const span = max - min;
   const raw = span / n;
   const mag = 10 ** Math.floor(Math.log10(raw));
@@ -109,7 +109,7 @@ export function sample(f: (x: number) => number, x0: number, x1: number, n = 80)
 }
 
 /** Achsbeschriftung mit Pfeil in Richtung steigender Werte (bei der y-Achse nach oben) */
-function AchsTitel({ x, y, text, pfeil, drehen }: { x: number; y: number; text: string; pfeil: string; drehen?: boolean }) {
+export function AchsTitel({ x, y, text, pfeil, drehen }: { x: number; y: number; text: string; pfeil: string; drehen?: boolean }) {
   // Text und Pfeil gemeinsam zentrieren, damit der Pfeil nicht aus dem Bild ragt
   const halb = (text.length * 5.6) / 2;
   const tx = x - 12.5;

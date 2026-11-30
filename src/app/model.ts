@@ -62,8 +62,18 @@ export interface Querschnitt {
 
 // ---------- Entwurf ----------
 
+/** Zeitlicher Verlauf einer Last; der eingegebene Wert ist immer der Höchstwert */
+export type Zeitverlauf = 'statisch' | 'schwellend' | 'wechselnd';
+
+/** Anteile von Mittelwert und Amplitude am Höchstwert */
+export const ZEITANTEILE: Record<Zeitverlauf, { m: number; a: number }> = {
+  statisch: { m: 1, a: 0 },
+  schwellend: { m: 0.5, a: 0.5 },
+  wechselnd: { m: 0, a: 1 },
+};
+
 /** Last im Entwurf; Positionen in mm ab linkem Wellenende */
-export type EntwurfLast =
+export type EntwurfLast = (
   | {
       id: string;
       art: 'zahnrad';
@@ -91,7 +101,11 @@ export type EntwurfLast =
       r: number;
       phi: number;
     }
-  | { id: string; art: 'moment'; name: string; x: number; T: number };
+  | { id: string; art: 'moment'; name: string; x: number; T: number }
+) & {
+  /** zeitlicher Verlauf (Standard: statisch) */
+  zeit?: Zeitverlauf;
+};
 
 export interface Entwurf {
   xA: number;
@@ -102,8 +116,8 @@ export interface Entwurf {
   KA: number;
   /** Faktor für die Maximalbelastung im statischen Nachweis */
   stossfaktor: number;
-  /** zeitlicher Verlauf der Torsion */
-  mtVerlauf: 'statisch' | 'schwellend' | 'wechselnd';
+  /** Welle dreht sich unter raumfesten Querkräften: Biegung ist Umlaufbiegung */
+  umlaufend: boolean;
   /** Mindestsicherheit für den Richtdurchmesser (Roloff/Matek: 4) */
   SD: number;
 }
@@ -119,28 +133,83 @@ export function neuerEntwurf(): Entwurf {
     ],
     KA: 1,
     stossfaktor: 1,
-    mtVerlauf: 'statisch',
+    umlaufend: true,
     SD: 4,
   };
 }
 
-/** Einzellasten des Balkenmodells aus den Entwurfslasten */
-export function einzellasten(e: Entwurf): Einzellast[] {
+/**
+ * Einzellasten des Balkenmodells aus den Entwurfslasten. Ohne `zustand` gilt der eingegebene Höchstwert.
+ * Zustand '+' bzw. '−' ist der Augenblick, in dem jede Last bei Mittelwert + bzw. − Amplitude steht
+ * (alle Lasten phasengleich). Bei Zahnrädern folgen Umfangs- und Axialkraft dem Drehmoment, die Radialkraft
+ * zeigt unabhängig von der Drehmomentrichtung immer zur Radmitte.
+ */
+export function einzellasten(e: Entwurf, zustand?: '+' | '-'): Einzellast[] {
   return e.lasten.map((l) => {
-    if (l.art === 'zahnrad') return zahnkraefte(l).last;
-    if (l.art === 'kraft') return { x: l.x, Fy: l.Fy, Fz: l.Fz, Fa: l.Fa, r: l.r, phi: l.phi, T: 0 };
-    return { x: l.x, Fy: 0, Fz: 0, Fa: 0, r: 0, phi: 0, T: l.T };
+    const { m, a } = ZEITANTEILE[l.zeit ?? 'statisch'];
+    const f = zustand === '-' ? m - a : m + a;
+    if (l.art === 'zahnrad') return zahnkraefte({ ...l, T: f * l.T }).last;
+    if (l.art === 'kraft') return { x: l.x, Fy: f * l.Fy, Fz: f * l.Fz, Fa: f * l.Fa, r: l.r, phi: l.phi, T: 0 };
+    return { x: l.x, Fy: 0, Fz: 0, Fa: 0, r: 0, phi: 0, T: f * l.T };
   });
 }
 
+/** Schnittgrößen an einer Stelle (für Mittelwert- und Amplitudenanteil) */
+export type Stellenwerte = Pick<Balkenergebnis, 'links' | 'rechts' | 'amStelle'>;
+
+const FELDER = ['Qy', 'Qz', 'Mby', 'Mbz', 'Mb', 'T', 'N'] as const;
+
+/** fa·A + fb·B feldweise; Mb wird aus den Ebenen neu gebildet */
+function kombiniere(A: Balkenergebnis, B: Balkenergebnis, fa: number, fb: number): Stellenwerte {
+  const komb = (u: Schnittgroessen, v: Schnittgroessen): Schnittgroessen => {
+    const r = {} as Schnittgroessen;
+    for (const k of FELDER) r[k] = fa * u[k] + fb * v[k];
+    r.Mb = Math.hypot(r.Mby, r.Mbz);
+    return r;
+  };
+  const links = (x: number) => komb(A.links(x), B.links(x));
+  const rechts = (x: number) => komb(A.rechts(x), B.rechts(x));
+  const amStelle = (x: number) => {
+    const l = links(x);
+    const r = rechts(x);
+    const out = {} as Schnittgroessen;
+    for (const k of FELDER) out[k] = Math.abs(l[k]) >= Math.abs(r[k]) ? l[k] : r[k];
+    return out;
+  };
+  return { links, rechts, amStelle };
+}
+
+/** Lösung des Entwurfs: Höchstwerte (alle Lasten gleichzeitig maximal) sowie Mittelwert- und Amplitudenanteil */
+export interface EntwurfLoesung {
+  /** Zustand +: alle Lasten auf Mittelwert + Amplitude (= eingegebener Höchstwert) */
+  spitze: Balkenergebnis;
+  /** Zustand −: alle Lasten auf Mittelwert − Amplitude */
+  minus: Balkenergebnis;
+  mittel: Stellenwerte;
+  ampl: Stellenwerte;
+  hinweise: string[];
+}
+
 /** Löst den Entwurf; liefert bei ungültigen Eingaben eine Fehlermeldung */
-export function loeseEntwurf(e: Entwurf): { ergebnis?: Balkenergebnis; fehler?: string } {
+export function loeseEntwurf(e: Entwurf): { ergebnis?: EntwurfLoesung; fehler?: string } {
   if (e.xA === e.xB) return { fehler: 'Die beiden Lager müssen an verschiedenen Stellen liegen.' };
   for (const l of e.lasten) {
     if (l.art === 'zahnrad' && !(l.d > 0)) return { fehler: `${l.name}: Der Teilkreisdurchmesser muss größer als 0 sein.` };
   }
   try {
-    return { ergebnis: balken({ xA: e.xA, xB: e.xB, festlager: e.festlager }, einzellasten(e)) };
+    const lagerung = { xA: e.xA, xB: e.xB, festlager: e.festlager };
+    const spitze = balken(lagerung, einzellasten(e, '+'));
+    const minus = balken(lagerung, einzellasten(e, '-'));
+    const hinweise = [...spitze.hinweise];
+    if (!spitze.hinweise.length && minus.hinweise.length) {
+      hinweise.push(
+        'Die Drehmomente heben sich nur bei den Höchstwerten auf, nicht über die ganze Periode. ' +
+          'Lasten, die sich das Gleichgewicht halten, sollten denselben zeitlichen Verlauf haben.',
+      );
+    }
+    return {
+      ergebnis: { spitze, minus, mittel: kombiniere(spitze, minus, 0.5, 0.5), ampl: kombiniere(spitze, minus, 0.5, -0.5), hinweise },
+    };
   } catch (err) {
     return { fehler: err instanceof Error ? err.message : String(err) };
   }
@@ -155,9 +224,16 @@ export function entwurfBereich(e: Entwurf): [number, number] {
   return [lo - rand, hi + rand];
 }
 
-/** Anstrengungsverhältnis α0 nach Roloff/Matek zu Gl. 11.7 (Biegung umlaufend) */
-export function alpha0(e: Entwurf): number {
-  return e.mtVerlauf === 'wechselnd' ? 1 : 0.7;
+/**
+ * Anstrengungsverhältnis α0 nach Roloff/Matek zu Gl. 11.7 an der Stelle x: 1,0 wenn Torsion und Biegung im
+ * gleichen Belastungsfall auftreten (beide wechselnd), sonst 0,7 (Torsion ruhend oder schwellend, Biegung wechselnd).
+ */
+export function alpha0An(e: Entwurf, l: EntwurfLoesung, x: number): number {
+  const Tm = Math.abs(l.mittel.amStelle(x).T);
+  const Ta = Math.abs(l.ampl.amStelle(x).T);
+  const biegungWechselnd = e.umlaufend;
+  const torsionWechselnd = Ta > 1e-9 && Ta > Tm + 1e-9;
+  return biegungWechselnd === torsionWechselnd ? 1 : 0.7;
 }
 
 /** zulässige Biegespannung für den Richtdurchmesser: σbW(deff) / SD */
@@ -168,9 +244,9 @@ export function sigmaZulEntwurf(p: Projekt, e: Entwurf): { sigmaBW: number; sigm
 }
 
 /** Richtdurchmesser d' in mm aus den Schnittgrößen einer Stelle (mit KA-fachen Momenten) */
-export function richtdurchmesser(p: Projekt, e: Entwurf, s: Schnittgroessen): number {
+export function richtdurchmesser(p: Projekt, e: Entwurf, s: Schnittgroessen, a0: number): number {
   const T = p.art === 'achse' ? 0 : s.T;
-  const Mv = vergleichsmoment(e.KA * s.Mb, e.KA * T, alpha0(e));
+  const Mv = vergleichsmoment(e.KA * s.Mb, e.KA * T, a0);
   const { sigmaZul } = sigmaZulEntwurf(p, e);
   let da = mindestdurchmesser(Mv, sigmaZul);
   // Hohlwelle: k = di/da hängt von da ab, daher kurz iterieren
@@ -277,15 +353,32 @@ export function entwurfsLasten(
   if (x === undefined || !Number.isFinite(x)) return { fehler: 'Für Lasten aus dem Entwurf fehlt die Lage x des Querschnitts (Schritt „Geometrie und Kerbe“).' };
   const { ergebnis, fehler } = loeseEntwurf(e);
   if (!ergebnis) return { fehler: `Der Entwurf ist nicht berechenbar: ${fehler}` };
-  const s = ergebnis.amStelle(x);
-  const last = (verlauf: Verlauf, wert: number): LastEingabe =>
-    Math.abs(wert) < 1e-9 ? { verlauf: 'keine', wert: 0, mittel: 0, amplitude: 0 } : { verlauf, wert, mittel: 0, amplitude: 0 };
+  const s = ergebnis.spitze.amStelle(x);
+  const m = ergebnis.mittel.amStelle(x);
+  const a = ergebnis.ampl.amStelle(x);
+  const KA = e.KA;
+  // Mittelwert und Amplitude in eine Lasteingabe übersetzen (alle Anteile phasengleich)
+  const last = (mittel: number, amplitude: number): LastEingabe => {
+    const mw = KA * mittel;
+    const am = KA * Math.abs(amplitude);
+    const eps = 1e-9 * Math.max(1, Math.abs(mw), am);
+    if (Math.abs(mw) < eps && am < eps) return { verlauf: 'keine', wert: 0, mittel: 0, amplitude: 0 };
+    if (am < eps) return { verlauf: 'statisch', wert: mw, mittel: 0, amplitude: 0 };
+    if (Math.abs(mw) < eps) return { verlauf: 'wechselnd', wert: am, mittel: 0, amplitude: 0 };
+    if (Math.abs(Math.abs(mw) - am) < eps) return { verlauf: 'schwellend', wert: Math.sign(mw) * 2 * am, mittel: 0, amplitude: 0 };
+    return { verlauf: 'allgemein', wert: 0, mittel: mw, amplitude: am };
+  };
+  // Biegung: bei drehender Welle Umlaufbiegung mit dem größten Moment im Lastzyklus
+  const MbMax = Math.max(ergebnis.spitze.amStelle(x).Mb, ergebnis.minus.amStelle(x).Mb);
+  const Mb: LastEingabe = e.umlaufend
+    ? MbMax < 1e-9
+      ? { verlauf: 'keine', wert: 0, mittel: 0, amplitude: 0 }
+      : { verlauf: 'umlaufend', wert: KA * MbMax, mittel: 0, amplitude: 0 }
+    : last(m.Mb, Math.hypot(a.Mby, a.Mbz));
+  // Torsion: Vorzeichen so, dass der Mittelwert positiv ist
+  const sT = Math.sign(m.T) || 1;
   return {
-    lasten: {
-      Mb: last('umlaufend', e.KA * s.Mb),
-      Mt: last(e.mtVerlauf, e.KA * Math.abs(s.T)),
-      F: last('statisch', e.KA * s.N),
-    },
+    lasten: { Mb, Mt: last(sT * m.T, a.T), F: last(m.N, a.N) },
     stossfaktor: e.stossfaktor,
     schnitt: s,
   };
@@ -379,7 +472,20 @@ export function migriereProjekt(raw: any): Projekt {
         return neu;
       })
     : [];
-  return { ...basis, ...raw, querschnitte };
+  const entwurf = raw?.entwurf ? migriereEntwurf(raw.entwurf) : undefined;
+  return { ...basis, ...raw, entwurf, querschnitte };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function migriereEntwurf(raw: any): Entwurf {
+  const { mtVerlauf, ...rest } = raw;
+  const e: Entwurf = { ...neuerEntwurf(), ...rest, lasten: Array.isArray(raw.lasten) ? raw.lasten : [] };
+  if (typeof e.umlaufend !== 'boolean') e.umlaufend = true;
+  // frühere Einstellung „Verlauf der Torsion“ auf die Drehmomentlasten übertragen
+  if (mtVerlauf && mtVerlauf !== 'statisch') {
+    e.lasten = e.lasten.map((l) => (l.zeit || l.art === 'kraft' ? l : { ...l, zeit: mtVerlauf }));
+  }
+  return e;
 }
 
 export function laden(): Projekt[] {

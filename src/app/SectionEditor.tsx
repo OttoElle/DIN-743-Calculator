@@ -9,6 +9,7 @@ import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
 import { berechne, entwurfsLasten, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
+import { LastverlaufDiagramme } from './Lastverlauf';
 import { Checkbox, NumberField, SelectField } from './ui';
 
 export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
@@ -333,6 +334,10 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
           <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} />
         </>
       )}
+
+      <Collapsible summary="Zeitlicher Verlauf über eine Periode">
+        <LastverlaufDiagramme p={p} q={q} />
+      </Collapsible>
 
       <h3>Maximalbelastung und Beanspruchungsfall</h3>
       <div className="grid">
