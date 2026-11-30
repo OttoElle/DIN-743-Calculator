@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { durchmesserBei, gestaltungshinweise, groessterDurchmesser, kerbstellen, kontur, type Abschnitt } from './index';
+import { durchmesserBei, gestaltungshinweise, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -83,5 +83,40 @@ describe('Gestaltungshinweise', () => {
   });
   it('keine Hinweise für eine saubere Welle', () => {
     expect(gestaltungshinweise([ab('A', 40, 40), ab('B', 45, 20), ab('C', 40, 40)])).toEqual([]);
+  });
+});
+
+describe('Hohlwelle und Montageregeln', () => {
+  const w = [
+    ab('Ende', 30, 20, { uebergang: { kind: 'absatz', r: 2 } }),
+    ab('Lager', 35, 20, { art: 'lagersitz', uebergang: { kind: 'absatz', r: 3 } }),
+    ab('Bund', 40, 20),
+  ];
+
+  it('Innendurchmesser aus Bohrungen von beiden Enden', () => {
+    const b = { links: { stufen: [{ di: 12, tiefe: 10 }, { di: 8, tiefe: 10 }], grund: 'spitze118' as const }, rechts: { stufen: [{ di: 10, tiefe: 5 }], grund: 'flach' as const } };
+    expect(innendurchmesserBei(b, 60, 5)).toBe(12);
+    expect(innendurchmesserBei(b, 60, 10)).toBe(12); // an der Stufe der größere
+    expect(innendurchmesserBei(b, 60, 15)).toBe(8);
+    expect(innendurchmesserBei(b, 60, 30)).toBe(0);
+    expect(innendurchmesserBei(b, 60, 57)).toBe(10);
+    const ks = kerbstellen(w, undefined, b);
+    expect(ks.find((k) => k.x === 20)!.di).toBe(8);
+  });
+
+  it('Radius größer als die Absatzhöhe wird gemeldet', () => {
+    const h = gestaltungshinweise(w).map((x) => x.text).join('\n');
+    expect(h).toMatch(/Lager \/ Bund: Der Radius r = 3 mm passt nicht/);
+    expect(h).not.toMatch(/Ende \/ Lager: Der Radius/);
+  });
+
+  it('Abschnitt außerhalb des Lagersitzes darf nicht dicker sein', () => {
+    const v = [ab('Ende', 40, 20), ab('Lager', 35, 20, { art: 'lagersitz' }), ab('Bund', 45, 20)];
+    expect(gestaltungshinweise(v).some((x) => /Ende: Ø40 ist größer als der Lagersitz/.test(x.text))).toBe(true);
+  });
+
+  it('dünne Wand an einem Absatz wird gemeldet', () => {
+    const b = { links: { stufen: [{ di: 30, tiefe: 30 }], grund: 'flach' as const } };
+    expect(gestaltungshinweise(w, b).some((x) => /\(D − di\)\/\(2t\)/.test(x.text))).toBe(true);
   });
 });

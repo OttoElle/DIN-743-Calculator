@@ -403,3 +403,7 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .element-head .danger { padding: 0.2rem 0.4rem; }
 .element-actions { flex-wrap: wrap; gap: 0.35rem; margin: 0.2rem 0 0.6rem; }
 .element-actions button { font-size: 0.82rem; padding: 0.25rem 0.55rem; }
+.add-row { display: flex; gap: 0.6rem; }
+.add-row .add-card { flex: 1; }
+.add-row .add-card.schmal { flex: 0 0 auto; width: auto; padding-inline: 1.4rem; }
+.stufe-weg { display: flex; align-items: flex-end; padding-bottom: 0.2rem; }

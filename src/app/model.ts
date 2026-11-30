@@ -11,6 +11,7 @@ import {
   zahnkraefte,
   type Balkenergebnis,
   type Element,
+  type Bohrungen,
   type Einzellast,
   type Schnittgroessen,
   type Abschnitt,
@@ -54,6 +55,8 @@ export interface Querschnitt {
   geoQuelle: 'gestaltung' | 'eigen';
   /** verknüpfte Kerbstelle der Gestaltung (bei geoQuelle 'gestaltung') */
   kerbstelle?: string;
+  /** Innendurchmesser aus der Gestaltung (nur im wirksamen Querschnitt gesetzt, sonst gilt der der Welle) */
+  di?: number;
   d: number;
   notch: Notch;
   oberflaeche: Oberflaeche;
@@ -265,9 +268,12 @@ export function richtdurchmesser(p: Projekt, e: Entwurf, s: Schnittgroessen, a0:
 
 export interface Gestaltung {
   abschnitte: Abschnitt[];
+  /** Bohrungen von den Wellenenden aus (Hohlwelle) */
+  bohrungen?: Bohrungen;
 }
 
-export function neueGestaltung(p: Projekt): Gestaltung {
+export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
+  if (leer) return { abschnitte: [] };
   const ab = (art: Abschnitt['art'], name: string, dd: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
     id: uid(),
     art,
@@ -299,18 +305,21 @@ export function neueGestaltung(p: Projekt): Gestaltung {
     return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
   };
   const rund = (v: number) => Math.max(5, Math.ceil(v / 5 - 1e-9) * 5);
+  const [lo, hi] = entwurfBereich(e);
+  // Untergrenze für alle Abschnitte: 70 % des größten Richtdurchmessers, damit lastfreie Enden nicht zu dünn werden
+  let dsMax = 0;
+  for (let i = 0; i <= 100; i++) dsMax = Math.max(dsMax, dStrich(lo + ((hi - lo) * i) / 100));
+  const boden = rund(0.7 * dsMax);
   const dMin = (x0: number, x1: number) => {
     let m = 0;
     for (let i = 0; i <= 20; i++) m = Math.max(m, dStrich(x0 + ((x1 - x0) * i) / 20));
-    return rund(m);
+    return Math.max(boden, rund(m));
   };
-  const [lo, hi] = entwurfBereich(e);
-  const d = dMin(lo, hi);
-  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; dd: number; nut: boolean };
+  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; nut: boolean };
   const sitze: Sitz[] = [
-    { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', dd: d, nut: false },
-    { x: e.xB, w: 20, art: 'lagersitz' as const, name: 'Lagersitz B', dd: d, nut: false },
-    ...e.lasten.map((q): Sitz => ({ x: q.x, w: 40, art: 'nabensitz', name: `Sitz ${q.name}`, dd: d + 5, nut: true })),
+    { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', nut: false },
+    { x: e.xB, w: 20, art: 'lagersitz' as const, name: 'Lagersitz B', nut: false },
+    ...e.lasten.map((q): Sitz => ({ x: q.x, w: 40, art: 'nabensitz', name: `Sitz ${q.name}`, nut: true })),
   ].sort((u, v) => u.x - v.x);
   // Bereiche ohne Überlappung
   const bereiche = sitze.map((s0, i) => {
@@ -322,23 +331,46 @@ export function neueGestaltung(p: Projekt): Gestaltung {
     if (nach) x1 = Math.min(x1, (s0.x + nach.x) / 2);
     return { ...s0, x0: Math.max(0, x0), x1 };
   });
+  // Abschnitte mit dem Richtdurchmesser als Untergrenze; Lücken zwischen den Sitzen werden Zwischenstücke
   const out: Abschnitt[] = [];
+  const luecken: { i: number; xm: number }[] = [];
   let x = 0;
   bereiche.forEach((s0, i) => {
     if (s0.x0 - x > 1) {
-      const erst = i === 0;
-      const dd = Math.max(erst ? d - 5 : d + 10, dMin(x, s0.x0));
-      out.push(ab(erst ? 'wellenende' : 'zylinder', erst ? 'Wellenende' : 'Bund', dd, s0.x0 - x));
+      if (i > 0) luecken.push({ i: out.length, xm: (x + s0.x0) / 2 });
+      out.push(ab(i === 0 ? 'wellenende' : 'zylinder', i === 0 ? 'Wellenende' : 'Zwischenstück', dMin(x, s0.x0), s0.x0 - x));
     }
     const len = s0.x1 - Math.max(x, s0.x0);
     if (len > 0) {
-      const dd = Math.max(s0.dd, dMin(s0.x0, s0.x1));
       const elemente: Element[] = s0.nut && len > 12 ? [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(len - 10) }] : [];
-      out.push(ab(s0.art, s0.name, dd, len, { elemente }));
+      out.push(ab(s0.art, s0.name, dMin(s0.x0, s0.x1), len, { elemente }));
     }
     x = s0.x1;
   });
-  if (hi - x > 1) out.push(ab('wellenende', 'Wellenende', Math.max(d - 5, dMin(x, hi)), hi - x));
+  if (hi - x > 1) out.push(ab('wellenende', 'Wellenende', dMin(x, hi), hi - x));
+  if (out.length === 0) return { abschnitte: [] };
+  // Der Bund ist das Zwischenstück zwischen den Lagern, das der Mitte am nächsten liegt. Von ihm aus wird zu beiden
+  // Enden hin um 5 mm je Abschnitt abgestuft, damit sich Lager und Naben von den Enden her montieren lassen.
+  // Die Stufung wird von außen nach innen aufgebaut, so dass kein Abschnitt dünner als d' wird.
+  const mitte = (e.xA + e.xB) / 2;
+  const innen = luecken.filter((l) => l.xm > Math.min(e.xA, e.xB) && l.xm < Math.max(e.xA, e.xB));
+  let iMax: number;
+  if (innen.length) {
+    iMax = innen.reduce((m, l) => (Math.abs(l.xm - mitte) < Math.abs(m.xm - mitte) ? l : m)).i;
+    out[iMax].name = 'Bund';
+  } else {
+    iMax = out.reduce((m, a, i) => (a.d > out[m].d ? i : m), 0);
+  }
+  for (let i = 1; i <= iMax; i++) out[i].d = Math.max(out[i].d, out[i - 1].d + 5);
+  for (let i = out.length - 2; i >= iMax; i--) out[i].d = Math.max(out[i].d, out[i + 1].d + 5);
+  if (iMax > 0) out[iMax].d = Math.max(out[iMax].d, out[iMax - 1].d + 5);
+  // Übergangsradius etwa d/20 (auf 0,5 mm gerundet), höchstens die Absatzhöhe
+  out.forEach((a, i) => {
+    const n = out[i + 1];
+    if (!n) return;
+    const dk = Math.min(a.d, n.d);
+    a.uebergang = { kind: 'absatz', r: Math.max(0.5, Math.min(Math.abs(n.d - a.d) / 2, Math.ceil(dk / 10) / 2)) };
+  });
   return { abschnitte: out };
 }
 
@@ -352,7 +384,7 @@ export function mbFunktion(p: Projekt): ((x: number) => number) | undefined {
 /** Kerbstellen der Gestaltung, bei vorhandenem Entwurf an der ungünstigsten Stelle ausgedehnter Kerben */
 export function gestaltungKerbstellen(p: Projekt): Kerbstelle[] {
   if (!p.gestaltung) return [];
-  return kerbstellen(p.gestaltung.abschnitte, mbFunktion(p));
+  return kerbstellen(p.gestaltung.abschnitte, mbFunktion(p), p.gestaltung.bohrungen);
 }
 
 export function deffAusGestaltung(g: Gestaltung): number {
@@ -503,7 +535,7 @@ export function verknuepfteKerbstelle(p: Projekt, q: Querschnitt): Kerbstelle | 
 export function wirksam(p: Projekt, q: Querschnitt): Querschnitt {
   let r = q;
   const k = verknuepfteKerbstelle(p, q);
-  if (k) r = { ...r, d: k.d, notch: k.notch, x: k.x };
+  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x };
   if (r.lastQuelle !== 'entwurf') return r;
   const l = entwurfsLasten(p, r.x);
   if ('fehler' in l) return r;
@@ -527,7 +559,7 @@ export function rechenEingabe(p: Projekt, qEingabe: Querschnitt): CrossSectionIn
   const Mt = p.art === 'achse' ? { m: 0, a: 0, max: 0 } : comp(q.lasten.Mt);
   return {
     d: q.d,
-    di: p.di,
+    di: q.di ?? p.di,
     deff: p.deff,
     notch: q.notch,
     material: werkstoff(p),
@@ -558,7 +590,7 @@ export function pruefeEingaben(p: Projekt, q: Querschnitt): string | undefined {
   const w = werkstoff(p);
   if (!(w.sigmaB > 0 && w.sigmaS > 0)) return 'Werkstoffkennwerte fehlen.';
   if (!(q.d > 0)) return 'Der Durchmesser d muss größer als 0 sein.';
-  if (p.di >= q.d) return 'Der Innendurchmesser muss kleiner als d sein.';
+  if ((q.di ?? p.di) >= q.d) return 'Der Innendurchmesser muss kleiner als d sein.';
   if (!(p.deff > 0)) return 'deff muss größer als 0 sein.';
   const n = q.notch;
   if ('D' in n && !(n.D > q.d)) return 'Der große Durchmesser D muss größer als d sein.';

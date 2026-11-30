@@ -34,6 +34,57 @@ export interface Abschnitt {
   Rz?: number;
 }
 
+/** Bohrungsstufe von einem Wellenende aus: Innendurchmesser di über die Tiefe (gemessen vom Ende) */
+export interface Bohrungsstufe {
+  di: number;
+  tiefe: number;
+}
+
+/**
+ * Bohrung von einem Wellenende aus. Die Stufen folgen von außen nach innen aufeinander; der Grund ist eben
+ * oder hat die Bohrerspitze mit 118°. Hohle Abschnitte entstehen so nur von den Enden her.
+ */
+export interface Bohrung {
+  stufen: Bohrungsstufe[];
+  grund: 'flach' | 'spitze118';
+}
+
+export interface Bohrungen {
+  links?: Bohrung;
+  rechts?: Bohrung;
+}
+
+/** Innendurchmesser an der Stelle x (größter wirksamer Wert, an Stufen der größere) */
+export function innendurchmesserBei(bohrungen: Bohrungen | undefined, laenge: number, x: number): number {
+  let di = 0;
+  const pruefe = (b: Bohrung | undefined, abstand: number) => {
+    if (!b) return;
+    let t = 0;
+    for (const st of b.stufen) {
+      if (abstand >= t - 1e-9 && abstand <= t + st.tiefe + 1e-9) di = Math.max(di, st.di);
+      t += st.tiefe;
+    }
+  };
+  pruefe(bohrungen?.links, x);
+  pruefe(bohrungen?.rechts, laenge - x);
+  return di;
+}
+
+/** Konturpunkte der Bohrung als Liste [x, ri] (Polylinie im oberen Halbschnitt), von außen nach innen */
+export function bohrungsKontur(b: Bohrung, laenge: number, seite: 'links' | 'rechts'): [number, number][] {
+  const pts: [number, number][] = [];
+  const X = (t: number) => (seite === 'links' ? t : laenge - t);
+  let t = 0;
+  for (const st of b.stufen) {
+    pts.push([X(t), st.di / 2], [X(t + st.tiefe), st.di / 2]);
+    t += st.tiefe;
+  }
+  const letzte = b.stufen[b.stufen.length - 1];
+  if (letzte && b.grund === 'spitze118') pts.push([X(t + (letzte.di / 2) / Math.tan((59 * Math.PI) / 180)), 0]);
+  else pts.push([X(t), 0]);
+  return pts;
+}
+
 export interface Konturstueck {
   abschnitt: Abschnitt;
   x0: number;
@@ -50,6 +101,8 @@ export interface Kerbstelle {
   bereich?: [number, number];
   /** Nachweisdurchmesser */
   d: number;
+  /** Innendurchmesser an der Kerbstelle (Hohlwelle), 0 bei Vollwelle */
+  di: number;
   notch: Notch;
   Rz?: number;
 }
@@ -86,9 +139,10 @@ export function groessterDurchmesser(abschnitte: Abschnitt[]): number {
  * Kerbstellen der Gestaltung. `mb` liefert das Biegemoment an der Stelle x und dient nur dazu, bei ausgedehnten
  * Kerben (Passfedernut, Nabensitz) die ungünstigste Stelle zu wählen; ohne `mb` wird das rechte Ende genommen.
  */
-export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number): Kerbstelle[] {
+export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number, bohrungen?: Bohrungen): Kerbstelle[] {
   const k = kontur(abschnitte);
-  const out: Kerbstelle[] = [];
+  const laenge = k.length ? k[k.length - 1].x1 : 0;
+  const out: Omit<Kerbstelle, 'di'>[] = [];
   const ungunst = (x0: number, x1: number) => {
     if (!mb) return x1;
     let best = x1;
@@ -147,12 +201,13 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number)
       out.push({ id: `${a.id}:uebergang`, name: `${name} (Absatz)`, abschnittId: a.id, x: s.x1, d, notch: { kind: 'absatz', D, r: u.r }, Rz: klein.Rz });
     }
   });
-  return out.sort((u, v) => u.x - v.x);
+  return out.map((ks) => ({ ...ks, di: innendurchmesserBei(bohrungen, laenge, ks.x) })).sort((u, v) => u.x - v.x);
 }
 
 /** Gestaltungsregeln (Roloff/Matek 11.2.1) und Plausibilitätsprüfungen als Hinweise */
-export function gestaltungshinweise(abschnitte: Abschnitt[]): Gestaltungshinweis[] {
+export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrungen): Gestaltungshinweis[] {
   const k = kontur(abschnitte);
+  const laenge = k.length ? k[k.length - 1].x1 : 0;
   const out: Gestaltungshinweis[] = [];
   const fmt = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
   k.forEach((s, i) => {
@@ -185,7 +240,56 @@ export function gestaltungshinweise(abschnitte: Abschnitt[]): Gestaltungshinweis
       const r = a.uebergang.r;
       if (r < d / 20 - 1e-9) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: r = ${fmt(r)} mm ist kleiner als d/20 = ${fmt(d / 20)} mm. Größere Radien senken die Kerbwirkung.` });
       if (a.uebergang.kind === 'freistich' && !(a.uebergang.t > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Die Freistichtiefe muss größer als 0 sein.` });
+      // Der Radius muss in die Absatzhöhe passen: t = (D − d)/2 ≥ r
+      const h = (D - d) / 2;
+      if (r > h + 1e-9) {
+        out.push({
+          abschnittId: a.id,
+          text: `Übergang ${a.name} / ${n.abschnitt.name}: Der Radius r = ${fmt(r)} mm passt nicht in die Absatzhöhe (D − d)/2 = ${fmt(h)} mm. Der größere Durchmesser muss mindestens d + 2r = ${fmt(d + 2 * r)} mm sein.`,
+        });
+      }
+      // Kerbe durch Bohrung beeinflusst? DIN 743-2: (D − di)/(2t) ≥ 3 als Orientierung
+      const di = innendurchmesserBei(bohrungen, laenge, s.x1);
+      if (di > 0 && h > 0 && (D - di) / (2 * h) < 3) {
+        out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: Die Wand ist dünn, (D − di)/(2t) = ${fmt((D - di) / (2 * h))} < 3. Die Kerbformzahlen der DIN 743-2 gelten dann nicht mehr sicher.` });
+      }
+      if (di >= d) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: Die Bohrung ist größer als der Außendurchmesser.` });
     }
   });
+  // Lager und Naben müssen sich von den Enden her montieren lassen: außerhalb des äußersten Lagersitzes keine größeren Durchmesser
+  const lager = k.map((s, i) => ({ s, i })).filter(({ s }) => s.abschnitt.art === 'lagersitz');
+  if (lager.length) {
+    const erstes = lager[0];
+    const letztes = lager[lager.length - 1];
+    for (let i = 0; i < erstes.i; i++) {
+      const a = k[i].abschnitt;
+      if (a.d > erstes.s.abschnitt.d) out.push({ abschnittId: a.id, text: `${a.name}: Ø${fmt(a.d)} ist größer als der Lagersitz ${erstes.s.abschnitt.name} (Ø${fmt(erstes.s.abschnitt.d)}). Das Lager lässt sich vom Wellenende her nicht aufschieben.` });
+    }
+    for (let i = letztes.i + 1; i < k.length; i++) {
+      const a = k[i].abschnitt;
+      if (a.d > letztes.s.abschnitt.d) out.push({ abschnittId: a.id, text: `${a.name}: Ø${fmt(a.d)} ist größer als der Lagersitz ${letztes.s.abschnitt.name} (Ø${fmt(letztes.s.abschnitt.d)}). Das Lager lässt sich vom Wellenende her nicht aufschieben.` });
+    }
+  }
+  // Bohrungen
+  let tiefeL = 0;
+  let tiefeR = 0;
+  for (const [seite, b] of [['links', bohrungen?.links], ['rechts', bohrungen?.rechts]] as const) {
+    if (!b) continue;
+    let t = 0;
+    for (const st of b.stufen) {
+      if (!(st.di > 0) || !(st.tiefe > 0)) out.push({ abschnittId: '', text: `Bohrung ${seite}: Durchmesser und Tiefe jeder Stufe müssen größer als 0 sein.` });
+      t += st.tiefe;
+    }
+    if (seite === 'links') tiefeL = t;
+    else tiefeR = t;
+    // Bohrung darf nicht durch die Wand laufen
+    for (const s of k) {
+      const di = innendurchmesserBei({ [seite]: b }, laenge, (s.x0 + s.x1) / 2);
+      if (di >= s.abschnitt.d) out.push({ abschnittId: s.abschnitt.id, text: `${s.abschnitt.name}: Die Bohrung ${seite} ist größer als der Außendurchmesser.` });
+    }
+    if (b.stufen.length > 1) out.push({ abschnittId: '', text: `Bohrung ${seite}: Absätze in der Bohrung sind innere Kerben, die DIN 743 nicht abdeckt. Liegen sie in einem hoch belasteten Bereich, gesondert prüfen.` });
+  }
+  if (bohrungen?.links && bohrungen?.rechts && tiefeL + tiefeR > laenge + 1e-9) out.push({ abschnittId: '', text: 'Die Bohrungen von links und rechts überschneiden sich. Für eine Durchgangsbohrung nur eine Seite mit der ganzen Länge anlegen.' });
+  if (tiefeL > laenge + 1e-9 || tiefeR > laenge + 1e-9) out.push({ abschnittId: '', text: 'Eine Bohrung ist tiefer als die Welle lang ist.' });
   return out;
 }

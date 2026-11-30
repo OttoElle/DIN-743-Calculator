@@ -201,6 +201,13 @@ describe('Geometrie aus der Gestaltung', () => {
       x += a.l;
     }
     expect(x).toBeGreaterThanOrEqual(220);
+    // von innen nach außen abgestuft: bis zum dicksten Abschnitt steigend, danach fallend
+    const ds = g.abschnitte.map((a) => a.d);
+    const iMax = ds.indexOf(Math.max(...ds));
+    ds.forEach((d, i) => {
+      if (i > 0 && i <= iMax) expect(d).toBeGreaterThan(ds[i - 1]);
+      if (i > iMax) expect(d).toBeLessThan(ds[i - 1]);
+    });
     expect(g.abschnitte.some((a) => a.name === 'Sitz Rad' && a.elemente.some((e) => e.kind === 'passfeder'))).toBe(true);
   });
 

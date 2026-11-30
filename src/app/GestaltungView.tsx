@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useState, type ReactNode } from 'react';
-import { gestaltungshinweise, kontur, type Abschnitt, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { bohrungsKontur, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt } from './format';
 import { Explain } from './help';
@@ -95,17 +95,22 @@ export function GestaltungKarte(props: {
   const g = p.gestaltung;
 
   if (!g) {
+    const anlegen = (leer: boolean) => {
+      const neu = neueGestaltung(p, leer);
+      set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
+      setOffen(true);
+    };
     return (
-      <button
-        className="add-card"
-        onClick={() => {
-          const neu = neueGestaltung(p);
-          set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
-          setOffen(true);
-        }}
-      >
-        <Icon name="plus" /> Gestaltung anlegen (optional): Wellenabschnitte, Übergänge und Kerbstellen
-      </button>
+      <div className="add-row">
+        <button className="add-card" onClick={() => anlegen(!p.entwurf)}>
+          <Icon name="plus" /> Gestaltung anlegen (optional){p.entwurf ? ': Vorschlag aus dem Entwurf' : ': Wellenabschnitte und Kerbstellen'}
+        </button>
+        {p.entwurf && (
+          <button className="add-card schmal" onClick={() => anlegen(true)}>
+            <Icon name="plus" /> Leer beginnen
+          </button>
+        )}
+      </div>
     );
   }
 
@@ -114,7 +119,7 @@ export function GestaltungKarte(props: {
   const ks = gestaltungKerbstellen(p);
   const dStrich = dStrichFunktion(p);
   const duenn = zuDuenn(g, dStrich);
-  const hinweise = gestaltungshinweise(g.abschnitte);
+  const hinweise = gestaltungshinweise(g.abschnitte, g.bohrungen);
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
 
   return (
@@ -167,6 +172,23 @@ export function GestaltungKarte(props: {
             />
           ))}
 
+          <button
+            className="add-card"
+            onClick={() => {
+              const last = g.abschnitte[g.abschnitte.length - 1];
+              const d = last?.d ?? 40;
+              setAbschnitte([
+                ...g.abschnitte,
+                { id: uid(), art: g.abschnitte.length ? 'zylinder' : 'wellenende', name: `Abschnitt ${g.abschnitte.length + 1}`, d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(d / 10) / 2) } },
+              ]);
+            }}
+          >
+            <Icon name="plus" /> Abschnitt rechts anfügen
+          </button>
+
+          <h3>Bohrungen (Hohlwelle)</h3>
+          <BohrungenEditor g={g} laenge={laenge} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
+
           {hinweise.length > 0 && (
             <ul className="notes">
               {hinweise.map((h) => (
@@ -198,7 +220,7 @@ export function GestaltungKarte(props: {
                     querschnitte: p.querschnitte.map((q) => {
                       if (q.geoQuelle !== 'gestaltung') return q;
                       const w = wirksam(p, q);
-                      return { ...q, d: w.d, notch: w.notch, x: w.x, geoQuelle: 'eigen' as const, kerbstelle: undefined };
+                      return { ...q, d: w.d, notch: w.notch, x: w.x, geoQuelle: 'eigen' as const, kerbstelle: undefined, di: undefined };
                     }),
                   });
               }}
@@ -212,9 +234,77 @@ export function GestaltungKarte(props: {
   );
 }
 
+function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: number; onChange: (b: Bohrungen) => void }) {
+  const b = g.bohrungen ?? {};
+  const dKlein = Math.min(...g.abschnitte.map((a) => a.d), 40);
+  const seite = (key: 'links' | 'rechts', titel: string) => {
+    const bo = b[key];
+    const setBo = (neu: Bohrung | undefined) => onChange({ ...b, [key]: neu });
+    return (
+      <div className="entwurf-last">
+        <div className="entwurf-last-head">
+          <Checkbox
+            label={titel}
+            checked={!!bo}
+            onChange={(v) => setBo(v ? { stufen: [{ di: Math.max(1, Math.round(dKlein * 0.4)), tiefe: Math.round(Math.min(laenge, 40)) }], grund: 'spitze118' } : undefined)}
+          />
+        </div>
+        {bo && (
+          <>
+            {bo.stufen.map((st, j) => (
+              <div className="grid three" key={j}>
+                <NumberField label={<>Stufe {j + 1}: Innendurchmesser d<sub>i</sub></>} unit="mm" value={st.di} min={0} onChange={(di) => setBo({ ...bo, stufen: bo.stufen.map((x, k) => (k === j ? { ...x, di } : x)) })} />
+                <NumberField label="Tiefe der Stufe" unit="mm" value={st.tiefe} min={0} onChange={(tiefe) => setBo({ ...bo, stufen: bo.stufen.map((x, k) => (k === j ? { ...x, tiefe } : x)) })} hint={j === 0 ? `ab dem ${key === 'links' ? 'linken' : 'rechten'} Wellenende` : 'anschließend an die vorige Stufe'} />
+                {bo.stufen.length > 1 ? (
+                  <div className="field stufe-weg">
+                    <button className="danger" onClick={() => setBo({ ...bo, stufen: bo.stufen.filter((_, k) => k !== j) })}><Icon name="trash" /> Stufe entfernen</button>
+                  </div>
+                ) : <div />}
+              </div>
+            ))}
+            <div className="grid three">
+              <SelectField
+                label="Bohrungsgrund"
+                value={bo.grund}
+                options={[
+                  { value: 'spitze118', label: 'Bohrerspitze 118°' },
+                  { value: 'flach', label: 'eben (oder Durchgangsbohrung)' },
+                ]}
+                onChange={(grund) => setBo({ ...bo, grund })}
+              />
+            </div>
+            <div className="actions element-actions">
+              <button onClick={() => { const l = bo.stufen[bo.stufen.length - 1]; setBo({ ...bo, stufen: [...bo.stufen, { di: Math.max(1, Math.round(l.di * 0.7)), tiefe: 20 }] }); }}>
+                <Icon name="plus" /> Stufe anfügen
+              </button>
+              <button onClick={() => setBo({ ...bo, stufen: [{ di: bo.stufen[0].di, tiefe: laenge }], grund: 'flach' })}>
+                Durchgangsbohrung
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+  return (
+    <>
+      <Explain title="Hohlwellen nach DIN 743">
+        Die Bohrung geht in die Widerstandsmomente W<sub>b</sub> und W<sub>t</sub> des Nachweises ein (DIN 743-1). Die Formzahlen und
+        Kerbwirkungszahlen der DIN 743-2 gelten für Hohlwellen nur, solange die Bohrung die äußere Kerbe nicht beeinflusst. Als
+        Orientierung nennt die Norm für Umlaufkerben (D − d<sub>i</sub>)/(2t) ≥ 3; das Tool prüft das an jedem Absatz. Absätze in der
+        Bohrung und der Bohrungsgrund sind innere Kerben, die DIN 743 nicht erfasst. Bohrungen sind nur von den Wellenenden aus
+        möglich, so kann kein hohler Abschnitt mitten in einer Vollwelle entstehen.
+      </Explain>
+      {seite('links', 'Bohrung vom linken Wellenende')}
+      {seite('rechts', 'Bohrung vom rechten Wellenende')}
+    </>
+  );
+}
+
 function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Querschnitt) => void; onOeffnen: (id: string) => void }) {
   const { p, ks } = props;
   const mb = mbFunktion(p);
+  const hohl = ks.some((k) => k.di > 0);
   if (ks.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
   return (
     <div className="table-wrap">
@@ -226,6 +316,7 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Quers
             <th>Kerbform</th>
             <th className="num">x in mm</th>
             <th className="num">d in mm</th>
+            {hohl && <th className="num">d<sub>i</sub> in mm</th>}
             {mb && <th className="num">M<sub>b</sub> in Nm</th>}
             <th>Querschnitt</th>
           </tr>
@@ -240,6 +331,7 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (q: Quers
                 <td>{kerbLabel(k.notch.kind)}</td>
                 <td className="num">{fmt(k.x, 1)}</td>
                 <td className="num">{fmt(k.d)}</td>
+                {hohl && <td className="num">{k.di > 0 ? fmt(k.di) : '–'}</td>}
                 {mb && <td className="num">{fmt(mb(k.x), 1)}</td>}
                 <td>
                   {qi >= 0 ? (
@@ -416,9 +508,14 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
   const X = (x: number) => RAND + (x - lo) * s;
   const dmax = Math.max(1, ...g.abschnitte.map((a) => a.d));
   const oben = 100;
+  // Halbschnitt: nur die obere Hälfte der Welle, die Mittellinie ist die Unterkante
   const yM = oben + (dmax / 2) * s + 8;
-  const unten = yM + (dmax / 2) * s;
+  const unten = yM + 18;
   const hoehe = unten + 92;
+  const laengeW = laenge;
+  const bohrPolys = (['links', 'rechts'] as const)
+    .filter((seite) => g.bohrungen?.[seite]?.stufen.length)
+    .map((seite) => bohrungsKontur(g.bohrungen![seite]!, laengeW, seite).map(([x, r]) => [Math.min(Math.max(x, 0), laengeW), r] as [number, number]));
   const Y = (r: number) => yM - r * s;
   const e = p.entwurf;
 
@@ -455,7 +552,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         {/* Abschnitte */}
         {k.map(({ abschnitt: a, x0, x1 }) => (
           <g key={a.id}>
-            <rect x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={a.d * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} stroke="var(--text)" strokeWidth={1.3} />
+            <rect x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={(a.d / 2) * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} stroke="var(--text)" strokeWidth={1.3} />
             {a.elemente.map((el, j) => {
               if (el.kind === 'passfeder') {
                 const b0 = x0 + el.xRel;
@@ -467,23 +564,26 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
                 return (
                   <g key={j}>
                     <rect x={X(xm - el.m / 2)} y={Y(a.d / 2)} width={el.m * s} height={el.t * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />
-                    <rect x={X(xm - el.m / 2)} y={Y(-a.d / 2 + el.t)} width={el.m * s} height={el.t * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />
                   </g>
                 );
               }
               if (el.kind === 'querbohrung') {
                 const xm = x0 + el.xRel;
-                return <rect key={j} x={X(xm - el.dL / 2)} y={Y(a.d / 2)} width={el.dL * s} height={a.d * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} strokeDasharray="3 2" />;
+                return <rect key={j} x={X(xm - el.dL / 2)} y={Y(a.d / 2)} width={el.dL * s} height={(a.d / 2) * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} strokeDasharray="3 2" />;
               }
               if (el.kind === 'pressverband') {
                 return <rect key={j} x={X(x0)} y={Y(a.d / 2) - 10} width={(x1 - x0) * s} height={10} fill="url(#schraffur)" stroke="var(--muted)" strokeWidth={0.8} />;
               }
               return <line key={j} x1={X(x0)} x2={X(x1)} y1={Y(a.d / 2 - 1)} y2={Y(a.d / 2 - 1)} stroke="var(--text)" strokeDasharray="2 2" />;
             })}
-            <text x={X((x0 + x1) / 2)} y={unten + 16} textAnchor="middle" className="skizze-mass">
+            <text x={X((x0 + x1) / 2)} y={yM + 30} textAnchor="middle" className="skizze-mass">
               Ø{fmt(a.d)}
             </text>
           </g>
+        ))}
+        {/* Bohrungen */}
+        {bohrPolys.map((pts, i) => (
+          <polygon key={i} points={[[pts[0][0], 0] as [number, number], ...pts].map(([x, r]) => `${X(x)},${Y(r)}`).join(' ')} fill="var(--surface)" stroke="var(--text)" strokeWidth={1.1} />
         ))}
         {/* Mittellinie */}
         <line x1={X(lo)} x2={X(hi)} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={0.8} />
@@ -491,18 +591,16 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         {dPts.length > 0 && (
           <>
             <polyline points={dPts.map(([x, d]) => `${X(x)},${Y(d / 2)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 3" />
-            <polyline points={dPts.map(([x, d]) => `${X(x)},${Y(-d / 2)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="5 3" />
           </>
         )}
         {/* Lager und Lasten aus dem Entwurf */}
         {e && (
           <>
             {[{ x: e.xA, n: 'A', fest: e.festlager === 'A' }, { x: e.xB, n: 'B', fest: e.festlager === 'B' }].map((l) => {
-              const d = (k.find((t) => l.x >= t.x0 && l.x <= t.x1)?.abschnitt.d ?? 0) / 2;
               return (
                 <g key={l.n}>
-                  <path d={`M${X(l.x)} ${Y(-d) + 3} l-8 14 h16 z`} fill={l.fest ? 'var(--text)' : 'var(--surface)'} stroke="var(--text)" strokeWidth={1.2} />
-                  <text x={X(l.x) + 12} y={Y(-d) + 16} className="verlauf-name">{l.n}</text>
+                  <path d={`M${X(l.x)} ${yM + 1} l-7 13 h14 z`} fill={l.fest ? 'var(--text)' : 'var(--surface)'} stroke="var(--text)" strokeWidth={1.2} />
+                  <text x={X(l.x) + 11} y={yM + 13} className="verlauf-name">{l.n}</text>
                 </g>
               );
             })}
@@ -520,7 +618,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
           const y = oben - 18 - reihe[i] * 20;
           return (
             <g key={kk.id}>
-              <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={unten} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
+              <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={yM} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
               <rect className="marker-tag" x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
               <text className="marker-label" x={X(kk.x)} y={y + 11} textAnchor="middle">K{i + 1}</text>
             </g>
@@ -542,7 +640,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
       </svg>
       <figcaption className="hint">
         Maßstäblich. K = Kerbstellen, rote Kästchen unten = Querschnitte mit ihrer Nummer.
-        {dStrich && <> Gestrichelt blau: Mindestkontur ±d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>}
+        {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>} Dargestellt ist die obere Hälfte bis zur Mittellinie.
       </figcaption>
     </figure>
   );

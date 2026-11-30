@@ -414,14 +414,23 @@ function GestaltungBericht({ p }: { p: Projekt }) {
           ))}
         </tbody>
       </table>
+      {(['links', 'rechts'] as const).map((seite) => {
+        const b = g.bohrungen?.[seite];
+        if (!b?.stufen.length) return null;
+        return (
+          <p key={seite} className="r-muted">
+            Bohrung vom {seite === 'links' ? 'linken' : 'rechten'} Wellenende: {b.stufen.map((st) => `d_i = ${n(st.di)} mm auf ${n(st.tiefe)} mm`).join(', dann ')}; Grund {b.grund === 'spitze118' ? 'Bohrerspitze 118°' : 'eben'}.
+          </p>
+        );
+      })}
       {ks.length > 0 && (
         <table className="r-overview" style={{ marginTop: '1rem' }}>
           <thead>
-            <tr><th>Nr.</th><th>Kerbstelle</th><th>Kerbform</th><th>x in mm</th><th>d in mm</th></tr>
+            <tr><th>Nr.</th><th>Kerbstelle</th><th>Kerbform</th><th>x in mm</th><th>d in mm</th><th>d<sub>i</sub> in mm</th></tr>
           </thead>
           <tbody>
             {ks.map((k, i) => (
-              <tr key={k.id}><td>K{i + 1}</td><td>{k.name}</td><td>{kerbLabel(k.notch.kind)}</td><td>{n(k.x)}</td><td>{n(k.d)}</td></tr>
+              <tr key={k.id}><td>K{i + 1}</td><td>{k.name}</td><td>{kerbLabel(k.notch.kind)}</td><td>{n(k.x)}</td><td>{n(k.d)}</td><td>{k.di > 0 ? n(k.di) : '–'}</td></tr>
             ))}
           </tbody>
         </table>

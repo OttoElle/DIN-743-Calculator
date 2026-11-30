@@ -189,6 +189,7 @@ function GeometrieAusGestaltung({ p, q, qw, set }: { p: Projekt; q: Querschnitt;
                   {n.kind === 'querbohrung' && <tr><td>Bohrungsdurchmesser d<sub>L</sub></td><td className="num">{fmt(n.dL)} mm</td></tr>}
                   {n.kind === 'passfeder' && <tr><td>Anzahl Passfedern</td><td className="num">{n.anzahl}</td></tr>}
                   <tr><td>Lage x</td><td className="num">{fmt(qw.x, 1)} mm</td></tr>
+                  {(qw.di ?? 0) > 0 && <tr><td>Innendurchmesser d<sub>i</sub> (Bohrung)</td><td className="num">{fmt(qw.di)} mm</td></tr>}
                 </tbody>
               </table>
               {k.bereich && (
