@@ -77,7 +77,7 @@ export function SectionWizard(props: {
             <>
               <ResultView result={result} art={p.art} />
               <Collapsible summary="Dauerfestigkeitsschaubild">
-                <Explain>
+                <Explain title="So liest man das Schaubild">
                   Die Kurve zeigt, welche Spannungsamplitude das Bauteil bei einer bestimmten Mittelspannung dauerhaft erträgt. Je
                   weiter der rote Betriebspunkt unter der Kurve liegt, desto größer ist die Sicherheit. Bei großer Mittelspannung
                   begrenzt die Fließgrenze die Kurve.
@@ -251,7 +251,7 @@ function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: Se
         ))}
       </div>
       {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}
-      <Explain>
+      <Explain title="Warum die Rauheit zählt">
         Raue Oberflächen wirken wie viele kleine Kerben und senken die Dauerfestigkeit. Der Einfluss wächst mit der Festigkeit des
         Werkstoffs. Oberflächenverfestigung und Randschicht werden für das ganze Bauteil in der Projektansicht festgelegt.
       </Explain>
@@ -297,7 +297,7 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
   const ohneUmlauf = VERLAEUFE.filter((v) => v.v !== 'umlaufend');
   return (
     <>
-      <Explain>
+      <Explain title="Welche Lasten gesucht sind">
         Gesucht sind die Schnittgrößen im Querschnitt, also Biegemoment, Torsionsmoment und Längskraft an dieser Stelle der Welle.
         Bei einer drehenden Welle mit ruhender Querkraft (z. B. Zahnkraft) ist das Biegemoment eine Umlaufbiegung, also eine reine
         Wechselbelastung.

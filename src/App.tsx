@@ -61,7 +61,8 @@ function AppInner() {
     <div className="layout">
       <header className="topbar no-print">
         <a className="brand" href="#/">
-          DIN-743-Rechner
+          <span className="brand-mark">DIN 743</span>
+          <span className="brand-sub">Festigkeitsnachweis Wellen und Achsen</span>
         </a>
         <nav className="crumbs" aria-label="Pfad">
           {projekt && (

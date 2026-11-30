@@ -84,8 +84,8 @@ export interface Marker {
   color?: string;
 }
 
-const W = 340;
-const H = 220;
+const W = 420;
+const H = 260;
 const PAD = { l: 44, r: 12, t: 12, b: 36 };
 
 function ticks(min: number, max: number, n = 5): number[] {

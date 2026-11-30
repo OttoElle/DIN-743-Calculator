@@ -163,7 +163,7 @@ export function ProjectView(props: {
           />
         </div>
         <Collapsible summary="Diagramm zum technologischen Größeneinfluss">
-          <Explain>
+          <Explain title="Warum K₁ die Festigkeit mindert">
             Große Querschnitte lassen sich beim Vergüten oder Härten weniger gut durchhärten. Die Festigkeitswerte aus DIN 743-3
             gelten für den Bezugsdurchmesser und werden deshalb mit K<sub>1</sub> abgemindert.
           </Explain>
@@ -223,7 +223,7 @@ export function ProjectView(props: {
       </section>
 
       {p.querschnitte.length > 0 && (
-        <Explain>
+        <Explain title="Welche Querschnitte nachzuweisen sind">
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
           Passfedernuten, Sicherungsringnuten und Stellen mit großem Biegemoment.
         </Explain>
