@@ -12,7 +12,7 @@ import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
 import { gestaltungKerbstellen, loeseEntwurf } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
-import { kontur } from '../core';
+import { bohrerwinkel, kontur } from '../core';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -420,7 +420,7 @@ function GestaltungBericht({ p }: { p: Projekt }) {
         if (!b?.stufen.length) return null;
         return (
           <p key={seite} className="r-muted">
-            Bohrung vom {seite === 'links' ? 'linken' : 'rechten'} Wellenende: {b.stufen.map((st) => `d_i = ${n(st.di)} mm auf ${n(st.tiefe)} mm`).join(', dann ')}; Grund {b.grund === 'spitze118' ? 'Bohrerspitze 118°' : 'eben'}.
+            Bohrung vom {seite === 'links' ? 'linken' : 'rechten'} Wellenende: {b.stufen.map((st) => `d_i = ${n(st.di)} mm auf ${n(st.tiefe)} mm`).join(', dann ')}; Grund {bohrerwinkel(b) ? `Bohrerspitze ${bohrerwinkel(b)}°` : 'eben'}.
           </p>
         );
       })}

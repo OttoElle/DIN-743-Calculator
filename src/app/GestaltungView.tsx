@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { type ReactNode } from 'react';
-import { bohrungsKontur, kerndurchmesser, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt } from './format';
 import { Explain } from './help';
@@ -54,7 +54,11 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
     case 'pressverband':
       return { kind };
     case 'sicherungsring':
-      return { kind, xRel: Math.max(0, a.l - 3), m: 1.6, t: 1, r: 0.2 };
+    {
+      // Nutmaße aus DIN 471, falls der Durchmesser genormt ist
+      const z = din471(a.d);
+      return z ? { kind, xRel: Math.max(0, a.l - z.m / 2 - 1), m: z.m, t: z.t, r: z.r, norm: 'regel' } : { kind, xRel: Math.max(0, a.l - 3), m: 1.6, t: 1, r: 0.2 };
+    }
     case 'querbohrung':
       return { kind, xRel: a.l / 2, dL: Math.max(1, Math.round(a.d * 0.15)) };
     case 'keilwelle':
@@ -256,7 +260,7 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
           <Checkbox
             label={titel}
             checked={!!bo}
-            onChange={(v) => setBo(v ? { stufen: [{ di: Math.max(1, Math.round(dKlein * 0.4)), tiefe: Math.round(Math.min(laenge, 40)) }], grund: 'spitze118' } : undefined)}
+            onChange={(v) => setBo(v ? { stufen: [{ di: Math.max(1, Math.round(dKlein * 0.4)), tiefe: Math.round(Math.min(laenge, 40)) }], grund: 'spitze', winkel: 118 } : undefined)}
           />
         </div>
         {bo && (
@@ -275,12 +279,13 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
             <div className="grid three">
               <SelectField
                 label="Bohrungsgrund"
-                value={bo.grund}
+                value={String(bohrerwinkel(bo) ?? 'flach')}
                 options={[
-                  { value: 'spitze118', label: 'Bohrerspitze 118°' },
+                  ...[90, 118, 120, 130, 135, 140].map((w) => ({ value: String(w), label: `Bohrerspitze ${w}°` })),
                   { value: 'flach', label: 'eben (oder Durchgangsbohrung)' },
                 ]}
-                onChange={(grund) => setBo({ ...bo, grund })}
+                onChange={(v) => setBo(v === 'flach' ? { ...bo, grund: 'flach', winkel: undefined } : { ...bo, grund: 'spitze', winkel: Number(v) })}
+                hint="Mit Bohrerspitze sind auch die Absätze zwischen den Stufen kegelig."
               />
             </div>
             <div className="actions element-actions">
@@ -472,7 +477,7 @@ function AbschnittZeile(props: {
         </div>
       )}
       {a.elemente.map((e, j) => (
-        <ElementZeile key={j} e={e} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
+        <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
       <div className="actions element-actions">
         {(Object.keys(ELEMENT_LABEL) as Element['kind'][]).map((kind) => (
@@ -485,7 +490,7 @@ function AbschnittZeile(props: {
   );
 }
 
-function ElementZeile({ e, onChange, onRemove }: { e: Element; onChange: (e: Element) => void; onRemove: () => void }) {
+function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onChange: (e: Element) => void; onRemove: () => void }) {
   const set = (patch: Partial<Element>) => onChange({ ...e, ...patch } as Element);
   let felder: ReactNode = null;
   if (e.kind === 'passfeder') {
@@ -500,9 +505,43 @@ function ElementZeile({ e, onChange, onRemove }: { e: Element; onChange: (e: Ele
     felder = (
       <>
         <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint="Abstand vom linken Abschnittsrand bis zur Mitte der Nut." />
-        <NumberField label="Nutbreite m" unit="mm" value={e.m} min={0} onChange={(m) => set({ m })} />
-        <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Nutgrunddurchmesser = d − 2t (DIN 471)." />
-        <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
+        <SelectField
+          label="Nutmaße"
+          value={e.norm ?? 'eigen'}
+          options={[
+            { value: 'regel', label: 'DIN 471, Regelausführung' },
+            { value: 'schwer', label: 'DIN 471, schwere Ausführung' },
+            { value: 'eigen', label: 'eigene Eingabe' },
+          ]}
+          onChange={(v) => {
+            if (v === 'eigen') {
+              // bisher wirksame Normmaße als Startwerte übernehmen
+              const n = ringnut(e, d);
+              set({ norm: undefined, m: n.m, t: n.t, r: n.r });
+            } else set({ norm: v });
+          }}
+        />
+        {(() => {
+          const n = ringnut(e, d);
+          return n.norm ? (
+            <div className="field">
+              <span className="field-label label">Nut nach DIN 471 für Ø{fmt(d)}</span>
+              <p className="abschnitt-info ringnut-werte">
+                <span>m = {fmt(n.m)}</span>
+                <span>t = {fmt(n.t)}</span>
+                <span>r ≤ {fmt(n.r)}</span>
+                <span>d<sub>2</sub> = {fmt(d - 2 * n.t)}</span>
+                <span>n ≥ {fmt(n.n)}</span>
+              </p>
+            </div>
+          ) : (
+            <>
+              <NumberField label="Nutbreite m" unit="mm" value={e.m} min={0} onChange={(m) => set({ m })} />
+              <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Nutgrunddurchmesser = d − 2t." />
+              <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
+            </>
+          );
+        })()}
       </>
     );
   } else if (e.kind === 'querbohrung') {
@@ -711,9 +750,10 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
               }
               if (el.kind === 'sicherungsring') {
                 const xm = x0 + el.xRel;
+                const n = ringnut(el, a.d);
                 return (
                   <g key={j}>
-                    <rect x={X(xm - el.m / 2)} y={Y(a.d / 2)} width={el.m * s} height={el.t * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />
+                    <rect x={X(xm - n.m / 2)} y={Y(a.d / 2)} width={n.m * s} height={n.t * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />
                   </g>
                 );
               }
@@ -730,6 +770,10 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
               <line x1={X(x0)} x2={X(x1)} y1={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} y2={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} stroke="var(--text)" strokeWidth={0.8} />
             )}
           </g>
+        ))}
+        {/* Bohrungen */}
+        {bohrPolys.map((pts, i) => (
+          <polygon key={i} points={[[pts[0][0], 0] as [number, number], ...pts].map(([x, r]) => `${X(x)},${Y(r)}`).join(' ')} fill="var(--surface)" stroke="var(--text)" strokeWidth={1.1} />
         ))}
         {/* Außenkontur mit Übergangsradien */}
         <path d={konturPfad(k, X, Y)} fill="none" stroke="var(--text)" strokeWidth={1.3} />
@@ -774,10 +818,6 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
             </text>
           </g>
         )}
-        {/* Bohrungen */}
-        {bohrPolys.map((pts, i) => (
-          <polygon key={i} points={[[pts[0][0], 0] as [number, number], ...pts].map(([x, r]) => `${X(x)},${Y(r)}`).join(' ')} fill="var(--surface)" stroke="var(--text)" strokeWidth={1.1} />
-        ))}
         {/* Mittellinie */}
         <line x1={X(lo)} x2={X(hi)} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={0.8} />
         {/* Mindestkontur */}

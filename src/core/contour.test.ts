@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gestaltungshinweise, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
+import { bohrungsKontur, din471, gestaltungshinweise, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -127,5 +127,40 @@ describe('Außengewinde', () => {
     expect(g.notch).toMatchObject({ kind: 'rundnut', D: 30 });
     expect((g.notch as { r: number }).r).toBeCloseTo(0.2165, 3);
     expect(ks.find((k) => k.id === 'Gewinde:sicherungsnut')!.notch).toEqual({ kind: 'passfeder', anzahl: 1 });
+  });
+});
+
+describe('Sicherungsring nach DIN 471', () => {
+  it('liefert die Nutmaße für genormte Durchmesser', () => {
+    const z = din471(40)!;
+    expect(z.m).toBe(1.85);
+    expect(z.t).toBeCloseTo(1.25, 6);
+    expect(z.r).toBeCloseTo(0.175, 6);
+    expect(z.n).toBe(3.8);
+    expect(din471(40, 'schwer')!.m).toBe(2.65);
+    expect(din471(41)).toBeUndefined();
+  });
+  it('Kerbstelle nutzt die Normmaße und folgt dem Durchmesser', () => {
+    const ab = (d: number): Abschnitt[] => [{ id: 'a', art: 'zylinder', name: 'A', d, l: 50, elemente: [{ kind: 'sicherungsring', xRel: 25, m: 9, t: 9, r: 9, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }];
+    const k40 = kerbstellen(ab(40)).find((k) => k.id.startsWith('a:'))!;
+    expect(k40.d).toBeCloseTo(37.5, 6);
+    const k50 = kerbstellen(ab(50)).find((k) => k.id.startsWith('a:'))!;
+    expect(k50.d).toBeCloseTo(47, 6);
+  });
+  it('meldet ungenormte Durchmesser und zu kurzen Bund', () => {
+    const h = gestaltungshinweise([{ id: 'a', art: 'zylinder', name: 'A', d: 41, l: 50, elemente: [{ kind: 'sicherungsring', xRel: 25, m: 2, t: 1, r: 0.2, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }]);
+    expect(h.some((x) => x.text.includes('keinen Sicherungsring'))).toBe(true);
+    const h2 = gestaltungshinweise([{ id: 'a', art: 'zylinder', name: 'A', d: 40, l: 50, elemente: [{ kind: 'sicherungsring', xRel: 48, m: 2, t: 1, r: 0.2, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }]);
+    expect(h2.some((x) => x.text.includes('n = 3,8'))).toBe(true);
+  });
+});
+
+describe('Bohrerwinkel', () => {
+  it('Spitze und Stufenabsatz kegelig mit dem gewählten Winkel', () => {
+    const pts = bohrungsKontur({ stufen: [{ di: 20, tiefe: 30 }, { di: 10, tiefe: 20 }], grund: 'spitze', winkel: 90 }, 200, 'links');
+    // 90°: Kegellänge = Radiusänderung
+    expect(pts).toEqual([[0, 10], [30, 10], [35, 5], [50, 5], [55, 0]]);
+    const alt = bohrungsKontur({ stufen: [{ di: 10, tiefe: 10 }], grund: 'spitze118' }, 100, 'links');
+    expect(alt[alt.length - 1][0]).toBeCloseTo(10 + 5 / Math.tan((59 * Math.PI) / 180), 6);
   });
 });

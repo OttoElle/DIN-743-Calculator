@@ -4,6 +4,7 @@
  * Längen in mm, x vom linken Wellenende. Die Kerbstellen werden in die Kerbformen des Rechenkerns übersetzt
  * (DIN 743-2), damit ein Querschnitt sie direkt nachweisen kann.
  */
+import { DIN471_REGEL, DIN471_SCHWER } from './din471';
 import type { Notch } from './types';
 
 export type AbschnittArt = 'zylinder' | 'lagersitz' | 'nabensitz' | 'dichtung' | 'wellenende' | 'gewinde';
@@ -23,11 +24,30 @@ export const gewindegrundRadius = (P: number) => 0.14434 * P;
 /** übliche Steigung der Wellenmuttern (Feingewinde) */
 export const wellenmutterSteigung = (d: number) => (d < 25 ? 1 : d < 60 ? 1.5 : 2);
 
+/** Zeile aus DIN 471 für den Wellendurchmesser d (nur bei exakt genormtem Durchmesser) */
+export function din471(d: number, ausfuehrung: 'regel' | 'schwer' = 'regel') {
+  const z = (ausfuehrung === 'schwer' ? DIN471_SCHWER : DIN471_REGEL).find((r) => Math.abs(r[0] - d) < 1e-9);
+  if (!z) return undefined;
+  const [, s, d2, m, n] = z;
+  // Ausrundung im Nutgrund höchstens 0,1·s (DIN 471, 11.3)
+  return { s, d2, m, t: Math.round(((d - d2) / 2) * 1000) / 1000, r: Math.round(0.1 * s * 1000) / 1000, n };
+}
+
+/** genormte Wellendurchmesser einer Ausführung */
+export const din471Durchmesser = (ausfuehrung: 'regel' | 'schwer' = 'regel') => (ausfuehrung === 'schwer' ? DIN471_SCHWER : DIN471_REGEL).map((r) => r[0]);
+
+/** wirksame Nutmaße eines Sicherungsrings: aus DIN 471, falls gewählt und genormt, sonst die eingegebenen */
+export function ringnut(e: { m: number; t: number; r: number; norm?: 'regel' | 'schwer' }, d: number): { m: number; t: number; r: number; n?: number; norm: boolean } {
+  const z = e.norm ? din471(d, e.norm) : undefined;
+  return z ? { m: z.m, t: z.t, r: z.r, n: z.n, norm: true } : { m: e.m, t: e.t, r: e.r, norm: false };
+}
+
 /** Element innerhalb eines Abschnitts; xRel ist der Abstand vom linken Abschnittsrand */
 export type Element =
   | { kind: 'passfeder'; anzahl: 1 | 2; xRel: number; laenge: number }
   | { kind: 'pressverband' }
-  | { kind: 'sicherungsring'; xRel: number; m: number; t: number; r: number }
+  /** norm: Nutmaße aus DIN 471 für den Abschnittsdurchmesser; sonst gelten m, t, r */
+  | { kind: 'sicherungsring'; xRel: number; m: number; t: number; r: number; norm?: 'regel' | 'schwer' }
   | { kind: 'querbohrung'; xRel: number; dL: number }
   | { kind: 'keilwelle'; profil: 'keilwelle' | 'kerbzahnwelle' | 'zahnwelle' };
 
@@ -56,12 +76,21 @@ export interface Bohrungsstufe {
 }
 
 /**
- * Bohrung von einem Wellenende aus. Die Stufen folgen von außen nach innen aufeinander; der Grund ist eben
- * oder hat die Bohrerspitze mit 118°. Hohle Abschnitte entstehen so nur von den Enden her.
+ * Bohrung von einem Wellenende aus. Die Stufen folgen von außen nach innen aufeinander; der Grund und die Absätze
+ * zwischen den Stufen sind eben oder kegelig mit dem Spitzenwinkel des Bohrers. Hohle Abschnitte entstehen so nur von den Enden her.
  */
 export interface Bohrung {
   stufen: Bohrungsstufe[];
-  grund: 'flach' | 'spitze118';
+  /** 'spitze118' stammt aus älteren Projekten und entspricht 'spitze' mit 118° */
+  grund: 'flach' | 'spitze' | 'spitze118';
+  /** Spitzenwinkel des Bohrers in Grad (bei grund 'spitze'), Standard 118° */
+  winkel?: number;
+}
+
+/** Spitzenwinkel der Bohrung in Grad, undefined bei ebenem Grund */
+export function bohrerwinkel(b: Bohrung): number | undefined {
+  if (b.grund === 'flach') return undefined;
+  return b.grund === 'spitze118' ? 118 : (b.winkel ?? 118);
 }
 
 export interface Bohrungen {
@@ -89,13 +118,23 @@ export function innendurchmesserBei(bohrungen: Bohrungen | undefined, laenge: nu
 export function bohrungsKontur(b: Bohrung, laenge: number, seite: 'links' | 'rechts'): [number, number][] {
   const pts: [number, number][] = [];
   const X = (t: number) => (seite === 'links' ? t : laenge - t);
+  const w = bohrerwinkel(b);
+  // axiale Länge eines Kegels, der den Radius um dr verringert
+  const kegel = (dr: number) => (w ? dr / Math.tan((w / 2) * (Math.PI / 180)) : 0);
   let t = 0;
-  for (const st of b.stufen) {
-    pts.push([X(t), st.di / 2], [X(t + st.tiefe), st.di / 2]);
+  let kegelig = false;
+  b.stufen.forEach((st, i) => {
+    // Nach einem kegeligen Absatz beginnt die Stufe am Kegelende, ihre Tiefe zählt ab dem Absatz
+    if (!kegelig) pts.push([X(t), st.di / 2]);
+    pts.push([X(t + st.tiefe), st.di / 2]);
     t += st.tiefe;
-  }
+    // Absatz zur nächsten (kleineren) Stufe: mit Bohrerspitze kegelig
+    const n = b.stufen[i + 1];
+    kegelig = !!(n && n.di < st.di && w);
+    if (n && kegelig) pts.push([X(t + Math.min(kegel((st.di - n.di) / 2), n.tiefe)), n.di / 2]);
+  });
   const letzte = b.stufen[b.stufen.length - 1];
-  if (letzte && b.grund === 'spitze118') pts.push([X(t + (letzte.di / 2) / Math.tan((59 * Math.PI) / 180)), 0]);
+  if (letzte && w) pts.push([X(t + kegel(letzte.di / 2)), 0]);
   else pts.push([X(t), 0]);
   return pts;
 }
@@ -179,13 +218,14 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
         const x = mb ? (Math.abs(mb(s.x0)) >= Math.abs(mb(s.x1)) ? s.x0 : s.x1) : s.x1;
         out.push({ id, name: `${a.name}: Pressverband`, abschnittId: a.id, x, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' } });
       } else if (e.kind === 'sicherungsring') {
+        const n = ringnut(e, a.d);
         out.push({
           id,
           name: `${a.name}: Sicherungsringnut`,
           abschnittId: a.id,
           x: s.x0 + e.xRel,
-          d: a.d - 2 * e.t,
-          notch: { kind: 'rechtecknut', D: a.d, r: e.r, m: e.m },
+          d: a.d - 2 * n.t,
+          notch: { kind: 'rechtecknut', D: a.d, r: n.r, m: n.m },
         });
       } else if (e.kind === 'querbohrung') {
         out.push({ id, name: `${a.name}: Querbohrung`, abschnittId: a.id, x: s.x0 + e.xRel, d: a.d, notch: { kind: 'querbohrung', dL: e.dL } });
@@ -235,6 +275,20 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       }
       if ((e.kind === 'sicherungsring' || e.kind === 'querbohrung') && (e.xRel < 0 || e.xRel > a.l)) {
         out.push({ abschnittId: a.id, text: `${a.name}: Die Lage des Elements liegt außerhalb des Abschnitts.` });
+      }
+      if (e.kind === 'sicherungsring') {
+        const n = ringnut(e, a.d);
+        if (e.norm && !n.norm) {
+          const ds = din471Durchmesser(e.norm);
+          const nah = [...ds].sort((u, v) => Math.abs(u - a.d) - Math.abs(v - a.d)).slice(0, 2).sort((u, v) => u - v);
+          out.push({ abschnittId: a.id, text: `${a.name}: Für Ø${fmt(a.d)} gibt es keinen Sicherungsring nach DIN 471 (${e.norm === 'schwer' ? 'schwere Ausführung' : 'Regelausführung'}), genormt sind z. B. Ø${nah.map(fmt).join(' und Ø')}. Es gelten die eingegebenen Nutmaße.` });
+        }
+        if (n.n !== undefined) {
+          const xl = s.x0 + e.xRel - n.m / 2;
+          const xr = s.x0 + e.xRel + n.m / 2;
+          const rand = Math.min(xl, laenge - xr);
+          if (rand < n.n - 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Zwischen Sicherungsringnut und Wellenende bleiben ${fmt(rand)} mm, DIN 471 verlangt mindestens n = ${fmt(n.n)} mm.` });
+        }
       }
       if (e.kind === 'passfeder') {
         // Nut läuft bis an einen Absatz heran: Kerben fallen in eine Ebene (Gestaltungsregel 3)
