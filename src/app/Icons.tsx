@@ -13,6 +13,12 @@ const PFADE = {
   check: 'M5 12l5 5 9-10',
   left: 'M15 6l-6 6 6 6',
   right: 'M9 6l6 6-6 6',
+  welle: 'M3 10h4V8h4v-1h4v1h4v2h2v4h-2v2h-4v1h-4v-1H7v-2H3z',
+  entwurf: 'M3 20h18M4 16l4-6 4 3 4-7 4 5',
+  gestaltung: 'M3 9h4V7h6v2h8v6h-8v2H7v-2H3zM10 7v10',
+  nachweis: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4',
+  oeffnen: 'M5 12h14M13 6l6 6-6 6',
+  info: 'M12 8h.01M11 12h1v5h1',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
 } as const;
 

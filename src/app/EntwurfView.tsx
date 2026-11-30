@@ -1,17 +1,17 @@
 /**
  * Entwurf einer Welle: Lager und äußere Lasten, Schnittgrößenverläufe und Richtdurchmesser.
  */
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { verlaufsPunkte, zahnkraefte, type Balkenergebnis, type Schnittgroessen } from '../core';
 import { AchsTitel, FARBEN, platziere, randpunkt, ticks, type Rect } from './Chart';
 import { fmt } from './format';
 import { Explain } from './help';
 import { Icon } from './Icons';
+import { DerivedBar, type Derived } from './Derived';
 import {
   alpha0An,
   entwurfBereich,
   loeseEntwurf,
-  neuerEntwurf,
   richtdurchmesser,
   sigmaZulEntwurf,
   uid,
@@ -78,48 +78,16 @@ export function Zeitsymbol({ zeit, breite = 56 }: { zeit: Zeitverlauf; breite?: 
   );
 }
 
-export function EntwurfKarte({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
-  const [offen, setOffen] = useState(false);
-  const e = p.entwurf;
-
-  if (!e) {
-    return (
-      <button
-        className="add-card"
-        onClick={() => {
-          set({ entwurf: neuerEntwurf() });
-          setOffen(true);
-        }}
-      >
-        <Icon name="plus" /> Entwurf anlegen (optional): Lager und Lasten, Momentenverläufe, Richtdurchmesser
-      </button>
-    );
-  }
-
+/** Bearbeitungsseite des Entwurfs (setzt einen vorhandenen Entwurf voraus) */
+export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+  const e = p.entwurf!;
   const setE = (patch: Partial<Entwurf>) => set({ entwurf: { ...e, ...patch } });
   const { ergebnis, fehler } = loeseEntwurf(e);
   const kw = ergebnis ? entwurfKennwerte(p, e, ergebnis) : undefined;
 
   return (
-    <section className={offen ? 'card fold open' : 'card fold'}>
-      <button className="fold-head" aria-expanded={offen} onClick={() => setOffen(!offen)}>
-        <span className="chevron" aria-hidden>▸</span>
-        <span className="fold-title">Entwurf: Lager, Lasten und Momentenverläufe</span>
-        {!offen && (
-          <span className="fold-meta">
-            {e.lasten.length} Lasten
-            {kw && (
-              <>
-                {' '}· M<sub>b,max</sub> {fmt(kw.Mb.v, 1)} Nm
-                {p.art === 'welle' && <> · T<sub>max</sub> {fmt(Math.abs(kw.T.v), 1)} Nm</>} · d′<sub>max</sub> {fmt(kw.d.v, 1)} mm
-              </>
-            )}
-            {fehler && <> · {fehler}</>}
-          </span>
-        )}
-      </button>
-      {offen && (
-        <div className="fold-body">
+    <section className="card">
+        <div className="card-body">
           <Explain title="Koordinaten und Vorzeichen">
             Alle Lagen x in mm ab dem linken Wellenende. Blickt man von links auf die Welle (in +x-Richtung), zeigt y nach oben
             und z nach rechts. Winkel φ werden von +y nach +z gezählt, also im Uhrzeigersinn. Drehmomente zählen positiv, wenn
@@ -196,11 +164,10 @@ export function EntwurfKarte({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             <div className="field">
               <span className="label">Drehung</span>
               <Checkbox
-                label="Welle dreht sich, Querkräfte stehen still (Umlaufbiegung)"
+                label="Umlaufbiegung (Welle dreht, Kräfte stehen)"
                 checked={e.umlaufend}
                 onChange={(umlaufend) => setE({ umlaufend })}
               />
-              <p className="hint">Der Normalfall bei Getriebewellen. Abwählen für eine stillstehende Achse.</p>
             </div>
           </div>
 
@@ -215,27 +182,44 @@ export function EntwurfKarte({ p, set }: { p: Projekt; set: (patch: Partial<Proj
 
               <h3>Verläufe</h3>
               <Verlaeufe p={p} e={e} l={ergebnis} />
-              <RichtdurchmesserText p={p} e={e} kw={kw} />
+              <DerivedBar items={entwurfItems(p, e, ergebnis, kw)} />
             </>
           )}
-
-          <div className="fold-actions">
-            <button className="primary" onClick={() => setOffen(false)}>
-              <Icon name="check" /> Übernehmen
-            </button>
-            <button
-              className="danger"
-              onClick={() => {
-                if (window.confirm('Entwurf löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Lasten.')) set({ entwurf: undefined });
-              }}
-            >
-              <Icon name="trash" /> Entwurf löschen
-            </button>
-          </div>
         </div>
-      )}
     </section>
   );
+}
+
+/** berechnete Größen des Entwurfs für die Zusammenfassung */
+export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: ReturnType<typeof entwurfKennwerte>): Derived[] {
+  const { sigmaBW, sigmaZul } = sigmaZulEntwurf(p, e);
+  const A = l.spitze.lager.A;
+  const B = l.spitze.lager.B;
+  return [
+    { key: 'FA', sym: <>F<sub>A</sub></>, wert: A.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>Ay</sub>² + F<sub>Az</sub>²)</>, info: <>Radialkraft Lager A, Höchstwert ohne K<sub>A</sub>{e.festlager === 'A' ? <>; axial {fmt(A.axial, 0)} N</> : null}</> },
+    { key: 'FB', sym: <>F<sub>B</sub></>, wert: B.radial, digits: 0, einheit: 'N', formel: <>√(F<sub>By</sub>² + F<sub>Bz</sub>²)</>, info: <>Radialkraft Lager B, Höchstwert ohne K<sub>A</sub>{e.festlager === 'B' ? <>; axial {fmt(B.axial, 0)} N</> : null}</> },
+    { key: 'Mb', sym: <>M<sub>b,max</sub></>, wert: Math.abs(kw.Mb.v), digits: 1, einheit: 'Nm', info: <>bei x = {fmt(kw.Mb.x, 0)} mm, Nennwert</> },
+    ...(p.art === 'welle' ? [{ key: 'T', sym: <>T<sub>max</sub></>, wert: Math.abs(kw.T.v), digits: 1, einheit: 'Nm', info: <>bei x = {fmt(kw.T.x, 0)} mm, Nennwert</> }] : []),
+    {
+      key: 'sz',
+      sym: <>σ<sub>b,zul</sub></>,
+      wert: sigmaZul,
+      digits: 1,
+      einheit: 'N/mm²',
+      formel: <>σ<sub>bW</sub>/S<sub>D</sub> = {fmt(sigmaBW, 0)}/{fmt(e.SD)}</>,
+      quelle: 'Roloff/Matek Gl. 11.8',
+    },
+    {
+      key: 'd',
+      sym: <>d′<sub>max</sub></>,
+      wert: kw.d.v,
+      digits: 1,
+      einheit: 'mm',
+      formel: <>∛(32·M<sub>v</sub> / (π·σ<sub>b,zul</sub>)), M<sub>v</sub> = √((K<sub>A</sub>·M<sub>b</sub>)² + 0,75·(α<sub>0</sub>·K<sub>A</sub>·T)²)</>,
+      info: <>bei x = {fmt(kw.d.x, 0)} mm, α<sub>0</sub> = {fmt(kw.d.a0)} (1,0 wenn Biegung und Torsion wechselnd, sonst 0,7). Richtwert für die Gestaltung, kein Nachweis.</>,
+      quelle: 'Roloff/Matek Gl. 11.7',
+    },
+  ];
 }
 
 function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChange: (l: EntwurfLast) => void; onRemove: () => void }) {
@@ -341,18 +325,6 @@ function Lagerkraefte({ erg }: { erg: Balkenergebnis }) {
   );
 }
 
-export function RichtdurchmesserText({ p, e, kw }: { p: Projekt; e: Entwurf; kw: ReturnType<typeof entwurfKennwerte> }) {
-  const { sigmaBW, sigmaZul } = sigmaZulEntwurf(p, e);
-  return (
-    <p className="hint">
-      Richtdurchmesser d′ = ∛(32·M<sub>v</sub> / (π·σ<sub>b,zul</sub>)) mit M<sub>v</sub> = √((K<sub>A</sub>·M<sub>b</sub>)² + 0,75·(α<sub>0</sub>·K<sub>A</sub>·T)²)
-      und σ<sub>b,zul</sub> = σ<sub>bW</sub>/S<sub>D</sub> = {fmt(sigmaBW, 0)}/{fmt(e.SD)} = {fmt(sigmaZul, 1)} N/mm² (Roloff/Matek, Gl. 11.7
-      und 11.8). α<sub>0</sub> = 1,0, wenn Torsion und Biegung beide wechselnd sind, sonst 0,7. Größter Wert {fmt(kw.d.v, 1)} mm bei
-      x = {fmt(kw.d.x, 0)} mm (α<sub>0</sub> = {fmt(kw.d.a0)}). Das ist ein Richtwert für die Gestaltung, kein Festigkeitsnachweis.
-    </p>
-  );
-}
-
 // ---------- Verlaufsdiagramme ----------
 
 const VB = 900;
@@ -429,9 +401,11 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
           </g>
         ))}
       </svg>
-      <figcaption className="hint">
+      <figcaption>
+        <Explain title="Legende">
         Höchstwerte (alle Lasten gleichzeitig auf ihrem Höchstwert), Nennwerte ohne K<sub>A</sub>; der Richtdurchmesser enthält K<sub>A</sub>.
         Rot gestrichelt mit Nummer: Querschnitte mit angegebener Lage x.
+        </Explain>
       </figcaption>
     </figure>
   );

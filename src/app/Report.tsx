@@ -9,7 +9,7 @@ import { BEANSPRUCHUNG, kerbLabel } from './labels';
 import { berechne, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
-import { entwurfKennwerte, RichtdurchmesserText, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
+import { entwurfItems, entwurfKennwerte, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
 import { gestaltungKerbstellen, loeseEntwurf } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
 import { kontur } from '../core';
@@ -476,7 +476,21 @@ function EntwurfBericht({ p }: { p: Projekt }) {
           </table>
           {ergebnis.hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}
           <Verlaeufe p={p} e={e} l={ergebnis} />
-          <RichtdurchmesserText p={p} e={e} kw={entwurfKennwerte(p, e, ergebnis)} />
+          <table className="r-kv">
+            <tbody>
+              {entwurfItems(p, e, ergebnis, entwurfKennwerte(p, e, ergebnis)).map((i) => (
+                <tr key={i.key}>
+                  <td>{i.sym}</td>
+                  <td>
+                    {i.formel && <>{i.formel} = </>}
+                    {typeof i.wert === 'number' ? n(i.wert, i.digits) : i.wert} {i.einheit}
+                    {i.info && <span className="r-muted"> ({i.info})</span>}
+                    {i.quelle && <span className="r-muted">, {i.quelle}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </>
       )}
     </section>

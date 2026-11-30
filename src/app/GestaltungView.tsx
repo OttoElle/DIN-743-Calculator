@@ -1,12 +1,13 @@
 /**
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { bohrungsKontur, kerndurchmesser, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt } from './format';
 import { Explain } from './help';
 import { Icon } from './Icons';
+import { DerivedBar, type Derived } from './Derived';
 import { kerbLabel } from './labels';
 import {
   alpha0An,
@@ -85,36 +86,34 @@ export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefi
   return out;
 }
 
-export function GestaltungKarte(props: {
+/** Patch zum Anlegen einer Gestaltung (Vorschlag aus dem Entwurf oder leer) */
+export function gestaltungAnlegen(p: Projekt, leer: boolean): Partial<Projekt> {
+  const neu = neueGestaltung(p, leer);
+  return { gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
+}
+
+/** Patch zum Löschen der Gestaltung: verknüpfte Querschnitte behalten ihre zuletzt wirksamen Maße */
+export function gestaltungLoeschen(p: Projekt): Partial<Projekt> {
+  return {
+    gestaltung: undefined,
+    deffQuelle: 'eigen',
+    querschnitte: p.querschnitte.map((q) => {
+      if (q.geoQuelle !== 'gestaltung') return q;
+      const w = wirksam(p, q);
+      return { ...q, d: w.d, notch: w.notch, x: w.x, geoQuelle: 'eigen' as const, kerbstelle: undefined, di: undefined };
+    }),
+  };
+}
+
+/** Bearbeitungsseite der Gestaltung (setzt eine vorhandene Gestaltung voraus) */
+export function GestaltungSeite(props: {
   p: Projekt;
   set: (patch: Partial<Projekt>) => void;
   onQuerschnittAnlegen: (q: Querschnitt) => void;
   onQuerschnittOeffnen: (id: string) => void;
 }) {
   const { p, set } = props;
-  const [offen, setOffen] = useState(false);
-  const g = p.gestaltung;
-
-  if (!g) {
-    const anlegen = (leer: boolean) => {
-      const neu = neueGestaltung(p, leer);
-      set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
-      setOffen(true);
-    };
-    return (
-      <div className="add-row">
-        <button className="add-card" onClick={() => anlegen(!p.entwurf)}>
-          <Icon name="plus" /> Gestaltung anlegen (optional){p.entwurf ? ': Vorschlag aus dem Entwurf' : ': Wellenabschnitte und Kerbstellen'}
-        </button>
-        {p.entwurf && (
-          <button className="add-card schmal" onClick={() => anlegen(true)}>
-            <Icon name="plus" /> Leer beginnen
-          </button>
-        )}
-      </div>
-    );
-  }
-
+  const g = p.gestaltung!;
   const setG = (neu: Gestaltung) => set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
   const setAbschnitte = (abschnitte: Abschnitt[]) => setG({ ...g, abschnitte });
   const ks = gestaltungKerbstellen(p);
@@ -124,19 +123,8 @@ export function GestaltungKarte(props: {
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
 
   return (
-    <section className={offen ? 'card fold open' : 'card fold'}>
-      <button className="fold-head" aria-expanded={offen} onClick={() => setOffen(!offen)}>
-        <span className="chevron" aria-hidden>▸</span>
-        <span className="fold-title">Gestaltung: Wellenabschnitte und Kerbstellen</span>
-        {!offen && (
-          <span className="fold-meta">
-            {g.abschnitte.length} Abschnitte · Länge {fmt(laenge, 1)} mm · {ks.length} Kerbstellen
-            {duenn.size > 0 && <> · {duenn.size} unter d′</>}
-          </span>
-        )}
-      </button>
-      {offen && (
-        <div className="fold-body">
+    <section className="card">
+        <div>
           <Explain title="So funktioniert die Gestaltung">
             Die Welle wird von links nach rechts aus Abschnitten zusammengesetzt. Jeder Abschnitt hat einen Durchmesser, eine Länge
             und einen Übergang zum rechten Nachbarn. Die Lage x ergibt sich aus den Längen und beginnt am linken Wellenende, so wie im
@@ -208,31 +196,23 @@ export function GestaltungKarte(props: {
           <h3>Kerbstellen</h3>
           <Kerbstellen p={p} ks={ks} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
 
-          <div className="fold-actions">
-            <button className="primary" onClick={() => setOffen(false)}>
-              <Icon name="check" /> Übernehmen
-            </button>
-            <button
-              className="danger"
-              onClick={() => {
-                if (window.confirm('Gestaltung löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Maße.')) set({
-                    gestaltung: undefined,
-                    deffQuelle: 'eigen',
-                    querschnitte: p.querschnitte.map((q) => {
-                      if (q.geoQuelle !== 'gestaltung') return q;
-                      const w = wirksam(p, q);
-                      return { ...q, d: w.d, notch: w.notch, x: w.x, geoQuelle: 'eigen' as const, kerbstelle: undefined, di: undefined };
-                    }),
-                  });
-              }}
-            >
-              <Icon name="trash" /> Gestaltung löschen
-            </button>
-          </div>
+          <DerivedBar items={gestaltungItems(p, g, ks, duenn)} />
         </div>
-      )}
     </section>
   );
+}
+
+/** berechnete Größen der Gestaltung für die Zusammenfassung */
+export function gestaltungItems(p: Projekt, g: Gestaltung, ks: Kerbstelle[], duenn: Set<string>): Derived[] {
+  const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
+  const hohl = !!(g.bohrungen?.links || g.bohrungen?.rechts);
+  return [
+    { key: 'l', sym: 'L', wert: laenge, digits: 1, einheit: 'mm', formel: 'Σ l', info: 'Gesamtlänge der Welle' },
+    { key: 'd', sym: <>d<sub>max</sub></>, wert: deffAusGestaltung(g), einheit: 'mm', info: <>größter Durchmesser, Vorschlag für d<sub>eff</sub></> },
+    { key: 'k', sym: 'Kerbstellen', wert: String(ks.length), info: `davon ${p.querschnitte.filter((q) => q.geoQuelle === 'gestaltung' && ks.some((k) => k.id === q.kerbstelle)).length} mit Querschnitt` },
+    ...(p.entwurf ? [{ key: 'u', sym: <>Abschnitte &lt; d′</>, wert: String(duenn.size), info: 'Abschnitte, die irgendwo dünner als der Richtdurchmesser aus dem Entwurf sind' }] : []),
+    ...(hohl ? [{ key: 'h', sym: 'Hohlwelle', wert: 'ja', info: 'Bohrungen von den Wellenenden' }] : []),
+  ];
 }
 
 function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: number; onChange: (b: Bohrungen) => void }) {
@@ -665,9 +645,11 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         ))}
         <AchsTitel x={VB / 2} y={hoehe - 6} text="x in mm" pfeil="url(#skizze-pfeil)" />
       </svg>
-      <figcaption className="hint">
+      <figcaption>
+        <Explain title="Legende">
         Maßstäblich. K = Kerbstellen, rote Kästchen unten = Querschnitte mit ihrer Nummer.
         {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>} Dargestellt ist die obere Hälfte bis zur Mittellinie.
+        </Explain>
       </figcaption>
     </figure>
   );

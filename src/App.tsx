@@ -1,23 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
+import { Explain } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
-import { ProjectView } from './app/ProjectView';
+import { NachweisSeite, WelleSeite } from './app/ProjectView';
+import { EntwurfSeite } from './app/EntwurfView';
+import { GestaltungSeite } from './app/GestaltungView';
+import { href, MODULE, ModulKopf, modulTitel, ProjektListe, WellenSeite, type Modul } from './app/Module';
 import { Report } from './app/Report';
 
-/** Navigation über den URL-Hash: #/p/<projekt> bzw. #/p/<projekt>/q/<querschnitt> */
-function useRoute(): [{ pid?: string; qid?: string; bericht?: boolean }, (pid?: string, qid?: string) => void] {
-  const parse = () => {
-    const m = window.location.hash.match(/^#\/p\/([^/]+)(?:\/q\/([^/]+)|\/(bericht))?/);
-    return { pid: m?.[1], qid: m?.[2], bericht: m?.[3] === 'bericht' };
+type Route = { pid?: string; modul?: Modul; qid?: string; bericht?: boolean };
+
+/** Navigation über den URL-Hash: #/p/<welle>[/<modul>[/<querschnitt>]] bzw. #/p/<welle>/bericht */
+function useRoute(): [Route, (pid?: string) => void] {
+  const parse = (): Route => {
+    const m = window.location.hash.match(/^#\/p\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?/);
+    if (!m) return {};
+    const [, pid, teil, rest] = m;
+    if (teil === 'bericht') return { pid, bericht: true };
+    if (teil === 'q') return { pid, modul: 'nachweis', qid: rest };
+    if (teil && MODULE.some((x) => x.key === teil)) return { pid, modul: teil as Modul, qid: rest };
+    return { pid };
   };
   const [route, setRoute] = useState(parse);
   useEffect(() => {
-    const on = () => setRoute(parse());
+    const on = () => {
+      setRoute(parse());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const go = (pid?: string, qid?: string) => {
-    window.location.hash = pid ? `#/p/${pid}${qid ? `/q/${qid}` : ''}` : '#/';
+  const go = (pid?: string) => {
+    window.location.hash = pid ? href(pid) : '#/';
   };
   return [route, go];
 }
@@ -37,14 +51,13 @@ function AppInner() {
   useEffect(() => speichern(projekte), [projekte]);
 
   const projekt = projekte.find((p) => p.id === route.pid);
-  const querschnitt = projekt?.querschnitte.find((q) => q.id === route.qid);
 
   const update = (p: Projekt) =>
     setProjekte((list) => list.map((x) => (x.id === p.id ? { ...p, geaendert: new Date().toISOString() } : x)));
   const neu = () => {
     const p = neuesProjekt(`Welle ${projekte.length + 1}`);
     setProjekte([...projekte, p]);
-    go(p.id);
+    window.location.hash = href(p.id, 'welle');
   };
   const onImport = async (file: File) => {
     try {
@@ -65,16 +78,18 @@ function AppInner() {
           <span className="brand-sub">Festigkeitsnachweis Wellen und Achsen</span>
         </a>
         <nav className="crumbs" aria-label="Pfad">
+          <span>/</span>
+          <a href="#/">Projekte</a>
           {projekt && (
             <>
               <span>/</span>
-              <a href={`#/p/${projekt.id}`}>{projekt.name}</a>
+              <a href={href(projekt.id)}>{projekt.name || 'Unbenannt'}</a>
             </>
           )}
-          {projekt && route.bericht && (
+          {projekt && (route.modul || route.bericht) && (
             <>
               <span>/</span>
-              <span>Bericht</span>
+              <a href={href(projekt.id, route.bericht ? 'bericht' : route.modul)}>{route.bericht ? 'Bericht' : modulTitel(route.modul!)}</a>
             </>
           )}
         </nav>
@@ -83,12 +98,12 @@ function AppInner() {
       <main className="content">
         {projekt && route.bericht ? (
           <Report projekt={projekt} onChange={update} />
+        ) : projekt && route.modul ? (
+          <ModulInhalt key={projekt.id + route.modul + (route.qid ?? '')} p={projekt} modul={route.modul} qid={route.qid} onChange={update} />
         ) : projekt ? (
-          <ProjectView
-            key={projekt.id}
-            projekt={projekt}
-            onChange={update}
-            initialOffen={querschnitt?.id}
+          <WellenSeite
+            p={projekt}
+            set={(patch) => update({ ...projekt, ...patch })}
             onDelete={() => {
               setProjekte(projekte.filter((p) => p !== projekt));
               go();
@@ -98,10 +113,7 @@ function AppInner() {
           <div className="home">
             <section className="intro">
               <h1>Festigkeitsnachweis für Wellen und Achsen</h1>
-              <p>
-                Der Rechner führt nach DIN 743-1 bis -3 durch den Nachweis gegen Dauerbruch und bleibende Verformung. Lege eine
-                Welle an, wähle den Werkstoff und erfasse anschließend alle kritischen Querschnitte.
-              </p>
+              <p>Entwurf, Gestaltung und Festigkeitsnachweis nach DIN 743 für Wellen und Achsen.</p>
               <div className="actions">
                 <button className="primary" onClick={neu}>
                   <Icon name="plus" /> Neue Welle
@@ -124,23 +136,13 @@ function AppInner() {
               {fehler && <p className="error">{fehler}</p>}
             </section>
             {projekte.length > 0 && (
-              <section className="card">
-                <h2>Deine Projekte</h2>
-                <ul className="project-list">
-                  {[...projekte]
-                    .sort((a, b) => b.geaendert.localeCompare(a.geaendert))
-                    .map((p) => (
-                      <li key={p.id}>
-                        <a href={`#/p/${p.id}`}>{p.name}</a>
-                        <span className="muted">
-                          {p.querschnitte.length} Querschnitt{p.querschnitte.length === 1 ? '' : 'e'} · geändert{' '}
-                          {new Date(p.geaendert).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-                <p className="hint">Projekte werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie sichern oder weitergeben.</p>
-              </section>
+              <>
+                <h2 className="liste-titel">Wellen</h2>
+                <ProjektListe projekte={projekte} onChange={update} onDelete={(p) => setProjekte((list) => list.filter((x) => x.id !== p.id))} />
+                <Explain title="Wo die Daten liegen">
+                  Projekte werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie als Datei sichern oder weitergeben.
+                </Explain>
+              </>
             )}
           </div>
         )}
@@ -149,6 +151,38 @@ function AppInner() {
         Berechnung nach DIN 743-1:2012-12, DIN 743-2:2012-12 und DIN 743-3:2024-07. Ohne Gewähr; die Ergebnisse ersetzen keine
         fachkundige Prüfung.
       </footer>
+    </div>
+  );
+}
+
+/** Inhalt einer Modulseite: Kopf mit Pfad zurück zur Welle, darunter nur dieses Modul */
+function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qid?: string; onChange: (p: Projekt) => void }) {
+  const set = (patch: Partial<Projekt>) => onChange({ ...p, ...patch });
+  const fehlt = (modul === 'entwurf' && !p.entwurf) || (modul === 'gestaltung' && !p.gestaltung);
+  return (
+    <div className="project">
+      <ModulKopf p={p} m={modul} />
+      {fehlt ? (
+        <p className="hint">Dieses Modul ist für die Welle nicht angelegt. <a href={href(p.id)}>Zur Welle</a></p>
+      ) : modul === 'welle' ? (
+        <WelleSeite p={p} set={set} />
+      ) : modul === 'entwurf' ? (
+        <EntwurfSeite p={p} set={set} />
+      ) : modul === 'gestaltung' ? (
+        <GestaltungSeite
+          p={p}
+          set={set}
+          onQuerschnittAnlegen={(q) => {
+            set({ querschnitte: [...p.querschnitte, q] });
+            window.location.hash = href(p.id, 'nachweis', q.id);
+          }}
+          onQuerschnittOeffnen={(id) => {
+            window.location.hash = href(p.id, 'nachweis', id);
+          }}
+        />
+      ) : (
+        <NachweisSeite projekt={p} onChange={onChange} initialOffen={qid} />
+      )}
     </div>
   );
 }

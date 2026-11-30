@@ -407,3 +407,17 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .add-row .add-card { flex: 1; }
 .add-row .add-card.schmal { flex: 0 0 auto; width: auto; padding-inline: 1.4rem; }
 .stufe-weg { display: flex; align-items: flex-end; padding-bottom: 0.2rem; }
+
+/* Ordnerstruktur: Module und Projektliste */
+.modul-icon { display: inline-flex; color: var(--accent); }
+.modul .fold-head:disabled { cursor: default; opacity: 1; }
+.modul .fold-head:disabled .chevron { visibility: hidden; }
+.modul .qs-status .button, .modul .qs-status button { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+.modul-titel { display: flex; align-items: center; gap: 0.5rem; }
+.modul-titel .icon { color: var(--accent); }
+.modul-welle { font-size: 0.95rem; font-weight: 400; margin-left: 0.4rem; }
+.liste-titel { font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 1.5rem 0 0.6rem; }
+.umbenennen { display: flex; align-items: center; gap: 0.6rem; }
+.umbenennen input { flex: 1; max-width: 420px; font-weight: 600; }
+.modul-link { display: inline-flex; align-items: center; gap: 0.35rem; text-decoration: none; }
+.card > h3:first-child { margin-top: 0; }

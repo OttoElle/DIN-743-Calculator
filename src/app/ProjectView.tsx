@@ -3,13 +3,11 @@ import { Icon } from './Icons';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
-import { EntwurfKarte } from './EntwurfView';
-import { GestaltungKarte } from './GestaltungView';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, exportiere, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
@@ -17,88 +15,11 @@ const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
 type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
 
-export function ProjectView(props: {
-  projekt: Projekt;
-  onChange: (p: Projekt) => void;
-  onDelete: () => void;
-  initialOffen?: string;
-}) {
-  const p = props.projekt;
-  const set = (patch: Partial<Projekt>) => props.onChange({ ...p, ...patch });
+/** Allgemeine Daten der Welle: Bauteil, Werkstoff, Wärmebehandlung, Oberfläche */
+export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
   const w = werkstoff(p);
-  const [welleOffen, setWelleOffen] = useState(p.querschnitte.length === 0);
-  const [ansicht, setAnsicht] = useState<Record<string, Ansicht>>(() => {
-    const init: Record<string, Ansicht> = {};
-    if (props.initialOffen) init[props.initialOffen] = 'bearbeiten';
-    return init;
-  });
-  const zeige = (id: string, a: Ansicht, exklusiv = false) =>
-    setAnsicht((s) => {
-      const next: Record<string, Ansicht> = exklusiv ? {} : { ...s };
-      next[id] = a;
-      return next;
-    });
-
-  const addQuerschnitt = () => {
-    const last = p.querschnitte[p.querschnitte.length - 1];
-    const q = { ...neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40), ...(p.entwurf ? { lastQuelle: 'entwurf' as const } : {}) };
-    set({ querschnitte: [...p.querschnitte, q] });
-    setWelleOffen(false);
-    zeige(q.id, 'bearbeiten', true);
-    scrollZu(q.id);
-  };
-  const updateQ = (q: Querschnitt) => set({ querschnitte: p.querschnitte.map((x) => (x.id === q.id ? q : x)) });
-  const duplicate = (q: Querschnitt) => {
-    const copy = { ...structuredClone(q), id: uid(), name: `${q.name} (Kopie)`, bestaetigt: false };
-    const i = p.querschnitte.indexOf(q);
-    set({ querschnitte: [...p.querschnitte.slice(0, i + 1), copy, ...p.querschnitte.slice(i + 1)] });
-    zeige(copy.id, 'bearbeiten', true);
-    scrollZu(copy.id);
-  };
-  const remove = (q: Querschnitt) => {
-    if (window.confirm(`„${q.name}“ löschen?`)) set({ querschnitte: p.querschnitte.filter((x) => x !== q) });
-  };
-  const move = (q: Querschnitt, dir: -1 | 1) => {
-    const list = [...p.querschnitte];
-    const i = list.indexOf(q);
-    const j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    set({ querschnitte: list });
-  };
-
   return (
-    <div className="project">
-      <div className="project-head">
-        <h1>{p.name || 'Unbenannt'}</h1>
-        <div className="actions">
-          <a className="button primary" href={`#/p/${p.id}/bericht`}>
-            <Icon name="report" /> Bericht / PDF
-          </a>
-          <button onClick={() => exportiere(p)} title="Projekt als Datei speichern">
-            <Icon name="export" /> Exportieren
-          </button>
-          <button className="danger" onClick={() => window.confirm(`Projekt „${p.name}“ löschen?`) && props.onDelete()}>
-            <Icon name="trash" /> Löschen
-          </button>
-        </div>
-      </div>
-
-      <section className={welleOffen ? 'card fold open' : 'card fold'}>
-        <button className="fold-head" aria-expanded={welleOffen} onClick={() => setWelleOffen(!welleOffen)}>
-          <span className="chevron" aria-hidden>▸</span>
-          <span className="fold-title">{p.art === 'welle' ? 'Welle' : 'Achse'}: allgemeine Daten</span>
-          {!welleOffen && (
-            <span className="fold-meta">
-              {w.name} · σ<sub>B</sub> {fmt(w.sigmaB)} / σ<sub>S</sub> {fmt(w.sigmaS)} N/mm² · d<sub>eff</sub> {fmt(p.deff)} mm
-              {p.di > 0 && <> · d<sub>i</sub> {fmt(p.di)} mm</>}
-              {p.KV !== 1 && <> · K<sub>V</sub> {fmt(p.KV)}</>}
-              {p.hardLayer && <> · harte Randschicht</>} · S<sub>min</sub> {fmtS(p.Smin)}
-            </span>
-          )}
-        </button>
-        {welleOffen && (
-          <div className="fold-body">
+    <section className="card">
             <h3>Bauteil</h3>
             <div className="grid">
               <div className="field">
@@ -214,34 +135,59 @@ export function ProjectView(props: {
             )}
           </div>
         </div>
-            <DerivedBar items={werkstoffItems(w, p.deff)} />
-            <div className="fold-actions">
-              <button className="primary" onClick={() => {
-                setWelleOffen(false);
-                if (p.querschnitte.length === 0) addQuerschnitt();
-              }}>
-                <Icon name="check" /> {p.querschnitte.length === 0 ? 'Übernehmen und ersten Querschnitt anlegen' : 'Übernehmen'}
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
+      <DerivedBar items={werkstoffItems(w, p.deff)} />
+    </section>
+  );
+}
 
-      <EntwurfKarte p={p} set={set} />
-      <GestaltungKarte
-        p={p}
-        set={set}
-        onQuerschnittAnlegen={(q) => {
-          set({ querschnitte: [...p.querschnitte, q] });
-          zeige(q.id, 'bearbeiten', true);
-          scrollZu(q.id);
-        }}
-        onQuerschnittOeffnen={(id) => {
-          zeige(id, 'bearbeiten', true);
-          scrollZu(id);
-        }}
-      />
+export function NachweisSeite(props: {
+  projekt: Projekt;
+  onChange: (p: Projekt) => void;
+  initialOffen?: string;
+}) {
+  const p = props.projekt;
+  const set = (patch: Partial<Projekt>) => props.onChange({ ...p, ...patch });
+  const [ansicht, setAnsicht] = useState<Record<string, Ansicht>>(() => {
+    const init: Record<string, Ansicht> = {};
+    if (props.initialOffen) init[props.initialOffen] = 'bearbeiten';
+    return init;
+  });
+  const zeige = (id: string, a: Ansicht, exklusiv = false) =>
+    setAnsicht((s) => {
+      const next: Record<string, Ansicht> = exklusiv ? {} : { ...s };
+      next[id] = a;
+      return next;
+    });
 
+  const addQuerschnitt = () => {
+    const last = p.querschnitte[p.querschnitte.length - 1];
+    const q = { ...neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40), ...(p.entwurf ? { lastQuelle: 'entwurf' as const } : {}) };
+    set({ querschnitte: [...p.querschnitte, q] });
+    zeige(q.id, 'bearbeiten', true);
+    scrollZu(q.id);
+  };
+  const updateQ = (q: Querschnitt) => set({ querschnitte: p.querschnitte.map((x) => (x.id === q.id ? q : x)) });
+  const duplicate = (q: Querschnitt) => {
+    const copy = { ...structuredClone(q), id: uid(), name: `${q.name} (Kopie)`, bestaetigt: false };
+    const i = p.querschnitte.indexOf(q);
+    set({ querschnitte: [...p.querschnitte.slice(0, i + 1), copy, ...p.querschnitte.slice(i + 1)] });
+    zeige(copy.id, 'bearbeiten', true);
+    scrollZu(copy.id);
+  };
+  const remove = (q: Querschnitt) => {
+    if (window.confirm(`„${q.name}“ löschen?`)) set({ querschnitte: p.querschnitte.filter((x) => x !== q) });
+  };
+  const move = (q: Querschnitt, dir: -1 | 1) => {
+    const list = [...p.querschnitte];
+    const i = list.indexOf(q);
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    set({ querschnitte: list });
+  };
+
+  return (
+    <div className="project">
       {p.querschnitte.length > 0 && (
         <Explain title="Welche Querschnitte nachzuweisen sind">
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
