@@ -41,7 +41,7 @@ function angelegt(p: Projekt, m: Modul) {
 }
 
 /** Ergebnis aller Querschnitte: kleinste Sicherheiten und Gesamtstatus */
-export function nachweisStatus(p: Projekt) {
+function nachweisStatus(p: Projekt) {
   let SD = Infinity;
   let SF = Infinity;
   let offen = 0;
@@ -59,7 +59,7 @@ export function nachweisStatus(p: Projekt) {
 }
 
 /** Kurzinfo eines Moduls für die Kopfzeile */
-export function modulMeta(p: Projekt, m: Modul): ReactNode {
+function modulMeta(p: Projekt, m: Modul): ReactNode {
   if (m === 'welle') {
     const w = werkstoff(p);
     return (

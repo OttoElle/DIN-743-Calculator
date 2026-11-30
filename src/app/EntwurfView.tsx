@@ -62,7 +62,7 @@ export function entwurfKennwerte(p: Projekt, e: Entwurf, l: EntwurfLoesung) {
 }
 
 /** Kleines Symbol für den zeitlichen Verlauf einer Last (eine Periode) */
-export function Zeitsymbol({ zeit, breite = 56 }: { zeit: Zeitverlauf; breite?: number }) {
+function Zeitsymbol({ zeit, breite = 56 }: { zeit: Zeitverlauf; breite?: number }) {
   const h = 20;
   const { m, a } = ZEITANTEILE[zeit];
   const Y = (v: number) => h / 2 - v * (h / 2 - 2);

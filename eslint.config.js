@@ -19,10 +19,8 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      'react-refresh/only-export-components': [
-        'warn',
-        { allowConstantExport: true },
-      ],
+      // Komponentendateien exportieren bewusst auch Hilfsfunktionen; betrifft nur Hot-Reload
+      'react-refresh/only-export-components': 'off',
     },
   },
 )

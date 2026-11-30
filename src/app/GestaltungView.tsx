@@ -203,7 +203,7 @@ export function GestaltungSeite(props: {
 }
 
 /** berechnete Größen der Gestaltung für die Zusammenfassung */
-export function gestaltungItems(p: Projekt, g: Gestaltung, ks: Kerbstelle[], duenn: Set<string>): Derived[] {
+function gestaltungItems(p: Projekt, g: Gestaltung, ks: Kerbstelle[], duenn: Set<string>): Derived[] {
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
   const hohl = !!(g.bohrungen?.links || g.bohrungen?.rechts);
   return [
