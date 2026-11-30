@@ -6,7 +6,22 @@
  */
 import type { Notch } from './types';
 
-export type AbschnittArt = 'zylinder' | 'lagersitz' | 'nabensitz' | 'dichtung' | 'wellenende';
+export type AbschnittArt = 'zylinder' | 'lagersitz' | 'nabensitz' | 'dichtung' | 'wellenende' | 'gewinde';
+
+/** Metrisches ISO-Außengewinde (DIN 13): Nenndurchmesser = Abschnittsdurchmesser */
+export interface Gewinde {
+  /** Steigung P in mm */
+  P: number;
+  /** Längsnut für ein Sicherungsblech (Wellenmutter mit Sicherungsblech, DIN 70952) */
+  laengsnut: boolean;
+}
+
+/** Kerndurchmesser d3 = d − 1,22687·P (DIN 13) */
+export const kerndurchmesser = (d: number, P: number) => d - 1.22687 * P;
+/** Radius im Gewindegrund R = 0,14434·P (DIN 13) */
+export const gewindegrundRadius = (P: number) => 0.14434 * P;
+/** übliche Steigung der Wellenmuttern (Feingewinde) */
+export const wellenmutterSteigung = (d: number) => (d < 25 ? 1 : d < 60 ? 1.5 : 2);
 
 /** Element innerhalb eines Abschnitts; xRel ist der Abstand vom linken Abschnittsrand */
 export type Element =
@@ -32,6 +47,8 @@ export interface Abschnitt {
   uebergang: Uebergang;
   /** Rautiefe in µm (optional, sonst Vorgabe des Querschnitts) */
   Rz?: number;
+  /** nur bei art 'gewinde' */
+  gewinde?: Gewinde;
 }
 
 /** Bohrungsstufe von einem Wellenende aus: Innendurchmesser di über die Tiefe (gemessen vom Ende) */
@@ -139,6 +156,8 @@ export function groessterDurchmesser(abschnitte: Abschnitt[]): number {
  * Kerbstellen der Gestaltung. `mb` liefert das Biegemoment an der Stelle x und dient nur dazu, bei ausgedehnten
  * Kerben (Passfedernut, Nabensitz) die ungünstigste Stelle zu wählen; ohne `mb` wird das rechte Ende genommen.
  */
+const fmtZ = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+
 export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number, bohrungen?: Bohrungen): Kerbstelle[] {
   const k = kontur(abschnitte);
   const laenge = k.length ? k[k.length - 1].x1 : 0;
@@ -184,6 +203,16 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
         out.push({ id, name: `${a.name}: Querbohrung`, abschnittId: a.id, x: s.x0 + e.xRel, d: a.d, notch: { kind: 'querbohrung', dL: e.dL }, Rz: a.Rz });
       } else if (e.kind === 'keilwelle') {
         out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'keilwelle', profil: e.profil }, Rz: a.Rz });
+      }
+    }
+    if (a.art === 'gewinde') {
+      // DIN 743 enthält keine Kerbzahlen für Gewinde. Ersatzweise Umdrehungskerbe (Rundnut) mit d = Kerndurchmesser,
+      // D = Nenndurchmesser und r = Radius im Gewindegrund; die Längsnut für das Sicherungsblech als Nut im Kerndurchmesser.
+      const P = a.gewinde?.P ?? wellenmutterSteigung(a.d);
+      const d3 = kerndurchmesser(a.d, P);
+      out.push({ id: `${a.id}:gewinde`, name: `${a.name}: Gewindegrund M${fmtZ(a.d)}×${fmtZ(P)}`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'rundnut', D: a.d, r: gewindegrundRadius(P) }, Rz: a.Rz });
+      if (a.gewinde?.laengsnut) {
+        out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 }, Rz: a.Rz });
       }
     }
     const n = k[i + 1];

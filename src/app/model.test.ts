@@ -235,3 +235,22 @@ describe('Geometrie aus der Gestaltung', () => {
     expect(wirksam(basis, q).d).toBe(q.d);
   });
 });
+
+describe('Gewinde im Nachweis', () => {
+  it('verknüpfter Querschnitt am Gewindegrund lässt sich berechnen', async () => {
+    const { berechne } = await import('./model');
+    const basis = migriereProjekt(v1Projekt);
+    const p = {
+      ...basis,
+      gestaltung: {
+        abschnitte: [
+          { id: 'g', art: 'gewinde' as const, name: 'Gewinde', d: 30, l: 20, elemente: [], uebergang: { kind: 'absatz' as const, r: 1 }, gewinde: { P: 1.5, laengsnut: false } },
+          { id: 'l', art: 'lagersitz' as const, name: 'Lager', d: 35, l: 20, elemente: [], uebergang: { kind: 'absatz' as const, r: 1 } },
+        ],
+      },
+    };
+    const q = { ...basis.querschnitte[0], geoQuelle: 'gestaltung' as const, kerbstelle: 'g:gewinde' };
+    const r = berechne(p, q);
+    expect(r.result?.SD).toBeGreaterThan(0);
+  });
+});

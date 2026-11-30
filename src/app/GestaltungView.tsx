@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useState, type ReactNode } from 'react';
-import { bohrungsKontur, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { bohrungsKontur, kerndurchmesser, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt } from './format';
 import { Explain } from './help';
@@ -32,6 +32,7 @@ export const ART_LABEL: Record<AbschnittArt, string> = {
   nabensitz: 'Nabensitz (Rad, Kupplung)',
   dichtung: 'Dichtungslauffläche',
   wellenende: 'Wellenende',
+  gewinde: 'Gewinde (Wellenmutter)',
 };
 
 const ELEMENT_LABEL: Record<Element['kind'], string> = {
@@ -396,7 +397,7 @@ function AbschnittZeile(props: {
         </span>
       </div>
       <div className="grid three">
-        <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={(art) => set({ art })} />
+        <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={(art) => set(art === 'gewinde' ? { art, gewinde: a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true } } : { art })} />
         <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
         {!props.letzter && (
@@ -418,6 +419,29 @@ function AbschnittZeile(props: {
           </>
         )}
       </div>
+      {a.art === 'gewinde' && (
+        <div className="element-zeile">
+          <div className="grid three">
+            <NumberField
+              label="Steigung P"
+              unit="mm"
+              value={a.gewinde?.P ?? wellenmutterSteigung(a.d)}
+              min={0}
+              onChange={(P) => set({ gewinde: { laengsnut: a.gewinde?.laengsnut ?? true, P } })}
+              hint={<>Metrisches ISO-Gewinde M{fmt(a.d)}×{fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}, Kerndurchmesser d<sub>3</sub> = {fmt(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)), 2)} mm. Wellenmuttern haben meist Feingewinde.</>}
+            />
+            <div className="field stufe-weg">
+              <Checkbox label="Längsnut für Sicherungsblech" checked={a.gewinde?.laengsnut ?? true} onChange={(laengsnut) => set({ gewinde: { P: a.gewinde?.P ?? wellenmutterSteigung(a.d), laengsnut } })} />
+            </div>
+          </div>
+          <Explain title="Wie das Gewinde gerechnet wird">
+            DIN 743 enthält keine Kerbzahlen für Gewinde. Der Gewindegrund wird ersatzweise als Umdrehungskerbe gerechnet (d = d<sub>3</sub>,
+            D = Nenndurchmesser, r = 0,144·P). Die Längsnut für das Sicherungsblech ist oft die maßgebende Kerbe; sie wird als Nut im
+            Kerndurchmesser angesetzt. Genauer: β<sub>k</sub> aus FKM-Richtlinie oder Roloff/Matek und im Nachweis als eigene Kerbwirkungszahl eingeben.
+            Den Gewindeauslauf mit dem Übergang „Absatz mit Freistich“ (DIN 76) abbilden.
+          </Explain>
+        </div>
+      )}
       {a.elemente.map((e, j) => (
         <ElementZeile key={j} e={e} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
@@ -576,8 +600,11 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
               }
               return <line key={j} x1={X(x0)} x2={X(x1)} y1={Y(a.d / 2 - 1)} y2={Y(a.d / 2 - 1)} stroke="var(--text)" strokeDasharray="2 2" />;
             })}
+            {a.art === 'gewinde' && (
+              <line x1={X(x0)} x2={X(x1)} y1={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} y2={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} stroke="var(--text)" strokeWidth={0.8} />
+            )}
             <text x={X((x0 + x1) / 2)} y={yM + 30} textAnchor="middle" className="skizze-mass">
-              Ø{fmt(a.d)}
+              {a.art === 'gewinde' ? `M${fmt(a.d)}×${fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}` : `Ø${fmt(a.d)}`}
             </text>
           </g>
         ))}

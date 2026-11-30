@@ -120,3 +120,15 @@ describe('Hohlwelle und Montageregeln', () => {
     expect(gestaltungshinweise(w, b).some((x) => /\(D − di\)\/\(2t\)/.test(x.text))).toBe(true);
   });
 });
+
+describe('Außengewinde', () => {
+  it('Gewindegrund als Umdrehungskerbe im Kerndurchmesser, Längsnut als Nut', () => {
+    const w = [ab('Gewinde', 30, 20, { art: 'gewinde', gewinde: { P: 1.5, laengsnut: true } }), ab('Lager', 35, 20, { art: 'lagersitz' })];
+    const ks = kerbstellen(w);
+    const g = ks.find((k) => k.id === 'Gewinde:gewinde')!;
+    expect(g.d).toBeCloseTo(30 - 1.22687 * 1.5, 6);
+    expect(g.notch).toMatchObject({ kind: 'rundnut', D: 30 });
+    expect((g.notch as { r: number }).r).toBeCloseTo(0.2165, 3);
+    expect(ks.find((k) => k.id === 'Gewinde:sicherungsnut')!.notch).toEqual({ kind: 'passfeder', anzahl: 1 });
+  });
+});
