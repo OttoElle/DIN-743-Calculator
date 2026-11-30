@@ -423,3 +423,5 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .card > h3:first-child { margin-top: 0; }
 .brand-name { font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; color: #fff; } .brand-name b { font-weight: 700; color: #8fb8ea; }
 .brand { align-items: center; } .logo { display: block; } .home-logo { margin: 0 0 0.6rem; }
+.topbar.gross { padding: 1.6rem 1.5rem 1.5rem; } .topbar.gross .brand { flex-direction: column; align-items: flex-start; gap: 0.55rem; } .topbar.gross .brand-sub { display: block; font-size: 0.98rem; }
+.topbar.gross { padding-left: max(1.5rem, calc((100vw - 1440px) / 2 + 1rem)); padding-right: max(1.5rem, calc((100vw - 1440px) / 2 + 1rem)); }

@@ -73,12 +73,12 @@ function AppInner() {
 
   return (
     <div className="layout">
-      <header className="topbar no-print">
+      <header className={projekt ? 'topbar no-print' : 'topbar gross no-print'}>
         <a className="brand" href="#/">
-          <Logo />
-          <span className="brand-sub">Wellen und Achsen nach DIN 743</span>
+          <Logo hoehe={projekt ? 28 : 50} />
+          <span className="brand-sub">{projekt ? 'Wellen und Achsen nach DIN 743' : 'Entwurf, Gestaltung und Festigkeitsnachweis von Wellen und Achsen nach DIN 743'}</span>
         </a>
-        <nav className="crumbs" aria-label="Pfad">
+        {projekt && <nav className="crumbs" aria-label="Pfad">
           <span>/</span>
           <a href="#/">Projekte</a>
           {projekt && (
@@ -93,7 +93,7 @@ function AppInner() {
               <a href={href(projekt.id, route.bericht ? 'bericht' : route.modul)}>{route.bericht ? 'Bericht' : modulTitel(route.modul!)}</a>
             </>
           )}
-        </nav>
+        </nav>}
       </header>
 
       <main className="content">
@@ -113,8 +113,6 @@ function AppInner() {
         ) : (
           <div className="home">
             <section className="intro">
-              <h1 className="home-logo"><Logo hoehe={52} dunkel={false} /></h1>
-              <p>Entwurf, Gestaltung und Festigkeitsnachweis nach DIN 743 für Wellen und Achsen.</p>
               <div className="actions">
                 <button className="primary" onClick={neu}>
                   <Icon name="plus" /> Neue Welle
