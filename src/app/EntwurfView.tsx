@@ -383,6 +383,8 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
   const pts2 = dyn ? verlaufsPunkte(l.minus, lo, hi, 300) : undefined;
   const X = (x: number) => PL + ((x - lo) / (hi - lo)) * (VB - PL - PR);
   const zeilen: Zeile[] = [
+    { titel: 'Querkraft Qy', einheit: 'N', farbe: '#0e7490', wert: (s) => s.Qy },
+    { titel: 'Querkraft Qz', einheit: 'N', farbe: '#0e7490', wert: (s) => s.Qz },
     { titel: 'Mb Ebene x-y', einheit: 'Nm', farbe: FARBEN.b, wert: (s) => s.Mby },
     { titel: 'Mb Ebene x-z', einheit: 'Nm', farbe: FARBEN.b, wert: (s) => s.Mbz },
     { titel: 'Mb resultierend', einheit: 'Nm', farbe: FARBEN.b, wert: (s) => s.Mb },
@@ -393,7 +395,8 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
       const a0 = alpha0An(e, l, x);
       return Math.max(richtdurchmesser(p, e, s, a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
     }, linie: true });
-  const yAchse = SKIZZE + zeilen.length * (ZEILE + LUECKE);
+  const S = skizzeHoehe(e, X);
+  const yAchse = S + zeilen.length * (ZEILE + LUECKE);
   const hoehe = yAchse + XACHSE;
   const xt = ticks(lo, hi, 8);
   const querschnitte = p.querschnitte.map((q, i) => ({ q: wirksam(p, q), nr: i + 1 })).filter(({ q }) => q.x !== undefined && q.x >= lo && q.x <= hi);
@@ -408,11 +411,11 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
         </defs>
         {/* senkrechte Gitterlinien über alle Diagramme */}
         {xt.map((v) => (
-          <line key={v} className="grid-line" x1={X(v)} x2={X(v)} y1={SKIZZE} y2={yAchse - LUECKE} />
+          <line key={v} className="grid-line" x1={X(v)} x2={X(v)} y1={S} y2={yAchse - LUECKE} />
         ))}
         <Skizze e={e} X={X} y0={8} />
         {zeilen.map((z, i) => (
-          <Diagrammzeile key={z.titel} zeile={z} pts={pts} pts2={z.linie ? undefined : pts2} X={X} y0={SKIZZE + i * (ZEILE + LUECKE)} senkrechte={querschnitte.map(({ q }) => X(q.x!))} />
+          <Diagrammzeile key={z.titel} zeile={z} pts={pts} pts2={z.linie ? undefined : pts2} X={X} y0={S + i * (ZEILE + LUECKE)} senkrechte={querschnitte.map(({ q }) => X(q.x!))} />
         ))}
         {/* x-Achse */}
         <line className="axis-line" x1={PL} x2={VB - PR} y1={yAchse - LUECKE} y2={yAchse - LUECKE} />
@@ -425,9 +428,9 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
         {/* Querschnitte als senkrechte Hilfslinien mit Nummer */}
         {querschnitte.map(({ q, nr }) => (
           <g key={q.id}>
-            <line x1={X(q.x!)} x2={X(q.x!)} y1={SKIZZE - 6} y2={yAchse - LUECKE} stroke="#b42318" strokeDasharray="3 4" strokeWidth={1} />
-            <rect className="marker-tag" x={X(q.x!) - 9} y={SKIZZE - 22} width={18} height={16} rx={3} />
-            <text className="marker-label" x={X(q.x!)} y={SKIZZE - 10} textAnchor="middle">
+            <line x1={X(q.x!)} x2={X(q.x!)} y1={S - 6} y2={yAchse - LUECKE} stroke="#b42318" strokeDasharray="3 4" strokeWidth={1} />
+            <rect className="marker-tag" x={X(q.x!) - 9} y={S - 22} width={18} height={16} rx={3} />
+            <text className="marker-label" x={X(q.x!)} y={S - 10} textAnchor="middle">
               {nr}
             </text>
           </g>
@@ -452,8 +455,33 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
   );
 }
 
+/** Lastbeschriftungen als Tags: von links nach rechts, jeweils in der untersten freien Reihe */
+function lastTags(e: Entwurf, X: (x: number) => number) {
+  const tagH = 16;
+  const reihen: number[] = [];
+  const tags = [...e.lasten]
+    .sort((a, b) => a.x - b.x)
+    .map((l) => {
+      const w = l.name.length * 6.4 + 12;
+      const cx = Math.min(Math.max(X(l.x), PL + w / 2), VB - PR - w / 2);
+      const x0 = cx - w / 2;
+      let r = reihen.findIndex((rechts) => rechts < x0 - 4);
+      if (r < 0) r = reihen.length;
+      reihen[r] = x0 + w;
+      return { l, cx, w, r };
+    });
+  return { tags, reihen: Math.max(1, reihen.length), tagH };
+}
+
+const REIHE = 20;
+/** Höhe der Skizze über den Diagrammen; wächst mit der Zahl der Tag-Reihen */
+function skizzeHoehe(e: Entwurf, X: (x: number) => number) {
+  return Math.max(SKIZZE, lastTags(e, X).reihen * REIHE + 96);
+}
+
 function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number }) {
-  const ya = y0 + 50;
+  const { tags, reihen, tagH } = lastTags(e, X);
+  const ya = y0 + reihen * REIHE + 36;
   const xs = [e.xA, e.xB, ...e.lasten.map((l) => l.x)];
   const lager = (x: number, name: string, fest: boolean) => (
     <g key={name}>
@@ -464,29 +492,55 @@ function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number
       </text>
     </g>
   );
+  // Koordinatensystem: x nach rechts, y nach oben, z aus der Zeichenebene heraus
+  const ox = 36;
+  const oy = ya + 22;
+  const momentBei = (x: number) => e.lasten.some((m) => m.art === 'moment' && Math.abs(X(m.x) - X(x)) < 3);
   return (
     <g>
-      <text x={8} y={ya + 4} className="verlauf-titel">
-        Welle
-      </text>
+      <g className="koordinaten">
+        <line x1={ox} y1={oy} x2={ox + 34} y2={oy} stroke="var(--text)" strokeWidth={1.2} markerEnd="url(#verlauf-pfeil)" />
+        <line x1={ox} y1={oy} x2={ox} y2={oy - 34} stroke="var(--text)" strokeWidth={1.2} markerEnd="url(#verlauf-pfeil)" />
+        <circle cx={ox} cy={oy} r={5} fill="var(--surface)" stroke="var(--text)" strokeWidth={1.2} />
+        <circle cx={ox} cy={oy} r={1.6} fill="var(--text)" />
+        <text x={ox + 38} y={oy + 4} className="verlauf-name">x</text>
+        <text x={ox - 4} y={oy - 38} className="verlauf-name">y</text>
+        <text x={ox - 18} y={oy + 16} className="verlauf-name">z</text>
+      </g>
       <line x1={X(Math.min(...xs))} x2={X(Math.max(...xs))} y1={ya} y2={ya} stroke="var(--text)" strokeWidth={3} />
       {lager(e.xA, 'A', e.festlager === 'A')}
       {lager(e.xB, 'B', e.festlager === 'B')}
-      {e.lasten.map((l) => (
-        <g key={l.id}>
-          {l.art === 'moment' ? (
-            <path d={`M${X(l.x) - 7} ${ya - 12} a9 9 0 1 1 6 8`} fill="none" stroke="var(--accent)" strokeWidth={1.6} />
-          ) : (
-            <>
-              <line x1={X(l.x)} x2={X(l.x)} y1={ya - 26} y2={ya - 5} stroke="var(--accent)" strokeWidth={1.6} />
-              <path d={`M${X(l.x)} ${ya - 3} l-4 -8 h8 z`} fill="var(--accent)" />
-            </>
-          )}
-          <text x={X(l.x)} y={ya - 30} textAnchor="middle" className="verlauf-last">
-            {l.name}
-          </text>
-        </g>
+      {e.lasten.map((l) => {
+        const x = X(l.x);
+        if (l.art === 'moment')
+          return (
+            <g key={l.id}>
+              <path d={`M${x - 8} ${ya - 5} A 10 10 0 1 1 ${x + 8} ${ya + 5}`} fill="none" stroke="var(--accent)" strokeWidth={1.6} />
+              <path d={`M${x + 8} ${ya + 5} l-1 -7 l6 3 z`} fill="var(--accent)" />
+            </g>
+          );
+        const ende = momentBei(l.x) ? ya - 12 : ya - 3;
+        return (
+          <g key={l.id}>
+            <line x1={x} x2={x} y1={ya - 30} y2={ende - 2} stroke="var(--accent)" strokeWidth={1.6} />
+            <path d={`M${x} ${ende} l-4 -8 h8 z`} fill="var(--accent)" />
+          </g>
+        );
+      })}
+      {tags.map(({ l, r }) => (
+        <line key={l.id} x1={X(l.x)} x2={X(l.x)} y1={ya - 36 - r * REIHE} y2={ya - 30} stroke="var(--accent)" strokeWidth={0.8} strokeDasharray={r ? '2 2' : undefined} />
       ))}
+      {tags.map(({ l, cx, w, r }) => {
+        const ty = ya - 36 - tagH - r * REIHE;
+        return (
+          <g key={l.id}>
+            <rect x={cx - w / 2} y={ty} width={w} height={tagH} rx={2} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1} />
+            <text x={cx} y={ty + 11.5} textAnchor="middle" className="verlauf-last">
+              {l.name}
+            </text>
+          </g>
+        );
+      })}
     </g>
   );
 }
