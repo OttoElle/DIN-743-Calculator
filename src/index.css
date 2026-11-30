@@ -416,3 +416,6 @@ sub, sup { line-height: 0; }
 .field-label, .field > label, .field > .label { min-height: 1.3rem; margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.35rem; }
 .field input:not([type='checkbox']):not([type='radio']), .field select { height: 2.25rem; box-sizing: border-box; }
 .table-btn { line-height: 1; }
+.geltung h4 { margin: 0.2rem 0 0.3rem; font-size: 0.86rem; color: var(--text); }
+.geltung ul { margin: 0 0 0.6rem; padding-left: 1.1rem; }
+.geltung li { margin: 0.15rem 0; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
+import { Geltungsbereich } from './app/Geltungsbereich';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
@@ -123,6 +124,7 @@ export default function App() {
                 />
               </div>
               {fehler && <p className="error">{fehler}</p>}
+              <Geltungsbereich />
             </section>
             {projekte.length > 0 && (
               <>
