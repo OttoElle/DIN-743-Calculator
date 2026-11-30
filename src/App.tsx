@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
+import { Logo } from './app/Logo';
 import { Explain } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
@@ -74,7 +75,7 @@ function AppInner() {
     <div className="layout">
       <header className="topbar no-print">
         <a className="brand" href="#/">
-          <span className="brand-name">Shaft<b>Check</b></span>
+          <Logo />
           <span className="brand-sub">Wellen und Achsen nach DIN 743</span>
         </a>
         <nav className="crumbs" aria-label="Pfad">
@@ -112,7 +113,7 @@ function AppInner() {
         ) : (
           <div className="home">
             <section className="intro">
-              <h1>ShaftCheck</h1>
+              <h1 className="home-logo"><Logo hoehe={52} dunkel={false} /></h1>
               <p>Entwurf, Gestaltung und Festigkeitsnachweis nach DIN 743 für Wellen und Achsen.</p>
               <div className="actions">
                 <button className="primary" onClick={neu}>

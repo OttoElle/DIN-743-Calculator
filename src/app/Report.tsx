@@ -318,7 +318,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
       <article className="report">
         <header className="r-header">
           <div>
-            <div className="r-muted">Festigkeitsnachweis nach DIN 743</div>
+            <div className="r-muted">ShaftCheck · Festigkeitsnachweis nach DIN 743</div>
             <h1 className="r-h1">{p.name}</h1>
             {p.bemerkung && <div>{p.bemerkung}</div>}
           </div>
