@@ -4,11 +4,12 @@ import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../cor
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
 import { groessterDurchmesser } from './GestaltungView';
+import { NachweisSkizze } from './NachweisSkizze';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
@@ -187,27 +188,36 @@ export function NachweisSeite(props: {
   const remove = (q: Querschnitt) => {
     if (window.confirm(`„${q.name}“ löschen?`)) set({ querschnitte: p.querschnitte.filter((x) => x !== q) });
   };
-  const move = (q: Querschnitt, dir: -1 | 1) => {
-    const list = [...p.querschnitte];
-    const i = list.indexOf(q);
-    const j = i + dir;
-    if (j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    set({ querschnitte: list });
-  };
+
 
   /** nächster noch nicht bestätigter Querschnitt nach Nr. i (danach wieder von vorn) */
+  const liste = querschnittListe(p);
   const naechsterOffen = (i: number) => {
-    const n = p.querschnitte.length;
+    const n = liste.length;
     for (let k = 1; k < n; k++) {
-      const q = p.querschnitte[(i + k) % n];
-      if (!q.bestaetigt) return q;
+      const { q, w } = liste[(i + k) % n];
+      if (!q.bestaetigt) return { id: q.id, name: w.name };
     }
     return undefined;
   };
 
   return (
     <div className="project">
+      <NachweisSkizze
+        p={p}
+        onOeffnen={(id) => {
+          zeige(id, 'bearbeiten', true);
+          scrollZu(id);
+        }}
+        onAnlegen={(kid) => {
+          const k = gestaltungKerbstellen(p).find((x) => x.id === kid);
+          if (!k) return;
+          const q = querschnittAusKerbstelle(p, k, p.querschnitte.length + 1);
+          set({ querschnitte: [...p.querschnitte, q] });
+          zeige(q.id, 'bearbeiten', true);
+          scrollZu(q.id);
+        }}
+      />
       {p.querschnitte.length > 0 && (
         <Explain title="Welche Querschnitte nachzuweisen sind">
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
@@ -215,10 +225,10 @@ export function NachweisSeite(props: {
         </Explain>
       )}
 
-      {p.querschnitte.map((q, i) => (
+      {liste.map(({ q, kennung }, i) => (
         <QuerschnittKarte
           key={q.id}
-          nr={i + 1}
+          kennung={kennung}
           p={p}
           q={q}
           ansicht={ansicht[q.id] ?? 'zu'}
@@ -237,9 +247,6 @@ export function NachweisSeite(props: {
           }}
           onDuplicate={() => duplicate(q)}
           onRemove={() => remove(q)}
-          onMove={(dir) => move(q, dir)}
-          first={i === 0}
-          last={i === p.querschnitte.length - 1}
         />
       ))}
 
@@ -255,7 +262,7 @@ function scrollZu(id: string) {
 }
 
 function QuerschnittKarte(props: {
-  nr: number;
+  kennung: string;
   p: Projekt;
   q: Querschnitt;
   ansicht: Ansicht;
@@ -265,9 +272,6 @@ function QuerschnittKarte(props: {
   naechster?: string;
   onDuplicate: () => void;
   onRemove: () => void;
-  onMove: (dir: -1 | 1) => void;
-  first: boolean;
-  last: boolean;
 }) {
   const { p, q, ansicht } = props;
   const { result, fehler } = berechne(p, q);
@@ -280,8 +284,8 @@ function QuerschnittKarte(props: {
       <div className="fold-head-row">
         <button className="fold-head" aria-expanded={offen} onClick={() => props.setAnsicht(offen ? 'zu' : 'uebersicht')}>
           <span className="chevron" aria-hidden>▸</span>
-          <span className="qs-nr">{props.nr}.</span>
-          <span className="fold-title">{q.name}</span>
+          <span className="k-tag">{props.kennung}</span>
+          <span className="fold-title">{wirksam(p, q).name}</span>
           <span className="fold-meta">
             {kerbLabel(wirksam(p, q).notch.kind)}, d = {fmt(wirksam(p, q).d)} mm{q.geoQuelle === 'gestaltung' && p.gestaltung ? ' · aus Gestaltung' : ''}
           </span>
@@ -306,8 +310,6 @@ function QuerschnittKarte(props: {
             <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
               <Icon name="oeffnen" /> Öffnen
             </button>
-            <button onClick={() => props.onMove(-1)} disabled={props.first} title="Nach oben verschieben"><Icon name="up" /> Nach oben</button>
-            <button onClick={() => props.onMove(1)} disabled={props.last} title="Nach unten verschieben"><Icon name="down" /> Nach unten</button>
             <button onClick={props.onDuplicate}><Icon name="copy" /> Kopieren</button>
             <button className="danger" onClick={props.onRemove}><Icon name="trash" /> Löschen</button>
           </div>

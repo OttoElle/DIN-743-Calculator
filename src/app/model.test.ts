@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { beispielProjekt, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
 import { kerbstellen, type Abschnitt } from '../core';
 
 /** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
@@ -353,7 +353,7 @@ describe('Neue Projekte und Beispiel', () => {
 });
 
 describe('Umstellung Pressverband und Profilwelle', () => {
-  it('Pressverband-Element wird Eigenschaft, Verknüpfungen folgen', () => {
+  it('alter Pressverband wird Element über den ganzen Abschnitt, Verknüpfungen folgen', () => {
     const alt = {
       ...neuesProjekt(),
       gestaltung: {
@@ -362,20 +362,29 @@ describe('Umstellung Pressverband und Profilwelle', () => {
         ],
       },
       querschnitte: [
-        { ...neuesProjekt().querschnitte, id: 'q1', name: 'a', geoQuelle: 'gestaltung', kerbstelle: 'n:pressverband:0' },
+        { id: 'q1', name: 'a', geoQuelle: 'gestaltung', kerbstelle: 'n:pressverband:0', x: 60 },
         { id: 'q2', name: 'b', geoQuelle: 'gestaltung', kerbstelle: 'n:sicherungsring:1' },
       ],
     };
     const p = migriereProjekt(JSON.parse(JSON.stringify(alt)));
     const a = p.gestaltung!.abschnitte[0];
-    expect(a.pressverband).toBe(true);
-    expect(a.elemente.map((e) => e.kind)).toEqual(['sicherungsring', 'keilwelle']);
-    expect(a.elemente[1]).toMatchObject({ xRel: 0, laenge: 60, df: 50, auslauf: 0 });
-    expect(p.querschnitte.map((q) => q.kerbstelle)).toEqual(['n:pressverband', 'n:sicherungsring:0']);
+    expect(a.elemente.map((e) => e.kind)).toEqual(['pressverband', 'sicherungsring', 'keilwelle']);
+    expect(a.elemente[0]).toMatchObject({ xRel: 0, laenge: 60 });
+    expect(a.elemente[2]).toMatchObject({ xRel: 0, laenge: 60, df: 50, auslauf: 0 });
+    expect(p.querschnitte.map((q) => q.kerbstelle)).toEqual(['n:pressverband:0:rechts', 'n:sicherungsring:1']);
     const ks = gestaltungKerbstellen(p).map((k) => k.id);
-    expect(ks).toContain('n:pressverband');
-    expect(ks).toContain('n:sicherungsring:0');
-    expect(ks).toContain('n:keilwelle:1');
+    expect(ks).toEqual(expect.arrayContaining(['n:pressverband:0:links', 'n:pressverband:0:rechts', 'n:sicherungsring:1', 'n:keilwelle:2']));
+  });
+  it('Pressverband als Eigenschaft (Zwischenstand) wird ebenfalls Element', () => {
+    const alt = {
+      ...neuesProjekt(),
+      gestaltung: { abschnitte: [{ id: 'm', art: 'zylinder', name: 'M', d: 40, l: 30, uebergang: { kind: 'absatz', r: 1 }, elemente: [] }, { id: 'n', art: 'nabensitz', name: 'Nabe', d: 50, l: 60, uebergang: { kind: 'absatz', r: 1 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 50 }], pressverband: true }] },
+      querschnitte: [{ id: 'q1', name: 'a', geoQuelle: 'gestaltung', kerbstelle: 'n:pressverband', x: 30 }],
+    };
+    const p = migriereProjekt(JSON.parse(JSON.stringify(alt)));
+    expect(p.gestaltung!.abschnitte[1].elemente.map((e) => e.kind)).toEqual(['passfeder', 'pressverband']);
+    expect(p.querschnitte[0].kerbstelle).toBe('n:pressverband:1:links');
+    expect('pressverband' in p.gestaltung!.abschnitte[1]).toBe(false);
   });
 });
 
@@ -387,5 +396,29 @@ describe('Rauheit nach Art', () => {
     expect(rauheitFuer(ab, ks.find((k) => k.id === 'a:uebergang')!)).toBe(3.2);
     expect(rauheitFuer(ab, ks.find((k) => k.id === 'b:uebergang')!)).toBe(3.2);
     expect(rauheitFuer([mk('a', 'zylinder', 40), mk('b', 'zylinder', 50)], kerbstellen([mk('a', 'zylinder', 40), mk('b', 'zylinder', 50)])[0])).toBe(16);
+  });
+});
+
+describe('Querschnittsliste und Kerbstellen-Status', () => {
+  it('verknüpfte Querschnitte tragen die K-Nummer, freie Q; Sortierung nach x; Name folgt der Kerbstelle', () => {
+    const p0 = beispielProjekt();
+    const ks = gestaltungKerbstellen(p0);
+    const frei = { ...neuesProjekt().querschnitte[0], ...p0.querschnitte[0], id: 'frei', geoQuelle: 'eigen' as const, kerbstelle: undefined, x: 1 };
+    const p = { ...p0, querschnitte: [...p0.querschnitte, frei] };
+    const liste = querschnittListe(p);
+    expect(liste[0].kennung).toBe('Q1');
+    const k = liste[1];
+    expect(k.kennung).toBe(`K${ks.findIndex((x) => x.id === p0.querschnitte[0].kerbstelle) + 1}`);
+    expect(k.w.name).toBe(ks.find((x) => x.id === p0.querschnitte[0].kerbstelle)!.name);
+    const eigen = { ...p, querschnitte: [{ ...p0.querschnitte[0], name: 'Mein Name', eigenerName: true }] };
+    expect(querschnittListe(eigen)[0].w.name).toBe('Mein Name');
+  });
+  it('Status: angelegt, sonst vorläufige Sicherheit', () => {
+    const p = beispielProjekt();
+    const st = kerbstellenStatus(p);
+    expect(st.filter((s) => s.status === 'angelegt')).toHaveLength(1);
+    expect(st.filter((s) => s.status !== 'angelegt').every((s) => s.s === undefined || s.s > 0)).toBe(true);
+    const streng = { ...p, Smin: 50 };
+    expect(kerbstellenStatus(streng).some((s) => s.status === 'kritisch')).toBe(true);
   });
 });

@@ -4,7 +4,7 @@
 import { type ReactNode } from 'react';
 import { bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
-import { fmt } from './format';
+import { fmt, fmtS } from './format';
 import { Explain } from './help';
 import { Icon } from './Icons';
 import { DerivedBar, type Derived } from './Derived';
@@ -17,10 +17,11 @@ import {
   loeseEntwurf,
   mbFunktion,
   neueGestaltung,
-  rauheitFuer,
+  kerbstellenStatus,
+  querschnittAusKerbstelle,
+  querschnittListe,
   abschnittName,
   istAutoName,
-  neuerQuerschnitt,
   richtdurchmesser,
   uid,
   wirksam,
@@ -41,10 +42,13 @@ export const ART_LABEL: Record<AbschnittArt, string> = {
 };
 
 const ELEMENT_LABEL: Record<Element['kind'], string> = {
+  pressverband: 'Pressverband',
   passfeder: 'Passfedernut',
   sicherungsring: 'Sicherungsringnut',
   querbohrung: 'Querbohrung',
   keilwelle: 'Profilwelle',
+  rundnut: 'Rundnut',
+  spitzkerbe: 'Spitzkerbe',
 };
 
 function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
@@ -59,6 +63,12 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
     }
     case 'querbohrung':
       return { kind, xRel: a.l / 2, dL: Math.max(1, Math.round(a.d * 0.15)) };
+    case 'pressverband':
+      return { kind, xRel: 0, laenge: a.l };
+    case 'rundnut':
+      return { kind, xRel: a.l / 2, t: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2), r: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2) };
+    case 'spitzkerbe':
+      return { kind, xRel: a.l / 3, t: Math.max(0.5, Math.round(a.d * 0.03 * 2) / 2) };
     case 'keilwelle': {
       // Fußkreis etwa 0,88·d (übliche Zahnwellen nach DIN 5480), Profil über den ganzen Abschnitt
       const df = Math.round(a.d * 0.88 * 10) / 10;
@@ -320,23 +330,10 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
 }
 
 /** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
-function ausKerbstelle(p: Projekt, k: Kerbstelle, nr: number): Querschnitt {
-  return {
-    ...neuerQuerschnitt(nr, k.d),
-    name: k.name,
-    d: k.d,
-    notch: k.notch,
-    x: k.x,
-    geoQuelle: 'gestaltung',
-    kerbstelle: k.id,
-    lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
-    oberflaeche: { Rz: rauheitFuer(p.gestaltung?.abschnitte ?? [], k) },
-  };
-}
-
 function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
   const { p, ks } = props;
   const frei = ks.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
+  const status = kerbstellenStatus(p);
   const mb = mbFunktion(p);
   const hohl = ks.some((k) => k.di > 0);
   if (ks.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
@@ -352,28 +349,31 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (qs: Quer
             <th className="num">d in mm</th>
             {hohl && <th className="num">d<sub>i</sub> in mm</th>}
             {mb && <th className="num">M<sub>b</sub> in Nm</th>}
+            {p.entwurf && <th className="num" title="vorläufige Sicherheit min(S_D, S_F) mit Entwurfslasten und Rauheit nach Art">S vorab</th>}
             <th>Querschnitt</th>
           </tr>
         </thead>
         <tbody>
           {ks.map((k, i) => {
             const qi = p.querschnitte.findIndex((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id);
+            const st = status[i];
             return (
-              <tr key={k.id}>
-                <td>K{i + 1}</td>
+              <tr key={k.id} className={st?.status === 'kritisch' ? 'zeile-kritisch' : undefined}>
+                <td><span className={`k-tag ${st?.status ?? ''}`}>K{i + 1}</span></td>
                 <td>{k.name}</td>
                 <td>{kerbLabel(k.notch.kind)}</td>
                 <td className="num">{fmt(k.x, 1)}</td>
                 <td className="num">{fmt(k.d)}</td>
                 {hohl && <td className="num">{k.di > 0 ? fmt(k.di) : '–'}</td>}
                 {mb && <td className="num">{fmt(mb(k.x), 1)}</td>}
+                {p.entwurf && <td className="num">{st?.s !== undefined ? fmtS(st.s) : '–'}</td>}
                 <td>
                   {qi >= 0 ? (
                     <button className="link" onClick={() => props.onOeffnen(p.querschnitte[qi].id)}>
-                      {qi + 1}. {p.querschnitte[qi].name}
+                      <Icon name="oeffnen" /> Querschnitt öffnen
                     </button>
                   ) : (
-                    <button onClick={() => props.onAnlegen([ausKerbstelle(p, k, p.querschnitte.length + 1)])}>
+                    <button onClick={() => props.onAnlegen([querschnittAusKerbstelle(p, k, p.querschnitte.length + 1)])}>
                       <Icon name="plus" /> Querschnitt anlegen
                     </button>
                   )}
@@ -385,7 +385,7 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (qs: Quer
       </table>
       {frei.length > 1 && (
         <div className="fold-actions">
-          <button onClick={() => props.onAnlegen(frei.map((k, n) => ausKerbstelle(p, k, p.querschnitte.length + 1 + n)))}>
+          <button onClick={() => props.onAnlegen(frei.map((k, n) => querschnittAusKerbstelle(p, k, p.querschnitte.length + 1 + n)))}>
             <Icon name="plus" /> Für alle {frei.length} offenen Kerbstellen Querschnitte anlegen
           </button>
         </div>
@@ -415,7 +415,7 @@ function AbschnittZeile(props: {
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
     if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
     // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist
-    if (art === 'nabensitz' && !a.pressverband && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle') && a.l > 12)
+    if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle' || e.kind === 'pressverband') && a.l > 12)
       patch.elemente = [...a.elemente, { kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10) }];
     set(patch);
   };
@@ -499,19 +499,6 @@ function AbschnittZeile(props: {
           </Explain>
         </div>
       )}
-      {(a.art === 'nabensitz' || a.art === 'lagersitz' || a.pressverband) && (
-        <div className="pressverband-zeile">
-          <Checkbox
-            label={a.art === 'lagersitz' ? 'Pressverband (Lagerring mit Übermaß aufgepresst)' : 'Pressverband (Nabe mit Übermaß aufgepresst)'}
-            checked={!!a.pressverband}
-            onChange={(v) => set({ pressverband: v || undefined })}
-          />
-          <Explain>
-            Ein Pressverband wirkt als Kerbe an der Nabenkante (DIN 743-2). Nachgewiesen wird die Kante mit dem größeren Biegemoment.
-            Passfedernut oder Profil kommen als Element dazu, wenn die Nabe zusätzlich formschlüssig sitzt.
-          </Explain>
-        </div>
-      )}
       {a.elemente.map((e, j) => (
         <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
@@ -578,6 +565,28 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
             </>
           );
         })()}
+      </>
+    );
+  } else if (e.kind === 'pressverband') {
+    felder = (
+      <>
+        <NumberField label="Nabenbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint="Lage der linken Nabenkante. Beide Nabenkanten werden als Kerbstellen nachgewiesen (DIN 743-2, Pressverband)." />
+        <NumberField label="Nabenlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} />
+      </>
+    );
+  } else if (e.kind === 'rundnut') {
+    felder = (
+      <>
+        <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Kerbgrunddurchmesser = d − 2t." />
+        <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
+      </>
+    );
+  } else if (e.kind === 'spitzkerbe') {
+    felder = (
+      <>
+        <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Kerbtiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Kerbgrunddurchmesser = d − 2t. DIN 743-2 gibt für die Spitzkerbe feste Kerbwirkungszahlen (Bild 2)." />
       </>
     );
   } else if (e.kind === 'querbohrung') {
@@ -755,13 +764,17 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
     const x = lo + ((hi - lo) * i) / 200;
     dPts.push([x, dStrich(x)]);
   }
-  const qs = p.querschnitte.map((q, i) => ({ q: wirksam(p, q), nr: i + 1 }));
+  // unten nur freie Querschnitte; verknüpfte sind an ihrer Kerbstelle (rot umrandet) zu sehen
+  const qs = querschnittListe(p)
+    .filter(({ kennung }) => kennung.startsWith('Q'))
+    .map(({ w, kennung }) => ({ q: w, nr: kennung }));
   // Querschnitts-Tags nebeneinander, wenn sie sich überdecken würden
   const qsTags = qs
     .filter(({ q }) => q.x !== undefined)
     .map(({ q, nr }) => ({ id: q.id, px: X(q.x!), nr }))
     .sort((u, v) => u.px - v.px);
-  for (let i = 1; i < qsTags.length; i++) qsTags[i].px = Math.max(qsTags[i].px, qsTags[i - 1].px + 21);
+  for (let i = 1; i < qsTags.length; i++) qsTags[i].px = Math.max(qsTags[i].px, qsTags[i - 1].px + 29);
+  const kStatus = kerbstellenStatus(p);
   // Kerbstellen-Tags bei engem Abstand auf zwei Reihen verteilen
   const reihe: number[] = [];
   ks.forEach((kk, i) => {
@@ -806,6 +819,19 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
                 const xm = x0 + el.xRel;
                 return <rect key={j} x={X(xm - el.dL / 2)} y={Y(a.d / 2)} width={el.dL * s} height={(a.d / 2) * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} strokeDasharray="3 2" />;
               }
+              if (el.kind === 'pressverband') {
+                return <rect key={j} x={X(x0 + el.xRel)} y={Y(a.d / 2) - 8} width={el.laenge * s} height={8} fill="url(#schraffur)" stroke="var(--muted)" strokeWidth={0.8} />;
+              }
+              if (el.kind === 'rundnut') {
+                const xm = x0 + el.xRel;
+                const rr = Math.min(el.r, el.t) * s;
+                return <path key={j} d={`M${X(xm) - rr} ${Y(a.d / 2)} L${X(xm) - rr} ${Y(a.d / 2 - el.t) - rr} A${rr} ${rr} 0 0 0 ${X(xm) + rr} ${Y(a.d / 2 - el.t) - rr} L${X(xm) + rr} ${Y(a.d / 2)}`} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />;
+              }
+              if (el.kind === 'spitzkerbe') {
+                const xm = x0 + el.xRel;
+                const w = Math.max(2, el.t * s * 0.6);
+                return <path key={j} d={`M${X(xm) - w} ${Y(a.d / 2)} L${X(xm)} ${Y(a.d / 2 - el.t)} L${X(xm) + w} ${Y(a.d / 2)}`} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} />;
+              }
               // Profilwelle: Fußkreis als Linie über die Profillänge, im Auslauf bis zum Außendurchmesser
               const b0 = x0 + el.xRel;
               const b1 = b0 + el.laenge;
@@ -820,7 +846,6 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
                 />
               );
             })}
-            {a.pressverband && <rect x={X(x0)} y={Y(a.d / 2) - 8} width={(x1 - x0) * s} height={8} fill="url(#schraffur)" stroke="var(--muted)" strokeWidth={0.8} />}
             {a.art === 'gewinde' && (
               <line x1={X(x0)} x2={X(x1)} y1={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} y2={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} stroke="var(--text)" strokeWidth={0.8} />
             )}
@@ -908,7 +933,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
           return (
             <g key={kk.id}>
               <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={yM} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
-              <rect className="marker-tag" x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
+              <rect className={`marker-tag ${kStatus[i]?.status ?? ''}`} x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
               <text className="marker-label" x={X(kk.x)} y={y + 11} textAnchor="middle">K{i + 1}</text>
             </g>
           );
@@ -916,7 +941,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         {/* Querschnitte (Nummern unten) */}
         {qsTags.map(({ id, px, nr }) => (
           <g key={id}>
-            <rect x={px - 9} y={unten + 24} width={18} height={15} rx={3} fill="#b42318" />
+            <rect x={px - 13} y={unten + 24} width={26} height={15} rx={3} fill="#b42318" />
             <text x={px} y={unten + 35} textAnchor="middle" className="skizze-qs">{nr}</text>
           </g>
         ))}
@@ -930,7 +955,8 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
       <figcaption>
         <Explain title="Legende">
         Maßstäblich, obere Hälfte bis zur Mittellinie. Durchmesser senkrecht von der Mittellinie bemaßt, darunter die Längen der
-        Abschnitte und die Gesamtlänge. R = Übergangsradius in der Kehle. K = Kerbstellen, rote Kästchen unten = Querschnitte mit ihrer Nummer.
+        Abschnitte und die Gesamtlänge. R = Übergangsradius in der Kehle. K = Kerbstellen: rot umrandet mit Querschnitt, orange = noch
+        ohne Querschnitt, aber vorläufig kritisch (S &lt; 2·S<sub>min</sub>). Rote Kästchen unten = Querschnitte ohne Gestaltung (Q).
         {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>}
         </Explain>
       </figcaption>

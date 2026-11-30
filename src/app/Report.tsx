@@ -10,7 +10,7 @@ import { berechne, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, t
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
-import { gestaltungKerbstellen, loeseEntwurf } from './model';
+import { gestaltungKerbstellen, loeseEntwurf, querschnittListe } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
 import { bohrerwinkel, kontur } from '../core';
 
@@ -58,7 +58,7 @@ function adkFormel(r: CrossSectionResult, l: LoadType): ReactNode {
   return <>{n(dfk, 1)} · {n(c.a, 1)} / ({n(c.a, 1)} − ({n(mv, 1)}))</>;
 }
 
-function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnitt; nr: number }) {
+function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnitt; nr: string }) {
   const q = wirksam(p, qEingabe);
   const ausEntwurf = q.lastQuelle === 'entwurf' && !!p.entwurf && !lastFehler(p, qEingabe);
   const ausGestaltung = q.geoQuelle === 'gestaltung' && !!p.gestaltung && !geoFehler(p, qEingabe);
@@ -66,7 +66,7 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnit
   const w = werkstoff(p);
   const kopf = (
     <h2 className="r-h2">
-      {nr}. {q.name}
+      {nr} · {q.name}
       {q.x !== undefined && <span className="r-muted"> (x = {n(q.x, 1)} mm)</span>}
     </h2>
   );
@@ -379,8 +379,8 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
               : 'Mindestens ein Querschnitt erfüllt den Nachweis nicht oder ist unvollständig.'}
         </p>
 
-        {p.querschnitte.map((q, i) => (
-          <Querschnittsbericht key={q.id} p={p} q={q} nr={i + 1} />
+        {querschnittListe(p).map(({ q, kennung }) => (
+          <Querschnittsbericht key={q.id} p={p} q={q} nr={kennung} />
         ))}
 
         <footer className="r-footer">
@@ -407,7 +407,7 @@ function GestaltungBericht({ p }: { p: Projekt }) {
           {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1 }, i) => (
             <tr key={a.id}>
               <td>{a.name}</td>
-              <td>{ART_LABEL[a.art]}{a.pressverband ? ', Pressverband' : ''}</td>
+              <td>{ART_LABEL[a.art]}</td>
               <td>{n(x0)} … {n(x1)}</td>
               <td>{n(a.d)}</td>
               <td>{i === g.abschnitte.length - 1 ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>

@@ -55,6 +55,8 @@ export interface Querschnitt {
   geoQuelle: 'gestaltung' | 'eigen';
   /** verknüpfte Kerbstelle der Gestaltung (bei geoQuelle 'gestaltung') */
   kerbstelle?: string;
+  /** true, wenn der Name selbst vergeben wurde; sonst folgt ein verknüpfter Querschnitt dem Namen der Kerbstelle */
+  eigenerName?: boolean;
   /** Innendurchmesser aus der Gestaltung (nur im wirksamen Querschnitt gesetzt, sonst gilt der der Welle) */
   di?: number;
   d: number;
@@ -551,7 +553,7 @@ export function beispielProjekt(): Projekt {
   // Querschnitt an der Kerbstelle mit dem größten Biegemoment
   const k = ks.reduce<(typeof ks)[number] | undefined>((m, x) => (!m || (mb ? mb(x.x) / x.d ** 3 > mb(m.x) / m.d ** 3 : false) ? x : m), undefined);
   if (!k) return p;
-  const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf', oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) } };
+  const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf', oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) }, eigenerName: false };
   return { ...p, querschnitte: [q] };
 }
 
@@ -630,11 +632,71 @@ export function verknuepfteKerbstelle(p: Projekt, q: Querschnitt): Kerbstelle | 
 export function wirksam(p: Projekt, q: Querschnitt): Querschnitt {
   let r = q;
   const k = verknuepfteKerbstelle(p, q);
-  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x };
+  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x, ...(q.eigenerName ? {} : { name: k.name }) };
   if (r.lastQuelle !== 'entwurf') return r;
   const l = entwurfsLasten(p, r.x);
   if ('fehler' in l) return r;
   return { ...r, lasten: l.lasten, stossfaktor: l.stossfaktor };
+}
+
+/**
+ * Querschnitte in der Reihenfolge entlang der Welle mit Kennung: verknüpfte Querschnitte tragen die Nummer ihrer Kerbstelle
+ * (K1, K2 … wie in der Gestaltung), freie Querschnitte Q1, Q2 …
+ */
+export function querschnittListe(p: Projekt): { q: Querschnitt; w: Querschnitt; kennung: string }[] {
+  const ks = gestaltungKerbstellen(p);
+  let frei = 0;
+  const liste = p.querschnitte.map((q, i) => {
+    const w = wirksam(p, q);
+    const ki = verknuepfteKerbstelle(p, q) ? ks.findIndex((k) => k.id === q.kerbstelle) : -1;
+    return { q, w, ki, i };
+  });
+  liste.sort((a, b) => (a.w.x ?? Infinity) - (b.w.x ?? Infinity) || a.i - b.i);
+  return liste.map(({ q, w, ki }) => ({ q, w, kennung: ki >= 0 ? `K${ki + 1}` : `Q${++frei}` }));
+}
+
+/** Kennung (K… oder Q…) je Querschnitts-id */
+export function querschnittKennungen(p: Projekt): Map<string, string> {
+  return new Map(querschnittListe(p).map(({ q, kennung }) => [q.id, kennung]));
+}
+
+/** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
+export function querschnittAusKerbstelle(p: Projekt, k: Kerbstelle, nr: number): Querschnitt {
+  return {
+    ...neuerQuerschnitt(nr, k.d),
+    name: k.name,
+    d: k.d,
+    notch: k.notch,
+    x: k.x,
+    geoQuelle: 'gestaltung',
+    kerbstelle: k.id,
+    lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
+    oberflaeche: { Rz: rauheitFuer(p.gestaltung?.abschnitte ?? [], k) },
+    eigenerName: false,
+  };
+}
+
+export type KerbStatus = 'angelegt' | 'kritisch' | 'offen';
+
+/**
+ * Status der Kerbstellen für die Übersicht: angelegt (Querschnitt vorhanden), kritisch (noch kein Querschnitt, vorläufige
+ * Sicherheit mit Entwurfslasten und Rauheit nach Art unter 2·S_min) oder offen. s ist die vorläufige Sicherheit min(S_D, S_F).
+ */
+export function kerbstellenStatus(p: Projekt): { k: Kerbstelle; nr: number; status: KerbStatus; s?: number; q?: Querschnitt }[] {
+  const ks = gestaltungKerbstellen(p);
+  return ks.map((k, i) => {
+    const q = p.querschnitte.find((x) => x.geoQuelle === 'gestaltung' && x.kerbstelle === k.id);
+    if (q) return { k, nr: i + 1, status: 'angelegt' as const, q };
+    let s: number | undefined;
+    if (p.entwurf) {
+      const { result } = berechne(p, querschnittAusKerbstelle(p, k, 0));
+      if (result) {
+        const v = Math.min(result.SD, result.SF);
+        if (Number.isFinite(v)) s = v;
+      }
+    }
+    return { k, nr: i + 1, status: s !== undefined && s < 2 * p.Smin ? ('kritisch' as const) : ('offen' as const), s };
+  });
 }
 
 /** Fehler der Geometrieübernahme aus der Gestaltung */
@@ -728,36 +790,58 @@ export function migriereProjekt(raw: any): Projekt {
       })
     : [];
   const entwurf = raw?.entwurf ? migriereEntwurf(raw.entwurf) : undefined;
-  const ids = new Map<string, string>();
+  const ids = new Map<string, IdZiel>();
   const gestaltung = raw?.gestaltung ? migriereGestaltung(raw.gestaltung, ids) : undefined;
   // verknüpfte Kerbstellen, deren Kennung sich durch die Umstellung geändert hat
-  for (const q of querschnitte) if (q.kerbstelle && ids.has(q.kerbstelle)) q.kerbstelle = ids.get(q.kerbstelle);
-  return { ...basis, ...raw, entwurf, gestaltung, querschnitte };
+  for (const q of querschnitte) {
+    const z = q.kerbstelle ? ids.get(q.kerbstelle) : undefined;
+    if (typeof z === 'string') q.kerbstelle = z;
+    else if (z) q.kerbstelle = q.x !== undefined && Math.abs(q.x - z.xLinks) < 1e-6 ? z.links : z.rechts;
+  }
+  const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte };
+  // Namen verknüpfter Querschnitte: bisher fest übernommen; selbst geänderte Namen bleiben erhalten
+  const ks = gestaltung ? kerbstellen(gestaltung.abschnitte, undefined, gestaltung.bohrungen) : [];
+  for (const q of querschnitte) {
+    if (q.eigenerName !== undefined || q.geoQuelle !== 'gestaltung') continue;
+    const k = ks.find((x) => x.id === q.kerbstelle);
+    q.eigenerName = k ? !k.name.startsWith(q.name) : true;
+  }
+  return p;
 }
 
+/** neue Kennung einer Kerbstelle; bei einem Pressverband je nach Lage des Querschnitts die linke oder rechte Nabenkante */
+type IdZiel = string | { links: string; rechts: string; xLinks: number };
+
 /**
- * Ältere Gestaltungen: Pressverband war ein Element und wird zur Eigenschaft des Abschnitts;
- * Profilwellen ohne Lage galten über den ganzen Abschnitt mit d als Fußkreis.
+ * Ältere Gestaltungen: Der Pressverband war erst ein Element ohne Lage, dann eine Eigenschaft des Abschnitts; jetzt ist er
+ * ein Element mit Nabenbereich (anfangs der ganze Abschnitt). Profilwellen ohne Lage galten über den ganzen Abschnitt mit d als Fußkreis.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function migriereGestaltung(raw: any, ids: Map<string, string>): Gestaltung {
-  const abschnitte: Abschnitt[] = (Array.isArray(raw.abschnitte) ? raw.abschnitte : []).map((a: Abschnitt) => {
+function migriereGestaltung(raw: any, ids: Map<string, IdZiel>): Gestaltung {
+  let x0 = 0;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const abschnitte: Abschnitt[] = (Array.isArray(raw.abschnitte) ? raw.abschnitte : []).map((a: any) => {
+    const start = x0;
+    x0 += Number(a.l) || 0;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const alt: any[] = Array.isArray(a.elemente) ? a.elemente : [];
-    if (!alt.some((e) => e.kind === 'pressverband' || (e.kind === 'keilwelle' && e.xRel === undefined))) return a;
+    const veraltet = a.pressverband !== undefined || alt.some((e) => (e.kind === 'pressverband' || e.kind === 'keilwelle') && e.xRel === undefined);
+    if (!veraltet) return a;
+    const { pressverband: pvAlt, ...rest } = a;
     const elemente: Element[] = [];
-    let pressverband = a.pressverband;
+    const pv = (altId: string) => {
+      const n = elemente.length;
+      elemente.push({ kind: 'pressverband', xRel: 0, laenge: a.l });
+      ids.set(altId, { links: `${a.id}:pressverband:${n}:links`, rechts: `${a.id}:pressverband:${n}:rechts`, xLinks: start });
+    };
     alt.forEach((e, j) => {
-      if (e.kind === 'pressverband') {
-        pressverband = true;
-        ids.set(`${a.id}:pressverband:${j}`, `${a.id}:pressverband`);
-        return;
-      }
+      if (e.kind === 'pressverband' && e.xRel === undefined) return pv(`${a.id}:pressverband:${j}`);
       const neu = e.kind === 'keilwelle' && e.xRel === undefined ? { ...e, xRel: 0, laenge: a.l, df: a.d, auslauf: 0 } : e;
       ids.set(`${a.id}:${e.kind}:${j}`, `${a.id}:${e.kind}:${elemente.length}`);
       elemente.push(neu);
     });
-    return { ...a, elemente, pressverband };
+    if (pvAlt) pv(`${a.id}:pressverband`);
+    return { ...rest, elemente };
   });
   return { ...raw, abschnitte };
 }

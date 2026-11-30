@@ -16,7 +16,7 @@ import {
   loeseEntwurf,
   neuerEntwurf,
   werkstoff,
-  wirksam,
+  querschnittListe,
   type Projekt,
 } from './model';
 import { Badge } from './ui';
@@ -148,11 +148,10 @@ function modulDetails(p: Projekt, m: Modul): [ReactNode, ReactNode][] {
       ['Kerbstellen', gestaltungKerbstellen(p).map((k, i) => `K${i + 1} ${kerbLabel(k.notch.kind)}`).join(', ') || 'keine'],
     ];
   }
-  return p.querschnitte.map((q, i) => {
-    const qw = wirksam(p, q);
+  return querschnittListe(p).map(({ q, w: qw, kennung }) => {
     const { result, fehler } = berechne(p, q);
     return [
-      `${i + 1}. ${q.name}`,
+      `${kennung} · ${qw.name}`,
       <>
         {kerbLabel(qw.notch.kind)}, d = {fmt(qw.d)} mm
         {result && !fehler ? (

@@ -15,7 +15,7 @@ import {
   richtdurchmesser,
   sigmaZulEntwurf,
   uid,
-  wirksam,
+  querschnittListe,
   ZEITANTEILE,
   type Entwurf,
   type EntwurfLast,
@@ -399,7 +399,7 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
   const yAchse = S + zeilen.length * (ZEILE + LUECKE);
   const hoehe = yAchse + XACHSE;
   const xt = ticks(lo, hi, 8);
-  const querschnitte = p.querschnitte.map((q, i) => ({ q: wirksam(p, q), nr: i + 1 })).filter(({ q }) => q.x !== undefined && q.x >= lo && q.x <= hi);
+  const querschnitte = querschnittListe(p).map(({ w, kennung }) => ({ q: w, nr: kennung })).filter(({ q }) => q.x !== undefined && q.x >= lo && q.x <= hi);
 
   return (
     <figure className="verlaeufe">
@@ -429,7 +429,7 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
         {querschnitte.map(({ q, nr }) => (
           <g key={q.id}>
             <line x1={X(q.x!)} x2={X(q.x!)} y1={S - 6} y2={yAchse - LUECKE} stroke="#b42318" strokeDasharray="3 4" strokeWidth={1} />
-            <rect className="marker-tag" x={X(q.x!) - 9} y={S - 22} width={18} height={16} rx={3} />
+            <rect className="marker-tag" x={X(q.x!) - 13} y={S - 22} width={26} height={16} rx={3} />
             <text className="marker-label" x={X(q.x!)} y={S - 10} textAnchor="middle">
               {nr}
             </text>

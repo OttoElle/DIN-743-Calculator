@@ -69,7 +69,11 @@ export function SectionWizard(props: {
           <>
             <div className="field name-field">
               <label htmlFor={`qn-${q.id}`}>Bezeichnung des Querschnitts</label>
-              <input id={`qn-${q.id}`} value={q.name} onChange={(e) => props.onChange({ ...q, name: e.target.value })} />
+              <input
+                id={`qn-${q.id}`}
+                value={wirksam(p, q).name}
+                onChange={(e) => props.onChange({ ...q, name: e.target.value, eigenerName: e.target.value.trim() !== '' })}
+              />
             </div>
             <GeometrieSchritt p={p} q={q} qw={qw} set={set} />
           </>
