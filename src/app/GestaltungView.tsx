@@ -28,6 +28,7 @@ import {
   type Querschnitt,
 } from './model';
 import { Checkbox, NumberField, SelectField } from './ui';
+import { istDynamisch, lagerMax } from './EntwurfView';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -167,6 +168,7 @@ export function GestaltungSeite(props: {
               key={s.abschnitt.id}
               a={s.abschnitt}
               x0={s.x0}
+              info={abschnittInfo(p, s.x0, s.x0 + s.abschnitt.l, s.abschnitt, dStrich)}
               letzter={i === g.abschnitte.length - 1}
               duenn={duenn.has(s.abschnitt.id)}
               onChange={(neu) => setAbschnitte(g.abschnitte.map((x) => (x.id === neu.id ? neu : x)))}
@@ -386,6 +388,7 @@ function AbschnittZeile(props: {
   onMove: (dir: -1 | 1) => void;
   onInsert: () => void;
   alle: Abschnitt[];
+  info?: ReactNode;
 }) {
   const { a } = props;
   const artWechsel = (art: AbschnittArt) => {
@@ -406,6 +409,7 @@ function AbschnittZeile(props: {
         <span className="badge open">x = {fmt(props.x0, 1)} … {fmt(props.x0 + a.l, 1)}</span>
         <input className="entwurf-last-name" aria-label="Bezeichnung" value={a.name} onChange={(ev) => set({ name: ev.target.value })} />
         {props.duenn && <span className="badge fail">dünner als d′</span>}
+        {props.info}
         <span className="abschnitt-tools">
           <button onClick={() => props.onMove(-1)} disabled={props.first} title="nach links"><Icon name="left" /></button>
           <button onClick={() => props.onMove(1)} disabled={props.letzter} title="nach rechts"><Icon name="right" /></button>
@@ -415,8 +419,8 @@ function AbschnittZeile(props: {
       </div>
       <div className="grid three">
         <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={artWechsel} />
-        <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
+        <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
         {!props.letzter && (
           <>
             <SelectField
@@ -534,6 +538,96 @@ const VB = 900;
 const RAND = 24;
 
 /** Maßstäbliche Wellenskizze mit Mindestkontur, Lagern, Lasten und Kerbstellen */
+type KonturStueck = ReturnType<typeof kontur>[number];
+
+/** Kurzinfo je Abschnitt aus dem Entwurf: größter d′ im Bereich, am Lagersitz die größten Lagerkräfte */
+function abschnittInfo(p: Projekt, x0: number, x1: number, a: Abschnitt, dStrich?: (x: number) => number): ReactNode {
+  const e = p.entwurf;
+  const l = e ? loeseEntwurf(e).ergebnis : undefined;
+  if (!e || !l) return null;
+  let dm = 0;
+  if (dStrich) for (let i = 0; i <= 20; i++) dm = Math.max(dm, dStrich(x0 + ((x1 - x0) * i) / 20));
+  const lager = (['A', 'B'] as const).filter((k) => {
+    const x = k === 'A' ? e.xA : e.xB;
+    return x >= x0 - 1e-9 && x <= x1 + 1e-9;
+  });
+  return (
+    <span className="abschnitt-info">
+      {dm > 0 && <span title="größter Richtdurchmesser im Bereich dieses Abschnitts">d′<sub>max</sub> = {fmt(dm, 1)} mm</span>}
+      {a.art === 'lagersitz' &&
+        lager.map((k) => {
+          const L = lagerMax(l, k);
+          return (
+            <span key={k} title={`größte Lagerkräfte ohne K_A${istDynamisch(e) ? ` (Lage ${L.lage})` : ''}`}>
+              Lager {k}: F<sub>r</sub> = {fmt(L.radial / 1000, 2)} kN{e.festlager === k ? <>, F<sub>a</sub> = {fmt(Math.abs(L.axial) / 1000, 2)} kN</> : null}
+            </span>
+          );
+        })}
+    </span>
+  );
+}
+
+/** Lastnamen als Tags; liegen Lasten dicht beieinander, wandern die Tags in höhere Reihen */
+function lastBeschriftung(lasten: { id: string; x: number; name: string }[], X: (x: number) => number) {
+  const reihen: number[] = [];
+  return [...lasten]
+    .sort((a, b) => a.x - b.x)
+    .map((l) => {
+      const w = l.name.length * 6.4 + 12;
+      const cx = Math.min(Math.max(X(l.x), RAND + w / 2), VB - RAND - w / 2);
+      let r = reihen.findIndex((rechts) => rechts < cx - w / 2 - 4);
+      if (r < 0) r = reihen.length;
+      reihen[r] = cx + w / 2;
+      return { l, cx, w, r: Math.min(r, 2) };
+    });
+}
+
+/** Radius des Übergangs zum rechten Nachbarn (Freistich vereinfacht als Radius) */
+const uebergangsRadius = (a: Abschnitt) => Math.max(0, a.uebergang.r);
+
+/** Obere Außenkontur als Pfad; an Absätzen liegt der Radius in der Kehle am kleineren Durchmesser */
+function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) => number): string {
+  if (!k.length) return '';
+  const P = (x: number, r: number) => `${X(x).toFixed(2)} ${Y(r).toFixed(2)}`;
+  let d = `M${P(k[0].x0, 0)} L${P(k[0].x0, k[0].abschnitt.d / 2)}`;
+  k.forEach(({ abschnitt: a, x1 }, i) => {
+    const n = k[i + 1]?.abschnitt;
+    const ra = a.d / 2;
+    if (!n || n.d === a.d) {
+      d += ` L${P(x1, ra)}`;
+      if (!n) d += ` L${P(x1, 0)}`;
+      return;
+    }
+    const rn = n.d / 2;
+    const r = Math.min(uebergangsRadius(a), Math.abs(rn - ra), Math.min(a.l, n.l));
+    const sx = (v: number) => Math.abs(X(v) - X(0));
+    const rx = sx(r);
+    if (rn > ra) {
+      // Absatz nach oben: Kehle links der Stufe
+      d += ` L${P(x1 - r, ra)}`;
+      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 0 ${P(x1, ra + r)}`;
+      d += ` L${P(x1, rn)}`;
+    } else {
+      // Absatz nach unten: Kehle rechts der Stufe
+      d += ` L${P(x1, ra)} L${P(x1, rn + r)}`;
+      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 0 ${P(x1 + r, rn)}`;
+    }
+  });
+  return d;
+}
+
+/** Lage der Radienbeschriftung je Absatz */
+function radien(k: KonturStueck[]) {
+  const out: { id: string; x: number; y: number; r: number; links: boolean }[] = [];
+  k.forEach(({ abschnitt: a, x1 }, i) => {
+    const n = k[i + 1]?.abschnitt;
+    if (!n || n.d === a.d || !(a.uebergang.r > 0)) return;
+    const hoch = n.d > a.d;
+    out.push({ id: a.id, x: x1, y: Math.max(a.d, n.d) / 2, r: a.uebergang.r, links: hoch });
+  });
+  return out;
+}
+
 export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[]; duenn: Set<string>; dStrich?: (x: number) => number }) {
   const { p, g, ks, duenn, dStrich } = props;
   const k = kontur(g.abschnitte);
@@ -548,10 +642,14 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
   const s = (VB - 2 * RAND) / (hi - lo);
   const X = (x: number) => RAND + (x - lo) * s;
   const dmax = Math.max(1, ...g.abschnitte.map((a) => a.d));
-  const oben = 100;
+  const lb = p.entwurf ? lastBeschriftung(p.entwurf.lasten, X) : [];
+  const oben = 100 + 18 * Math.max(0, ...lb.map((t) => t.r));
   // Halbschnitt: nur die obere Hälfte der Welle, die Mittellinie ist die Unterkante
   const yM = oben + (dmax / 2) * s + 8;
-  const unten = yM + 18;
+  // Maßketten unter der Mittellinie: Einzellängen und Gesamtlänge
+  const yKette = yM + 36;
+  const yGesamt = yM + 60;
+  const unten = yM + 62;
   const hoehe = unten + 92;
   const laengeW = laenge;
   const bohrPolys = (['links', 'rechts'] as const)
@@ -586,6 +684,9 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
           <marker id="skizze-pfeil" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0 1 L10 5 L0 9 z" className="marker-arrowhead" />
           </marker>
+          <marker id="mass-pfeil" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+            <path d="M0 2 L10 5 L0 8 z" fill="var(--text)" />
+          </marker>
           <pattern id="schraffur" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" strokeWidth="1" />
           </pattern>
@@ -593,7 +694,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         {/* Abschnitte */}
         {k.map(({ abschnitt: a, x0, x1 }) => (
           <g key={a.id}>
-            <rect x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={(a.d / 2) * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} stroke="var(--text)" strokeWidth={1.3} />
+            <rect x={X(x0)} y={Y(a.d / 2)} width={(x1 - x0) * s} height={(a.d / 2) * s} fill={duenn.has(a.id) ? 'var(--fail-soft)' : 'var(--surface-2)'} />
             {a.elemente.map((el, j) => {
               if (el.kind === 'passfeder') {
                 const b0 = x0 + el.xRel;
@@ -620,11 +721,51 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
             {a.art === 'gewinde' && (
               <line x1={X(x0)} x2={X(x1)} y1={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} y2={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} stroke="var(--text)" strokeWidth={0.8} />
             )}
-            <text x={X((x0 + x1) / 2)} y={yM + 30} textAnchor="middle" className="skizze-mass">
-              {a.art === 'gewinde' ? `M${fmt(a.d)}×${fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}` : `Ø${fmt(a.d)}`}
-            </text>
           </g>
         ))}
+        {/* Außenkontur mit Übergangsradien */}
+        <path d={konturPfad(k, X, Y)} fill="none" stroke="var(--text)" strokeWidth={1.3} />
+        {radien(k).map((r) => (
+          <text key={r.id} x={X(r.x) + (r.links ? -3 : 3)} y={Y(r.y) - 3} textAnchor={r.links ? 'end' : 'start'} className="skizze-radius">
+            R{fmt(r.r)}
+          </text>
+        ))}
+        {/* Durchmesser: senkrechte Maßlinie von der Mittellinie bis zur Kontur */}
+        {k.map(({ abschnitt: a, x0, x1 }) => {
+          const xm = X((x0 + x1) / 2);
+          const txt = a.art === 'gewinde' ? `M${fmt(a.d)}×${fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}` : `Ø${fmt(a.d)}`;
+          return (
+            <g key={a.id}>
+              <line x1={xm} x2={xm} y1={yM} y2={Y(a.d / 2) + 1} stroke="var(--text)" strokeWidth={0.7} markerEnd="url(#mass-pfeil)" />
+              <text x={xm - 3} y={(yM + Y(a.d / 2)) / 2} transform={`rotate(-90 ${xm - 3} ${(yM + Y(a.d / 2)) / 2})`} textAnchor="middle" className="skizze-mass">
+                {txt}
+              </text>
+            </g>
+          );
+        })}
+        {/* Längen: Maßkette und Gesamtlänge */}
+        {k.length > 0 && (
+          <g>
+            {[0, ...k.map((t) => t.x1)].map((x, i) => (
+              <line key={i} x1={X(x)} x2={X(x)} y1={yM + 3} y2={(i === 0 || i === k.length ? yGesamt : yKette) + 4} stroke="var(--muted)" strokeWidth={0.6} />
+            ))}
+            {k.map(({ abschnitt: a, x0, x1 }) => {
+              const w = (x1 - x0) * s;
+              return (
+                <g key={a.id}>
+                  <line x1={X(x0)} x2={X(x1)} y1={yKette} y2={yKette} stroke="var(--text)" strokeWidth={0.7} markerStart={w > 14 ? 'url(#mass-pfeil)' : undefined} markerEnd={w > 14 ? 'url(#mass-pfeil)' : undefined} />
+                  <text x={X((x0 + x1) / 2)} y={yKette - 3} textAnchor="middle" className={w > 26 ? 'skizze-mass' : 'skizze-mass klein'}>
+                    {fmt(a.l, 1)}
+                  </text>
+                </g>
+              );
+            })}
+            <line x1={X(0)} x2={X(laenge)} y1={yGesamt} y2={yGesamt} stroke="var(--text)" strokeWidth={0.7} markerStart="url(#mass-pfeil)" markerEnd="url(#mass-pfeil)" />
+            <text x={X(laenge / 2)} y={yGesamt - 3} textAnchor="middle" className="skizze-mass">
+              {fmt(laenge, 1)}
+            </text>
+          </g>
+        )}
         {/* Bohrungen */}
         {bohrPolys.map((pts, i) => (
           <polygon key={i} points={[[pts[0][0], 0] as [number, number], ...pts].map(([x, r]) => `${X(x)},${Y(r)}`).join(' ')} fill="var(--surface)" stroke="var(--text)" strokeWidth={1.1} />
@@ -648,11 +789,12 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
                 </g>
               );
             })}
-            {e.lasten.map((l) => (
+            {lb.map(({ l, cx, w, r }) => (
               <g key={l.id}>
-                <line x1={X(l.x)} x2={X(l.x)} y1={oben - 82} y2={oben - 62} stroke="var(--accent)" strokeWidth={1.4} />
+                <line x1={X(l.x)} x2={X(l.x)} y1={oben - 83} y2={oben - 62} stroke="var(--accent)" strokeWidth={1.4} />
                 <path d={`M${X(l.x)} ${oben - 58} l-4 -7 h8 z`} fill="var(--accent)" />
-                <text x={X(l.x)} y={oben - 86} textAnchor="middle" className="verlauf-last">{l.name}</text>
+                <rect x={cx - w / 2} y={oben - 98 - r * 18} width={w} height={15} rx={2} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1} />
+                <text x={cx} y={oben - 87 - r * 18} textAnchor="middle" className="verlauf-last">{l.name}</text>
               </g>
             ))}
           </>
@@ -684,8 +826,9 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
       </svg>
       <figcaption>
         <Explain title="Legende">
-        Maßstäblich. K = Kerbstellen, rote Kästchen unten = Querschnitte mit ihrer Nummer.
-        {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>} Dargestellt ist die obere Hälfte bis zur Mittellinie.
+        Maßstäblich, obere Hälfte bis zur Mittellinie. Durchmesser senkrecht von der Mittellinie bemaßt, darunter die Längen der
+        Abschnitte und die Gesamtlänge. R = Übergangsradius in der Kehle. K = Kerbstellen, rote Kästchen unten = Querschnitte mit ihrer Nummer.
+        {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>}
         </Explain>
       </figcaption>
     </figure>

@@ -380,7 +380,9 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .pick-table td.num { text-align: center; }
 
 /* Gestaltung */
-.chart text.skizze-mass { fill: var(--text); font-size: 11.5px; font-family: var(--mono); }
+.chart text.skizze-mass { fill: var(--text); font-size: 11.5px; font-family: var(--mono); paint-order: stroke; stroke: var(--surface-2); stroke-width: 3px; stroke-linejoin: round; }
+.chart text.skizze-mass.klein { font-size: 9.5px; }
+.chart text.skizze-radius { fill: var(--muted); font-size: 10px; font-family: var(--mono); }
 .chart text.skizze-qs { fill: #fff; font-size: 11px; font-weight: 700; }
 .abschnitt.duenn { border-color: var(--fail); }
 .abschnitt-tools { margin-left: auto; display: flex; gap: 0.3rem; }
@@ -421,3 +423,5 @@ sub, sup { line-height: 0; }
 .geltung h4 { margin: 0.2rem 0 0.3rem; font-size: 0.86rem; color: var(--text); }
 .geltung ul { margin: 0 0 0.6rem; padding-left: 1.1rem; }
 .geltung li { margin: 0.15rem 0; }
+
+.abschnitt-info { display: inline-flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.82rem; color: var(--muted); font-family: var(--mono); }
