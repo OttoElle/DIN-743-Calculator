@@ -176,7 +176,7 @@ function GeometrieSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
             onChange={(profil) => setN({ profil })}
           />
         )}
-        <NumberField label="Lage auf der Welle (optional)" unit="mm" value={q.position} onChange={(position) => set({ position })} />
+        <NumberField label="Lage x auf der Welle (optional, ab linkem Wellenende)" unit="mm" value={q.x} onChange={(x) => set({ x })} />
       </div>
       <NotchSketch notch={n} d={q.d} />
       </div>

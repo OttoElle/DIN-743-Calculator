@@ -59,7 +59,7 @@ function Querschnittsbericht({ p, q, nr }: { p: Projekt; q: Querschnitt; nr: num
   const kopf = (
     <h2 className="r-h2">
       {nr}. {q.name}
-      {q.position !== undefined && <span className="r-muted"> (Lage {n(q.position, 1)} mm)</span>}
+      {q.x !== undefined && <span className="r-muted"> (x = {n(q.x, 1)} mm)</span>}
     </h2>
   );
   if (!r || fehler) {

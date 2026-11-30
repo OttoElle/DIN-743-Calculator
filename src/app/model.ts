@@ -32,8 +32,12 @@ export interface Oberflaeche {
 export interface Querschnitt {
   id: string;
   name: string;
-  /** Lage entlang der Welle in mm (nur zur Orientierung) */
-  position?: number;
+  /** Lage x entlang der Welle in mm, gemessen vom linken Wellenende */
+  x?: number;
+  /** Herkunft der Lasten: aus dem Entwurf der Welle oder eigene Eingabe */
+  lastQuelle: 'entwurf' | 'eigen';
+  /** Herkunft von Durchmesser und Kerbe: aus der Gestaltung der Welle oder eigene Eingabe */
+  geoQuelle: 'gestaltung' | 'eigen';
   d: number;
   notch: Notch;
   oberflaeche: Oberflaeche;
@@ -88,6 +92,8 @@ export function neuerQuerschnitt(nr: number, d = 40): Querschnitt {
     },
     stossfaktor: 1,
     lastfall: 2,
+    lastQuelle: 'eigen',
+    geoQuelle: 'eigen',
   };
 }
 
@@ -180,14 +186,37 @@ export function pruefeEingaben(p: Projekt, q: Querschnitt): string | undefined {
 
 // ---------- Speicherung ----------
 
-const KEY = 'din743-projekte-v1';
+const KEY = 'din743-projekte-v2';
+/** Schlüssel der Version 1; wird nur gelesen und nie überschrieben */
+const KEY_V1 = 'din743-projekte-v1';
+
+/**
+ * Bringt ein gespeichertes oder importiertes Projekt beliebiger Version auf den aktuellen Stand.
+ * Fehlende Felder werden mit Standardwerten ergänzt; v1-Feld `position` wird zu `x`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function migriereProjekt(raw: any): Projekt {
+  const basis = neuesProjekt();
+  const querschnitte: Querschnitt[] = Array.isArray(raw?.querschnitte)
+    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      raw.querschnitte.map((q: any, i: number) => {
+        const { position, ...rest } = q ?? {};
+        const neu: Querschnitt = { ...neuerQuerschnitt(i + 1), ...rest };
+        if (neu.x === undefined && typeof position === 'number') neu.x = position;
+        if (neu.lastQuelle !== 'entwurf') neu.lastQuelle = 'eigen';
+        if (neu.geoQuelle !== 'gestaltung') neu.geoQuelle = 'eigen';
+        return neu;
+      })
+    : [];
+  return { ...basis, ...raw, querschnitte };
+}
 
 export function laden(): Projekt[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(KEY_V1);
     if (!raw) return [];
     const data = JSON.parse(raw);
-    return Array.isArray(data) ? data : [];
+    return Array.isArray(data) ? data.map(migriereProjekt) : [];
   } catch {
     return [];
   }
@@ -203,12 +232,12 @@ export function speichern(projekte: Projekt[]) {
 
 export interface ExportDatei {
   format: 'din743-rechner';
-  version: 1;
+  version: 1 | 2;
   projekt: Projekt;
 }
 
 export function exportiere(p: Projekt) {
-  const data: ExportDatei = { format: 'din743-rechner', version: 1, projekt: p };
+  const data: ExportDatei = { format: 'din743-rechner', version: 2, projekt: p };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -221,5 +250,5 @@ export function exportiere(p: Projekt) {
 export function importiere(text: string): Projekt {
   const data = JSON.parse(text) as ExportDatei;
   if (data?.format !== 'din743-rechner' || !data.projekt) throw new Error('Keine gültige Projektdatei.');
-  return { ...neuesProjekt(), ...data.projekt, id: uid(), geaendert: new Date().toISOString() };
+  return { ...migriereProjekt(data.projekt), id: uid(), geaendert: new Date().toISOString() };
 }
