@@ -426,3 +426,9 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .topbar.gross { padding: 1.6rem 1.5rem 1.5rem; } .topbar.gross .brand { flex-direction: column; align-items: flex-start; gap: 0.55rem; } .topbar.gross .brand-sub { display: block; font-size: 0.98rem; }
 .topbar.gross { padding-left: max(1.5rem, calc((100vw - 1440px) / 2 + 1rem)); padding-right: max(1.5rem, calc((100vw - 1440px) / 2 + 1rem)); }
 .modul-icon { align-self: center; } .modul-icon .icon { display: block; }
+
+/* Felder einer Zeile auf gleicher Höhe: einheitliche Labelhöhe und Feldhöhe */
+sub, sup { line-height: 0; }
+.field-label, .field > label, .field > .label { min-height: 1.3rem; margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.35rem; }
+.field input:not([type='checkbox']):not([type='radio']), .field select { height: 2.25rem; box-sizing: border-box; }
+.table-btn { line-height: 1; }
