@@ -705,7 +705,38 @@ export function migriereProjekt(raw: any): Projekt {
       })
     : [];
   const entwurf = raw?.entwurf ? migriereEntwurf(raw.entwurf) : undefined;
-  return { ...basis, ...raw, entwurf, querschnitte };
+  const ids = new Map<string, string>();
+  const gestaltung = raw?.gestaltung ? migriereGestaltung(raw.gestaltung, ids) : undefined;
+  // verknüpfte Kerbstellen, deren Kennung sich durch die Umstellung geändert hat
+  for (const q of querschnitte) if (q.kerbstelle && ids.has(q.kerbstelle)) q.kerbstelle = ids.get(q.kerbstelle);
+  return { ...basis, ...raw, entwurf, gestaltung, querschnitte };
+}
+
+/**
+ * Ältere Gestaltungen: Pressverband war ein Element und wird zur Eigenschaft des Abschnitts;
+ * Profilwellen ohne Lage galten über den ganzen Abschnitt mit d als Fußkreis.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function migriereGestaltung(raw: any, ids: Map<string, string>): Gestaltung {
+  const abschnitte: Abschnitt[] = (Array.isArray(raw.abschnitte) ? raw.abschnitte : []).map((a: Abschnitt) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const alt: any[] = Array.isArray(a.elemente) ? a.elemente : [];
+    if (!alt.some((e) => e.kind === 'pressverband' || (e.kind === 'keilwelle' && e.xRel === undefined))) return a;
+    const elemente: Element[] = [];
+    let pressverband = a.pressverband;
+    alt.forEach((e, j) => {
+      if (e.kind === 'pressverband') {
+        pressverband = true;
+        ids.set(`${a.id}:pressverband:${j}`, `${a.id}:pressverband`);
+        return;
+      }
+      const neu = e.kind === 'keilwelle' && e.xRel === undefined ? { ...e, xRel: 0, laenge: a.l, df: a.d, auslauf: 0 } : e;
+      ids.set(`${a.id}:${e.kind}:${j}`, `${a.id}:${e.kind}:${elemente.length}`);
+      elemente.push(neu);
+    });
+    return { ...a, elemente, pressverband };
+  });
+  return { ...raw, abschnitte };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

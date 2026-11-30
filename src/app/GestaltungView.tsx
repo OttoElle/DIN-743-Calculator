@@ -41,7 +41,6 @@ export const ART_LABEL: Record<AbschnittArt, string> = {
 
 const ELEMENT_LABEL: Record<Element['kind'], string> = {
   passfeder: 'Passfedernut',
-  pressverband: 'Pressverband',
   sicherungsring: 'Sicherungsringnut',
   querbohrung: 'Querbohrung',
   keilwelle: 'Profilwelle',
@@ -51,8 +50,6 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
   switch (kind) {
     case 'passfeder':
       return { kind, anzahl: 1, xRel: Math.min(5, a.l / 10), laenge: Math.max(1, a.l - 2 * Math.min(5, a.l / 10)) };
-    case 'pressverband':
-      return { kind };
     case 'sicherungsring':
     {
       // Nutmaße aus DIN 471, falls der Durchmesser genormt ist
@@ -61,8 +58,11 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
     }
     case 'querbohrung':
       return { kind, xRel: a.l / 2, dL: Math.max(1, Math.round(a.d * 0.15)) };
-    case 'keilwelle':
-      return { kind, profil: 'zahnwelle' };
+    case 'keilwelle': {
+      // Fußkreis etwa 0,88·d (übliche Zahnwellen nach DIN 5480), Profil über den ganzen Abschnitt
+      const df = Math.round(a.d * 0.88 * 10) / 10;
+      return { kind, profil: 'zahnwelle', xRel: 0, laenge: a.l, df, auslauf: 0 };
+    }
   }
 }
 
@@ -409,7 +409,7 @@ function AbschnittZeile(props: {
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
     if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
     // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist
-    if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'pressverband' || e.kind === 'keilwelle') && a.l > 12)
+    if (art === 'nabensitz' && !a.pressverband && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle') && a.l > 12)
       patch.elemente = [...a.elemente, { kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10) }];
     set(patch);
   };
@@ -431,7 +431,15 @@ function AbschnittZeile(props: {
         </span>
       </div>
       <div className="grid three">
-        <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={artWechsel} />
+        <SelectField
+          label="Art"
+          value={a.art}
+          options={(Object.keys(ART_LABEL) as AbschnittArt[])
+            // ein Wellenende gibt es nur am Anfang oder Ende der Welle
+            .filter((v) => v !== 'wellenende' || props.first || props.letzter || a.art === 'wellenende')
+            .map((v) => ({ value: v, label: ART_LABEL[v] }))}
+          onChange={artWechsel}
+        />
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
         <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
         {!props.letzter && (
@@ -473,6 +481,19 @@ function AbschnittZeile(props: {
             D = Nenndurchmesser, r = 0,144·P). Die Längsnut für das Sicherungsblech ist oft die maßgebende Kerbe; sie wird als Nut im
             Kerndurchmesser angesetzt. Genauer: β<sub>k</sub> aus FKM-Richtlinie oder Roloff/Matek und im Nachweis als eigene Kerbwirkungszahl eingeben.
             Den Gewindeauslauf mit dem Übergang „Absatz mit Freistich“ (DIN 76) abbilden.
+          </Explain>
+        </div>
+      )}
+      {(a.art === 'nabensitz' || a.art === 'lagersitz' || a.pressverband) && (
+        <div className="pressverband-zeile">
+          <Checkbox
+            label={a.art === 'lagersitz' ? 'Pressverband (Lagerring mit Übermaß aufgepresst)' : 'Pressverband (Nabe mit Übermaß aufgepresst)'}
+            checked={!!a.pressverband}
+            onChange={(v) => set({ pressverband: v || undefined })}
+          />
+          <Explain>
+            Ein Pressverband wirkt als Kerbe an der Nabenkante (DIN 743-2). Nachgewiesen wird die Kante mit dem größeren Biegemoment.
+            Passfedernut oder Profil kommen als Element dazu, wenn die Nabe zusätzlich formschlüssig sitzt.
           </Explain>
         </div>
       )}
@@ -551,22 +572,25 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
         <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={e.dL} min={0} onChange={(dL) => set({ dL })} />
       </>
     );
-  } else if (e.kind === 'keilwelle') {
-    felder = (
-      <SelectField
-        label="Profil"
-        value={e.profil}
-        options={[
-          { value: 'keilwelle', label: 'Keilwelle' },
-          { value: 'kerbzahnwelle', label: 'Kerbzahnwelle' },
-          { value: 'zahnwelle', label: 'Zahnwelle (Evolvente)' },
-        ]}
-        onChange={(profil) => set({ profil })}
-        hint="Der Abschnittsdurchmesser gilt dann als Fußkreisdurchmesser."
-      />
-    );
   } else {
-    felder = <p className="hint">Nabensitz mit Übermaß über die ganze Abschnittslänge; nachgewiesen wird die Nabenkante.</p>;
+    felder = (
+      <>
+        <SelectField
+          label="Profil"
+          value={e.profil}
+          options={[
+            { value: 'keilwelle', label: 'Keilwelle' },
+            { value: 'kerbzahnwelle', label: 'Kerbzahnwelle' },
+            { value: 'zahnwelle', label: 'Zahnwelle (Evolvente)' },
+          ]}
+          onChange={(profil) => set({ profil })}
+        />
+        <NumberField label="Profilbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint="Länge mit voller Profiltiefe, ohne Auslauf." />
+        <NumberField label={<>Fußkreisdurchmesser d<sub>f</sub></>} unit="mm" value={e.df} min={0} onChange={(df) => set({ df })} hint="Mit d_f wird die Profilwelle nachgewiesen (DIN 743-2). Werte aus der Profilnorm, z. B. DIN 5480 oder DIN ISO 14." />
+        <NumberField label="Auslauf" unit="mm" value={e.auslauf} min={0} onChange={(auslauf) => set({ auslauf })} hint="Länge, auf der das Profil hinter der Profillänge ausläuft (Fräser- oder Wälzfräserauslauf). 0, wenn das Profil am Abschnittsende endet." />
+      </>
+    );
   }
   return (
     <div className="element-zeile">
@@ -761,11 +785,21 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
                 const xm = x0 + el.xRel;
                 return <rect key={j} x={X(xm - el.dL / 2)} y={Y(a.d / 2)} width={el.dL * s} height={(a.d / 2) * s} fill="var(--surface)" stroke="var(--text)" strokeWidth={0.8} strokeDasharray="3 2" />;
               }
-              if (el.kind === 'pressverband') {
-                return <rect key={j} x={X(x0)} y={Y(a.d / 2) - 10} width={(x1 - x0) * s} height={10} fill="url(#schraffur)" stroke="var(--muted)" strokeWidth={0.8} />;
-              }
-              return <line key={j} x1={X(x0)} x2={X(x1)} y1={Y(a.d / 2 - 1)} y2={Y(a.d / 2 - 1)} stroke="var(--text)" strokeDasharray="2 2" />;
+              // Profilwelle: Fußkreis als Linie über die Profillänge, im Auslauf bis zum Außendurchmesser
+              const b0 = x0 + el.xRel;
+              const b1 = b0 + el.laenge;
+              return (
+                <path
+                  key={j}
+                  d={`M${X(b0)} ${Y(a.d / 2)} L${X(b0)} ${Y(el.df / 2)} L${X(b1)} ${Y(el.df / 2)} L${X(b1 + el.auslauf)} ${Y(a.d / 2)}`}
+                  fill="none"
+                  stroke="var(--text)"
+                  strokeWidth={0.8}
+                  strokeDasharray="4 2"
+                />
+              );
             })}
+            {a.pressverband && <rect x={X(x0)} y={Y(a.d / 2) - 8} width={(x1 - x0) * s} height={8} fill="url(#schraffur)" stroke="var(--muted)" strokeWidth={0.8} />}
             {a.art === 'gewinde' && (
               <line x1={X(x0)} x2={X(x1)} y1={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} y2={Y(kerndurchmesser(a.d, a.gewinde?.P ?? wellenmutterSteigung(a.d)) / 2)} stroke="var(--text)" strokeWidth={0.8} />
             )}

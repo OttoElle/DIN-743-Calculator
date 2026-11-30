@@ -407,7 +407,7 @@ function GestaltungBericht({ p }: { p: Projekt }) {
           {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1 }, i) => (
             <tr key={a.id}>
               <td>{a.name}</td>
-              <td>{ART_LABEL[a.art]}</td>
+              <td>{ART_LABEL[a.art]}{a.pressverband ? ', Pressverband' : ''}</td>
               <td>{n(x0)} … {n(x1)}</td>
               <td>{n(a.d)}</td>
               <td>{i === g.abschnitte.length - 1 ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>

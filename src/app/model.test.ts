@@ -350,3 +350,30 @@ describe('Neue Projekte und Beispiel', () => {
     });
   });
 });
+
+describe('Umstellung Pressverband und Profilwelle', () => {
+  it('Pressverband-Element wird Eigenschaft, Verknüpfungen folgen', () => {
+    const alt = {
+      ...neuesProjekt(),
+      gestaltung: {
+        abschnitte: [
+          { id: 'n', art: 'nabensitz', name: 'Nabe', d: 50, l: 60, uebergang: { kind: 'absatz', r: 1 }, elemente: [{ kind: 'pressverband' }, { kind: 'sicherungsring', xRel: 55, m: 2, t: 1, r: 0.2 }, { kind: 'keilwelle', profil: 'zahnwelle' }] },
+        ],
+      },
+      querschnitte: [
+        { ...neuesProjekt().querschnitte, id: 'q1', name: 'a', geoQuelle: 'gestaltung', kerbstelle: 'n:pressverband:0' },
+        { id: 'q2', name: 'b', geoQuelle: 'gestaltung', kerbstelle: 'n:sicherungsring:1' },
+      ],
+    };
+    const p = migriereProjekt(JSON.parse(JSON.stringify(alt)));
+    const a = p.gestaltung!.abschnitte[0];
+    expect(a.pressverband).toBe(true);
+    expect(a.elemente.map((e) => e.kind)).toEqual(['sicherungsring', 'keilwelle']);
+    expect(a.elemente[1]).toMatchObject({ xRel: 0, laenge: 60, df: 50, auslauf: 0 });
+    expect(p.querschnitte.map((q) => q.kerbstelle)).toEqual(['n:pressverband', 'n:sicherungsring:0']);
+    const ks = gestaltungKerbstellen(p).map((k) => k.id);
+    expect(ks).toContain('n:pressverband');
+    expect(ks).toContain('n:sicherungsring:0');
+    expect(ks).toContain('n:keilwelle:1');
+  });
+});

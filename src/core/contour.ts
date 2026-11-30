@@ -45,11 +45,11 @@ export function ringnut(e: { m: number; t: number; r: number; norm?: 'regel' | '
 /** Element innerhalb eines Abschnitts; xRel ist der Abstand vom linken Abschnittsrand */
 export type Element =
   | { kind: 'passfeder'; anzahl: 1 | 2; xRel: number; laenge: number }
-  | { kind: 'pressverband' }
   /** norm: Nutmaße aus DIN 471 für den Abschnittsdurchmesser; sonst gelten m, t, r */
   | { kind: 'sicherungsring'; xRel: number; m: number; t: number; r: number; norm?: 'regel' | 'schwer' }
   | { kind: 'querbohrung'; xRel: number; dL: number }
-  | { kind: 'keilwelle'; profil: 'keilwelle' | 'kerbzahnwelle' | 'zahnwelle' };
+  /** Profilwelle: Profil von xRel über die Länge, danach Auslauf (Fräserauslauf) bis auf den Außendurchmesser; df = Fußkreisdurchmesser */
+  | { kind: 'keilwelle'; profil: 'keilwelle' | 'kerbzahnwelle' | 'zahnwelle'; xRel: number; laenge: number; df: number; auslauf: number };
 
 /** Übergang zum rechten Nachbarabschnitt */
 export type Uebergang =
@@ -67,6 +67,8 @@ export interface Abschnitt {
   uebergang: Uebergang;
   /** nur bei art 'gewinde' */
   gewinde?: Gewinde;
+  /** Nabe oder Lagerring aufgepresst (Sitz mit Übermaß); erzeugt eine Kerbstelle an der Nabenkante */
+  pressverband?: boolean;
 }
 
 /** Bohrungsstufe von einem Wellenende aus: Innendurchmesser di über die Tiefe (gemessen vom Ende) */
@@ -213,10 +215,6 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
         const b0 = s.x0 + Math.max(0, e.xRel);
         const b1 = Math.min(s.x1, b0 + e.laenge);
         out.push({ id, name: `${a.name}: Passfedernut`, abschnittId: a.id, x: ungunst(b0, b1), bereich: [b0, b1], d: a.d, notch: { kind: 'passfeder', anzahl: e.anzahl } });
-      } else if (e.kind === 'pressverband') {
-        // Nachweis an der Nabenkante mit dem größeren Moment
-        const x = mb ? (Math.abs(mb(s.x0)) >= Math.abs(mb(s.x1)) ? s.x0 : s.x1) : s.x1;
-        out.push({ id, name: `${a.name}: Pressverband`, abschnittId: a.id, x, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' } });
       } else if (e.kind === 'sicherungsring') {
         const n = ringnut(e, a.d);
         out.push({
@@ -230,8 +228,15 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
       } else if (e.kind === 'querbohrung') {
         out.push({ id, name: `${a.name}: Querbohrung`, abschnittId: a.id, x: s.x0 + e.xRel, d: a.d, notch: { kind: 'querbohrung', dL: e.dL } });
       } else if (e.kind === 'keilwelle') {
-        out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'keilwelle', profil: e.profil } });
+        const b0 = s.x0 + Math.max(0, e.xRel);
+        const b1 = Math.min(s.x1, b0 + e.laenge);
+        out.push({ id, name: `${a.name}: Profilwelle`, abschnittId: a.id, x: ungunst(b0, b1), bereich: [b0, b1], d: e.df, notch: { kind: 'keilwelle', profil: e.profil } });
       }
+    }
+    if (a.pressverband) {
+      // Nachweis an der Nabenkante mit dem größeren Moment
+      const x = mb ? (Math.abs(mb(s.x0)) >= Math.abs(mb(s.x1)) ? s.x0 : s.x1) : s.x1;
+      out.push({ id: `${a.id}:pressverband`, name: `${a.name}: Pressverband`, abschnittId: a.id, x, bereich: [s.x0, s.x1], d: a.d, notch: { kind: 'pressverband' } });
     }
     if (a.art === 'gewinde') {
       // DIN 743 enthält keine Kerbzahlen für Gewinde. Ersatzweise Umdrehungskerbe (Rundnut) mit d = Kerndurchmesser,
@@ -269,9 +274,14 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
   k.forEach((s, i) => {
     const a = s.abschnitt;
     if (!(a.d > 0) || !(a.l > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Durchmesser und Länge müssen größer als 0 sein.` });
+    if (a.art === 'wellenende' && i > 0 && i < k.length - 1) out.push({ abschnittId: a.id, text: `${a.name}: Ein Wellenende muss der erste oder letzte Abschnitt sein.` });
     for (const e of a.elemente) {
       if (e.kind === 'passfeder' && (e.xRel < 0 || e.xRel + e.laenge > a.l + 1e-9)) {
         out.push({ abschnittId: a.id, text: `${a.name}: Die Passfedernut ragt über den Abschnitt hinaus.` });
+      }
+      if (e.kind === 'keilwelle') {
+        if (e.xRel < 0 || e.xRel + e.laenge + e.auslauf > a.l + 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Das Profil mit Auslauf ragt über den Abschnitt hinaus.` });
+        if (!(e.df > 0) || e.df >= a.d) out.push({ abschnittId: a.id, text: `${a.name}: Der Fußkreisdurchmesser muss kleiner als der Außendurchmesser sein.` });
       }
       if ((e.kind === 'sicherungsring' || e.kind === 'querbohrung') && (e.xRel < 0 || e.xRel > a.l)) {
         out.push({ abschnittId: a.id, text: `${a.name}: Die Lage des Elements liegt außerhalb des Abschnitts.` });

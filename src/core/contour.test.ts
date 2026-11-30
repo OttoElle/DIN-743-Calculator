@@ -16,7 +16,7 @@ const welle = [
   ab('Zapfen', 40, 50, { uebergang: { kind: 'absatz', r: 2 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
   ab('Lager', 45, 20, { art: 'lagersitz', uebergang: { kind: 'freistich', r: 0.6, t: 0.3 } }),
   ab('Bund', 55, 10),
-  ab('Nabe', 50, 60, { art: 'nabensitz', elemente: [{ kind: 'pressverband' }, { kind: 'sicherungsring', xRel: 55, m: 2.15, t: 1.5, r: 0.2 }] }),
+  ab('Nabe', 50, 60, { art: 'nabensitz', pressverband: true, elemente: [{ kind: 'sicherungsring', xRel: 55, m: 2.15, t: 1.5, r: 0.2 }] }),
   ab('Ende', 50, 30, { elemente: [{ kind: 'querbohrung', xRel: 15, dL: 6 }] }),
 ];
 
@@ -48,8 +48,8 @@ describe('Kerbstellen', () => {
 
   it('Elemente: Passfeder mit Bereich, Pressverband, Sicherungsringnut, Querbohrung', () => {
     expect(by('Zapfen:passfeder:0')).toMatchObject({ bereich: [5, 45], d: 40, notch: { kind: 'passfeder', anzahl: 1 } });
-    expect(by('Nabe:pressverband:0')).toMatchObject({ bereich: [80, 140], notch: { kind: 'pressverband' } });
-    expect(by('Nabe:sicherungsring:1')).toMatchObject({ x: 135, d: 47, notch: { kind: 'rechtecknut', D: 50, r: 0.2, m: 2.15 } });
+    expect(by('Nabe:pressverband')).toMatchObject({ bereich: [80, 140], notch: { kind: 'pressverband' } });
+    expect(by('Nabe:sicherungsring:0')).toMatchObject({ x: 135, d: 47, notch: { kind: 'rechtecknut', D: 50, r: 0.2, m: 2.15 } });
     expect(by('Ende:querbohrung:0')).toMatchObject({ x: 155, d: 50, notch: { kind: 'querbohrung', dL: 6 } });
   });
 
@@ -58,8 +58,8 @@ describe('Kerbstellen', () => {
     const k = kerbstellen(welle, mb);
     expect(k.find((s) => s.id === 'Zapfen:passfeder:0')!.x).toBeCloseTo(20, 6);
     const mb2 = (x: number) => x; // steigt nach rechts
-    expect(kerbstellen(welle, mb2).find((s) => s.id === 'Nabe:pressverband:0')!.x).toBe(140);
-    expect(kerbstellen(welle, (x) => 200 - x).find((s) => s.id === 'Nabe:pressverband:0')!.x).toBe(80);
+    expect(kerbstellen(welle, mb2).find((s) => s.id === 'Nabe:pressverband')!.x).toBe(140);
+    expect(kerbstellen(welle, (x) => 200 - x).find((s) => s.id === 'Nabe:pressverband')!.x).toBe(80);
   });
 
   it('ist nach x sortiert', () => {
@@ -162,5 +162,22 @@ describe('Bohrerwinkel', () => {
     expect(pts).toEqual([[0, 10], [30, 10], [35, 5], [50, 5], [55, 0]]);
     const alt = bohrungsKontur({ stufen: [{ di: 10, tiefe: 10 }], grund: 'spitze118' }, 100, 'links');
     expect(alt[alt.length - 1][0]).toBeCloseTo(10 + 5 / Math.tan((59 * Math.PI) / 180), 6);
+  });
+});
+
+describe('Profilwelle als Element', () => {
+  it('Kerbstelle mit Fußkreis im Profilbereich, Auslauf im Abschnitt geprüft', () => {
+    const a: Abschnitt[] = [{ id: 'p', art: 'wellenende', name: 'P', d: 40, l: 50, elemente: [{ kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 30, df: 35, auslauf: 10 }], uebergang: { kind: 'absatz', r: 1 } }];
+    const k = kerbstellen(a).find((x) => x.id === 'p:keilwelle:0')!;
+    expect(k.d).toBe(35);
+    expect(k.bereich).toEqual([5, 35]);
+    expect(gestaltungshinweise(a).some((h) => h.text.includes('Profil'))).toBe(false);
+    const zuLang: Abschnitt[] = [{ ...a[0], elemente: [{ kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 40, df: 35, auslauf: 10 }] }];
+    expect(gestaltungshinweise(zuLang).some((h) => h.text.includes('ragt über'))).toBe(true);
+  });
+  it('Wellenende nur am Anfang oder Ende', () => {
+    const mk = (id: string, art: Abschnitt['art']): Abschnitt => ({ id, art, name: id, d: 40, l: 20, elemente: [], uebergang: { kind: 'absatz', r: 1 } });
+    expect(gestaltungshinweise([mk('a', 'wellenende'), mk('b', 'zylinder'), mk('c', 'wellenende')]).some((h) => h.text.includes('Wellenende muss'))).toBe(false);
+    expect(gestaltungshinweise([mk('a', 'zylinder'), mk('b', 'wellenende'), mk('c', 'zylinder')]).some((h) => h.text.includes('Wellenende muss'))).toBe(true);
   });
 });
