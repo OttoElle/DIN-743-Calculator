@@ -380,9 +380,10 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .pick-table td.num { text-align: center; }
 
 /* Gestaltung */
-.chart text.skizze-mass { fill: var(--text); font-size: 11.5px; font-family: var(--mono); paint-order: stroke; stroke: var(--surface-2); stroke-width: 3px; stroke-linejoin: round; }
+.chart text.skizze-mass { fill: var(--text); font-size: 11.5px; font-family: var(--mono); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 .chart text.skizze-mass.klein { font-size: 9.5px; }
-.chart text.skizze-radius { fill: var(--muted); font-size: 10px; font-family: var(--mono); }
+.chart rect.skizze-text-grund { fill: var(--surface); fill-opacity: 0.92; }
+.chart text.skizze-radius { fill: var(--text); font-size: 10px; font-family: var(--mono); }
 .chart text.skizze-qs { fill: #fff; font-size: 11px; font-weight: 700; }
 .abschnitt.duenn { border-color: var(--fail); }
 .abschnitt-tools { margin-left: auto; display: flex; gap: 0.3rem; }

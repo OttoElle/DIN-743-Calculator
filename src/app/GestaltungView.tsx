@@ -784,6 +784,15 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
     .sort((u, v) => u.px - v.px);
   for (let i = 1; i < qsTags.length; i++) qsTags[i].px = Math.max(qsTags[i].px, qsTags[i - 1].px + 29);
   const kStatus = kerbstellenStatus(p);
+  // Durchmessermaß dort, wo keine Kerbstellenlinie liegt (Mitte bevorzugt)
+  const kLinien = ks.map((kk) => X(kk.x));
+  const dMasse = k.map(({ abschnitt: a, x0, x1 }) => {
+    const txt = a.art === 'gewinde' ? `M${fmt(a.d)}×${fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}` : `Ø${fmt(a.d)}`;
+    const kandidaten = [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85].map((f) => X(x0 + f * (x1 - x0)));
+    const abstand = (px: number) => Math.min(Infinity, ...kLinien.map((kx) => Math.abs(kx - px)));
+    const xm = kandidaten.find((px) => abstand(px) >= 22) ?? kandidaten.reduce((b, px) => (abstand(px) > abstand(b) ? px : b));
+    return { id: a.id, xm, a, txt };
+  });
   // Kerbstellen-Tags bei engem Abstand auf zwei Reihen verteilen
   const reihe: number[] = [];
   ks.forEach((kk, i) => {
@@ -866,24 +875,10 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         ))}
         {/* Außenkontur mit Übergangsradien */}
         <path d={konturPfad(k, X, Y)} fill="none" stroke="var(--text)" strokeWidth={1.3} />
-        {radien(k).map((r) => (
-          <text key={r.id} x={X(r.x) + (r.links ? -3 : 3)} y={Y(r.y) - 3} textAnchor={r.links ? 'end' : 'start'} className="skizze-radius">
-            R{fmt(r.r)}
-          </text>
-        ))}
         {/* Durchmesser: senkrechte Maßlinie von der Mittellinie bis zur Kontur */}
-        {k.map(({ abschnitt: a, x0, x1 }) => {
-          const xm = X((x0 + x1) / 2);
-          const txt = a.art === 'gewinde' ? `M${fmt(a.d)}×${fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}` : `Ø${fmt(a.d)}`;
-          return (
-            <g key={a.id}>
-              <line x1={xm} x2={xm} y1={yM} y2={Y(a.d / 2) + 1} stroke="var(--text)" strokeWidth={0.7} markerEnd="url(#mass-pfeil)" />
-              <text x={xm - 3} y={(yM + Y(a.d / 2)) / 2} transform={`rotate(-90 ${xm - 3} ${(yM + Y(a.d / 2)) / 2})`} textAnchor="middle" className="skizze-mass">
-                {txt}
-              </text>
-            </g>
-          );
-        })}
+        {dMasse.map(({ id, xm, a }) => (
+          <line key={id} x1={xm} x2={xm} y1={yM} y2={Y(a.d / 2) + 1} stroke="var(--text)" strokeWidth={0.7} markerEnd="url(#mass-pfeil)" />
+        ))}
         {/* Längen: Maßkette und Gesamtlänge */}
         {k.length > 0 && (
           <g>
@@ -944,6 +939,34 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
               <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={yM} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
               <rect className={`marker-tag ${kStatus[i]?.status ?? ''}`} x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
               <text className="marker-label" x={X(kk.x)} y={y + 11} textAnchor="middle">K{i + 1}</text>
+            </g>
+          );
+        })}
+        {/* Beschriftung von Durchmessern und Radien zuletzt, mit Hintergrund, damit keine Linie sie verdeckt */}
+        {dMasse.map(({ id, xm, a, txt }) => {
+          const cx = xm - 7;
+          const cy = (yM + Y(a.d / 2)) / 2;
+          const w = txt.length * 7 + 4;
+          return (
+            <g key={id} transform={`rotate(-90 ${cx} ${cy})`}>
+              <rect x={cx - w / 2} y={cy - 7} width={w} height={14} rx={2} className="skizze-text-grund" />
+              <text x={cx} y={cy + 4} textAnchor="middle" className="skizze-mass">
+                {txt}
+              </text>
+            </g>
+          );
+        })}
+        {radien(k).map((r) => {
+          const txt = `R${fmt(r.r)}`;
+          const w = txt.length * 6.1 + 4;
+          const x = X(r.x) + (r.links ? -6 - w : 6);
+          const y = Y(r.y) - 16;
+          return (
+            <g key={r.id}>
+              <rect x={x} y={y} width={w} height={13} rx={2} className="skizze-text-grund" />
+              <text x={x + w / 2} y={y + 10} textAnchor="middle" className="skizze-radius">
+                {txt}
+              </text>
             </g>
           );
         })}

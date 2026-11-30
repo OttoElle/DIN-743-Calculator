@@ -300,6 +300,11 @@ function QuerschnittKarte(props: {
           ) : (
             <span className="badge open">{fertig} von 4 Schritten</span>
           )}
+          {ansicht !== 'bearbeiten' && (
+            <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
+              <Icon name="oeffnen" /> Öffnen
+            </button>
+          )}
         </div>
       </div>
 
@@ -307,9 +312,6 @@ function QuerschnittKarte(props: {
         <div className="fold-body">
           <Uebersicht p={p} q={q} />
           <div className="fold-actions">
-            <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
-              <Icon name="oeffnen" /> Öffnen
-            </button>
             <button onClick={props.onDuplicate}><Icon name="copy" /> Kopieren</button>
             <button className="danger" onClick={props.onRemove}><Icon name="trash" /> Löschen</button>
           </div>
