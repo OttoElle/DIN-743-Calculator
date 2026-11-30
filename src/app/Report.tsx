@@ -233,13 +233,14 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnit
             formel={
               <>
                 1 / √(
-                {lasten
-                  .filter((l) => r.components[l].adk)
-                  .map((l, i) => (
-                    <span key={l}>
-                      {i > 0 && ' + '}({n(r.components[l].a, 1)} / {n(r.components[l].adk!.ADK, 1)})²
-                    </span>
-                  ))}
+                {(() => {
+                  const q = (l: LoadType) => `${n(r.components[l].a, 1)} / ${n(r.components[l].adk!.ADK, 1)}`;
+                  const normal = (['zd', 'b'] as LoadType[]).filter((l) => lasten.includes(l) && r.components[l].adk);
+                  const teile: string[] = [];
+                  if (normal.length) teile.push(`(${normal.map(q).join(' + ')})²`);
+                  if (lasten.includes('t') && r.components.t.adk) teile.push(`(${q('t')})²`);
+                  return teile.join(' + ');
+                })()}
                 )
               </>
             }

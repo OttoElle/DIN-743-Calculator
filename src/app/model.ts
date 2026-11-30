@@ -200,8 +200,24 @@ export interface EntwurfLoesung {
   hinweise: string[];
 }
 
+/**
+ * Zwischenspeicher je Objekt: Projekte werden in der App nie verändert, sondern bei jeder Eingabe neu angelegt.
+ * Ein unverändertes Entwurfs- bzw. Gestaltungsobjekt liefert deshalb immer dasselbe Ergebnis.
+ */
+const entwurfCache = new WeakMap<Entwurf, { ergebnis?: EntwurfLoesung; fehler?: string }>();
+const kerbstellenCache = new WeakMap<Gestaltung, { entwurf?: Entwurf; kerbstellen: Kerbstelle[] }>();
+
 /** Löst den Entwurf; liefert bei ungültigen Eingaben eine Fehlermeldung */
 export function loeseEntwurf(e: Entwurf): { ergebnis?: EntwurfLoesung; fehler?: string } {
+  let r = entwurfCache.get(e);
+  if (!r) {
+    r = loeseEntwurfNeu(e);
+    entwurfCache.set(e, r);
+  }
+  return r;
+}
+
+function loeseEntwurfNeu(e: Entwurf): { ergebnis?: EntwurfLoesung; fehler?: string } {
   if (e.xA === e.xB) return { fehler: 'Die beiden Lager müssen an verschiedenen Stellen liegen.' };
   for (const l of e.lasten) {
     if (l.art === 'zahnrad' && !(l.d > 0)) return { fehler: `${l.name}: Der Teilkreisdurchmesser muss größer als 0 sein.` };
@@ -383,8 +399,13 @@ export function mbFunktion(p: Projekt): ((x: number) => number) | undefined {
 
 /** Kerbstellen der Gestaltung, bei vorhandenem Entwurf an der ungünstigsten Stelle ausgedehnter Kerben */
 export function gestaltungKerbstellen(p: Projekt): Kerbstelle[] {
-  if (!p.gestaltung) return [];
-  return kerbstellen(p.gestaltung.abschnitte, mbFunktion(p), p.gestaltung.bohrungen);
+  const g = p.gestaltung;
+  if (!g) return [];
+  const c = kerbstellenCache.get(g);
+  if (c && c.entwurf === p.entwurf) return c.kerbstellen;
+  const ks = kerbstellen(g.abschnitte, mbFunktion(p), g.bohrungen);
+  kerbstellenCache.set(g, { entwurf: p.entwurf, kerbstellen: ks });
+  return ks;
 }
 
 export function deffAusGestaltung(g: Gestaltung): number {
@@ -609,6 +630,7 @@ export function lastFehler(p: Projekt, q: Querschnitt): string | undefined {
 
 // ---------- Speicherung ----------
 
+/** Schlüssel und Exportkennung behalten den alten Namen, damit gespeicherte Projekte und Dateien gültig bleiben */
 const KEY = 'din743-projekte-v2';
 /** Schlüssel der Version 1; wird nur gelesen und nie überschrieben */
 const KEY_V1 = 'din743-projekte-v1';
@@ -678,7 +700,7 @@ export function exportiere(p: Projekt) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${p.name.replace(/[^\wäöüÄÖÜß-]+/g, '_') || 'welle'}.din743.json`;
+  a.download = `${p.name.replace(/[^\wäöüÄÖÜß-]+/g, '_') || 'welle'}.shaftcheck.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

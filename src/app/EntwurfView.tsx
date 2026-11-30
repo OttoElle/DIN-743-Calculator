@@ -78,7 +78,7 @@ export function entwurfKennwerte(p: Projekt, e: Entwurf, l: EntwurfLoesung) {
 }
 
 /** Kleines Symbol für den zeitlichen Verlauf einer Last (eine Periode) */
-export function Zeitsymbol({ zeit, breite = 56 }: { zeit: Zeitverlauf; breite?: number }) {
+function Zeitsymbol({ zeit, breite = 56 }: { zeit: Zeitverlauf; breite?: number }) {
   const h = 20;
   const { m, a } = ZEITANTEILE[zeit];
   const Y = (v: number) => h / 2 - v * (h / 2 - 2);
@@ -168,7 +168,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.stossfaktor}
               min={1}
               onChange={(stossfaktor) => setE({ stossfaktor })}
-              hint="Verhältnis von seltener Höchstlast (z. B. Anfahren) zur äquivalenten Last. Wird an verknüpfte Querschnitte für den statischen Nachweis übergeben."
+              hint="Verhältnis von seltener Höchstlast (z. B. Anfahren) zur KA-fachen Last, also Höchstlast = Faktor · KA · Nennlast. Wird an verknüpfte Querschnitte für den statischen Nachweis übergeben."
             />
             <NumberField
               label={<>Sicherheit für Richtdurchmesser S<sub>D</sub></>}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
+import { Geltungsbereich } from './app/Geltungsbereich';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
@@ -38,12 +39,6 @@ function useRoute(): [Route, (pid?: string) => void] {
 }
 
 export default function App() {
-  return (
-    <AppInner />
-  );
-}
-
-function AppInner() {
   const [projekte, setProjekte] = useState<Projekt[]>(laden);
   const [route, go] = useRoute();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -81,13 +76,9 @@ function AppInner() {
         {projekt && <nav className="crumbs" aria-label="Pfad">
           <span>/</span>
           <a href="#/">Projekte</a>
-          {projekt && (
-            <>
-              <span>/</span>
-              <a href={href(projekt.id)}>{projekt.name || 'Unbenannt'}</a>
-            </>
-          )}
-          {projekt && (route.modul || route.bericht) && (
+          <span>/</span>
+          <a href={href(projekt.id)}>{projekt.name || 'Unbenannt'}</a>
+          {(route.modul || route.bericht) && (
             <>
               <span>/</span>
               <a href={href(projekt.id, route.bericht ? 'bericht' : route.modul)}>{route.bericht ? 'Bericht' : modulTitel(route.modul!)}</a>
@@ -133,6 +124,7 @@ function AppInner() {
                 />
               </div>
               {fehler && <p className="error">{fehler}</p>}
+              <Geltungsbereich />
             </section>
             {projekte.length > 0 && (
               <>

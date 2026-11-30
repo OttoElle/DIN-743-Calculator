@@ -168,7 +168,7 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   const sigmaBd = K1B * material.sigmaB;
   const sigmaSd = K1S * material.sigmaS;
 
-  const nr = notchFactors(notch, { d, sigmaBd, sigmaSd, Rz: surface.Rz, hardLayer: surface.hardLayer });
+  const nr = notchFactors(notch, { d, sigmaBd, sigmaSd, Rz: surface.Rz, hardLayer: surface.hardLayer, group: material.group });
   notes.push(...nr.notes);
 
   if (notch.kind === 'querbohrung' && hollow) {
@@ -192,7 +192,8 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   for (const l of LOADS) {
     const nf = nr.factors[l];
     const K2d = K2(d, l);
-    const KV = notch.kind === 'none' && l === 'zd' ? 1 : surface.KV;
+    // KV = 1: ungekerbt bei Zug/Druck (DIN 743-2, 8) und einsatzgehärtete Profilwellen (DIN 743-2, Bild 1)
+    const KV = (notch.kind === 'none' && l === 'zd') || nr.kvEins ? 1 : surface.KV;
     const K = gesamteinflussfaktor(nf.beta, K2d, nf.KF, KV);
     const WK = (W[l] * K1B) / K;
     const psi = WK / (2 * K1B * material.sigmaB - WK);
@@ -203,7 +204,9 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   }
   const sigmaDFK = comps.zd.FK;
 
-  let sum = 0;
+  // DIN 743-1, Gl. (2): Zug/Druck- und Biegeanteil werden linear addiert, Torsion quadratisch überlagert
+  const anteil = { zd: 0, b: 0, t: 0 } as Record<LoadType, number>;
+  let ueberschritten = false;
   for (const l of LOADS) {
     const c = comps[l];
     if (c.a <= 0) continue;
@@ -220,12 +223,13 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
     });
     if (c.adk.ADK <= 0) {
       notes.push({ level: 'warn', text: 'Die Mittelspannung übersteigt die Bauteilfließgrenze; keine ertragbare Amplitude vorhanden.' });
-      sum = Infinity;
+      ueberschritten = true;
     } else {
-      sum += (c.a / c.adk.ADK) ** 2;
+      anteil[l] = c.a / c.adk.ADK;
     }
   }
-  const SD = sum === 0 ? Infinity : 1 / Math.sqrt(sum);
+  const sum = (anteil.zd + anteil.b) ** 2 + anteil.t ** 2;
+  const SD = ueberschritten ? 0 : sum === 0 ? Infinity : 1 / Math.sqrt(sum);
 
   const SFsum =
     (Math.abs(comps.zd.max) / comps.zd.FK + Math.abs(comps.b.max) / comps.b.FK) ** 2 +
@@ -251,6 +255,7 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   if (material.sigmaB > 1300) {
     notes.push({ level: 'warn', text: 'σB > 1300 N/mm²: Duktilität prüfen; ggf. ist der Anrissnachweis nach DIN 743-1, 5.1.2 zu führen.' });
   }
+  if (sigmaBd > 2000) notes.push({ level: 'warn', text: 'σB(d) > 2000 N/mm²: KF nach DIN 743-2, Gl. (18) ist nur bis 2000 N/mm² gültig.' });
   if (d < 7.5) notes.push({ level: 'info', text: 'd < 7,5 mm: Größeneinflussfaktoren werden zu 1 gesetzt.' });
   if (deff > 500) notes.push({ level: 'warn', text: 'deff > 500 mm: K1(deff) ist nur bis 500 mm angegeben (DIN 743-2, 6.2).' });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entwurfsLasten, importiere, lastFehler, migriereProjekt, wirksam } from './model';
+import { entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
 
 /** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
 const v1Projekt = {
@@ -308,5 +308,23 @@ describe('Referenz: Abtriebswelle mit Kurbeln (Konstruktionsübung)', () => {
     expect(ergebnisse[1].Mb).toBeCloseTo(ergebnisse[0].Mb, 6);
     expect(ergebnisse[1].d).toBeCloseTo(ergebnisse[0].d, 6);
     expect(Math.abs(ergebnisse[1].Mt.wert)).toBeCloseTo(Math.abs(ergebnisse[0].Mt.wert), 6);
+  });
+});
+
+describe('Zwischenspeicher', () => {
+  it('gleicher Entwurf liefert dasselbe Ergebnis, geänderter Entwurf wird neu gelöst', () => {
+    const e = neuerEntwurf();
+    expect(loeseEntwurf(e)).toBe(loeseEntwurf(e));
+    const e2 = { ...e, xB: e.xB + 10 };
+    expect(loeseEntwurf(e2)).not.toBe(loeseEntwurf(e));
+    expect(loeseEntwurf(e2).ergebnis!.spitze.lager.B.radial).not.toBeCloseTo(loeseEntwurf(e).ergebnis!.spitze.lager.B.radial, 6);
+  });
+  it('Kerbstellen folgen Änderungen an Gestaltung und Entwurf', () => {
+    const p0 = { ...neuesProjekt(), entwurf: neuerEntwurf() };
+    const p = { ...p0, gestaltung: neueGestaltung(p0) };
+    const ks = gestaltungKerbstellen(p);
+    expect(gestaltungKerbstellen({ ...p })).toBe(ks);
+    expect(gestaltungKerbstellen({ ...p, entwurf: { ...p.entwurf!, xA: p.entwurf!.xA + 5 } })).not.toBe(ks);
+    expect(gestaltungKerbstellen({ ...p, gestaltung: { ...p.gestaltung, abschnitte: p.gestaltung.abschnitte.slice(1) } })).not.toBe(ks);
   });
 });

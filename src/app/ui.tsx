@@ -50,7 +50,7 @@ export interface Wertetabelle {
 }
 
 /** Tabelle, in der man den passenden Wert anklickt (bei Bereichen wird der untere, sichere Wert übernommen) */
-export function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; onWahl: (v: number) => void }) {
+function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; onWahl: (v: number) => void }) {
   const t = props.tabelle;
   const wahl = (v: TabWert) => (Array.isArray(v) ? v[0] : v);
   return (

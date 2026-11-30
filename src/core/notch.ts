@@ -2,7 +2,7 @@
  * Formzahlen und Kerbwirkungszahlen nach DIN 743-2.
  */
 import { K3, KF, stuetzzahl } from './factors';
-import type { LoadType, Notch, Note } from './types';
+import type { LoadType, MaterialGroup, Notch, Note } from './types';
 
 const LOADS: LoadType[] = ['zd', 'b', 't'];
 
@@ -159,6 +159,8 @@ export interface NotchResult {
   umlaufend: boolean;
   /** Strukturradius (nur Rechtecknut) */
   rho?: number;
+  /** KV ist zu 1 zu setzen (einsatzgehärtete Profilwelle, DIN 743-2, Bild 1) */
+  kvEins?: boolean;
   notes: Note[];
 }
 
@@ -170,6 +172,8 @@ export interface NotchContext {
   sigmaSd: number;
   Rz: number;
   hardLayer: boolean;
+  /** Werkstoffgruppe (für einsatzgehärtete Profilwellen) */
+  group?: MaterialGroup;
 }
 
 function fromAlphaG(
@@ -272,11 +276,12 @@ export function notchFactors(notch: Notch, ctx: NotchContext): NotchResult {
         notes,
       };
     case 'keilwelle':
-      if (ctx.hardLayer) {
-        notes.push({ level: 'info', text: 'Einsatzgehärtete Profilwellen: β = 1,0 nach DIN 743-2, 4.2.2 (gilt für Einsatzstähle, einsatzgehärtet).' });
+      if (ctx.hardLayer && (ctx.group === 'einsatzstahl' || ctx.group === 'einsatzstahl-crnimo')) {
+        notes.push({ level: 'info', text: 'Einsatzgehärtete Profilwelle: β = 1,0 und KV = 1 nach DIN 743-2, Bild 1.' });
         return {
           factors: fromExperiment({ zd: 1, b: 1, t: 1 }, 29, { mode: 'eins' }, ctx),
           umlaufend: false,
+          kvEins: true,
           notes,
         };
       }
