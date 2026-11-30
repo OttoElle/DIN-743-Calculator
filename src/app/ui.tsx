@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt, parseZahl } from './format';
-import { InfoButton } from './help';
+import { InfoButton, useInfo } from './help';
 
 export function Field(props: {
   label: ReactNode;
@@ -11,14 +11,14 @@ export function Field(props: {
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const { open, toggle, ref } = useInfo();
   const [tabOffen, setTabOffen] = useState(false);
   const showHint = props.hint && open;
   return (
-    <div className={tabOffen ? 'field field-wide' : 'field'}>
+    <div className={tabOffen ? 'field field-wide' : 'field'} ref={ref}>
       <div className="field-label">
         <label htmlFor={id}>{props.label}</label>
-        {props.hint && <InfoButton open={open} onClick={() => setOpen(!open)} />}
+        {props.hint && <InfoButton open={open} onClick={toggle} />}
         {props.tabelle && (
           <button type="button" className={tabOffen ? 'table-btn open' : 'table-btn'} aria-expanded={tabOffen} title="Wert aus Tabelle wählen" onClick={() => setTabOffen(!tabOffen)}>
             Tabelle

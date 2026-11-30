@@ -38,10 +38,11 @@ export const ZEIT_LABEL: Record<Zeitverlauf, string> = {
   wechselnd: 'wechselnd (−max … +max)',
 };
 
-function neueLast(art: EntwurfLast['art'], x: number): EntwurfLast {
-  if (art === 'zahnrad') return { id: uid(), art, name: 'Zahnrad', x, d: 100, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: 0 };
-  if (art === 'kraft') return { id: uid(), art, name: 'Kraft', x, Fy: 0, Fz: 0, Fa: 0, r: 0, phi: 0 };
-  return { id: uid(), art, name: 'Kupplung', x, T: 0 };
+function neueLast(art: EntwurfLast['art'], x: number, vorhanden: EntwurfLast[]): EntwurfLast {
+  const nr = vorhanden.filter((l) => l.art === art).length + 1;
+  if (art === 'zahnrad') return { id: uid(), art, name: `Zahnrad ${nr}`, x, d: 100, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: 0 };
+  if (art === 'kraft') return { id: uid(), art, name: `Kraft ${nr}`, x, Fy: 0, Fz: 0, Fa: 0, r: 0, phi: 0 };
+  return { id: uid(), art, name: `Drehmoment ${nr}`, x, T: 0 };
 }
 
 /** true, wenn mindestens eine Last zeitlich veränderlich ist (dann gibt es zwei Extremlagen) */
@@ -147,7 +148,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
           ))}
           <div className="actions">
             {(['zahnrad', 'kraft', 'moment'] as const).map((art) => (
-              <button key={art} onClick={() => setE({ lasten: [...e.lasten, neueLast(art, (e.xA + e.xB) / 2)] })}>
+              <button key={art} onClick={() => setE({ lasten: [...e.lasten, neueLast(art, (e.xA + e.xB) / 2, e.lasten)] })}>
                 <Icon name="plus" /> {LAST_ART[art]}
               </button>
             ))}

@@ -17,6 +17,8 @@ import {
   loeseEntwurf,
   mbFunktion,
   neueGestaltung,
+  abschnittName,
+  istAutoName,
   neuerQuerschnitt,
   richtdurchmesser,
   uid,
@@ -70,6 +72,30 @@ export function dStrichFunktion(p: Projekt): ((x: number) => number) | undefined
   };
 }
 
+/** Prüft, ob die Welle alle Lager und Lasten des Entwurfs trägt */
+function laengenHinweis(p: Projekt, laenge: number): { abschnittId: string; text: string }[] {
+  const e = p.entwurf;
+  if (!e || !p.gestaltung?.abschnitte.length) return [];
+  const xs = [e.xA, e.xB, ...e.lasten.map((l) => l.x)];
+  const xMax = Math.max(...xs);
+  const xMin = Math.min(...xs);
+  const out: { abschnittId: string; text: string }[] = [];
+  if (laenge < xMax - 1e-9) out.push({ abschnittId: '', text: `Die Welle ist ${fmt(laenge)} mm lang, im Entwurf liegen Lager oder Lasten bis x = ${fmt(xMax)} mm. Die Gestaltung ist kürzer als der Entwurf.` });
+  if (xMin < -1e-9) out.push({ abschnittId: '', text: `Im Entwurf liegt eine Last bei x = ${fmt(xMin)} mm, also links vom Wellenanfang (x = 0).` });
+  return out;
+}
+
+/** größter erforderlicher Durchmesser: größter Richtdurchmesser des Entwurfs bzw. größter Durchmesser der Gestaltung */
+export function groessterDurchmesser(p: Projekt): { d: number; quelle: 'Entwurf' | 'Gestaltung' } | undefined {
+  if (p.gestaltung?.abschnitte.length) return { d: deffAusGestaltung(p.gestaltung), quelle: 'Gestaltung' };
+  const ds = dStrichFunktion(p);
+  if (!ds || !p.entwurf) return undefined;
+  const [lo, hi] = entwurfBereich(p.entwurf);
+  let m = 0;
+  for (let i = 0; i <= 100; i++) m = Math.max(m, ds(lo + ((hi - lo) * i) / 100));
+  return m > 0 ? { d: m, quelle: 'Entwurf' } : undefined;
+}
+
 /** Abschnitte, deren Durchmesser irgendwo unter dem Richtdurchmesser liegt */
 export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefined): Set<string> {
   const out = new Set<string>();
@@ -119,8 +145,8 @@ export function GestaltungSeite(props: {
   const ks = gestaltungKerbstellen(p);
   const dStrich = dStrichFunktion(p);
   const duenn = zuDuenn(g, dStrich);
-  const hinweise = gestaltungshinweise(g.abschnitte, g.bohrungen);
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
+  const hinweise = [...gestaltungshinweise(g.abschnitte, g.bohrungen), ...laengenHinweis(p, laenge)];
 
   return (
     <section className="card">
@@ -154,10 +180,11 @@ export function GestaltungSeite(props: {
               }}
               onInsert={() => {
                 const a = s.abschnitt;
-                const neu: Abschnitt = { id: uid(), art: 'zylinder', name: `Abschnitt ${g.abschnitte.length + 1}`, d: a.d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: a.uebergang.r } };
+                const neu: Abschnitt = { id: uid(), art: 'zylinder', name: abschnittName('zylinder', g.abschnitte), d: a.d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: a.uebergang.r } };
                 setAbschnitte([...g.abschnitte.slice(0, i + 1), neu, ...g.abschnitte.slice(i + 1)]);
               }}
               first={i === 0}
+              alle={g.abschnitte}
             />
           ))}
 
@@ -168,11 +195,11 @@ export function GestaltungSeite(props: {
               const d = last?.d ?? 40;
               setAbschnitte([
                 ...g.abschnitte,
-                { id: uid(), art: g.abschnitte.length ? 'zylinder' : 'wellenende', name: `Abschnitt ${g.abschnitte.length + 1}`, d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(d / 10) / 2) } },
+                { id: uid(), art: g.abschnitte.length ? 'zylinder' : 'wellenende', name: abschnittName(g.abschnitte.length ? 'zylinder' : 'wellenende', g.abschnitte), d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(d / 10) / 2) } },
               ]);
             }}
           >
-            <Icon name="plus" /> Abschnitt rechts anfügen
+            <Icon name="plus" /> {g.abschnitte.length ? 'Abschnitt rechts anfügen' : 'Ersten Abschnitt anlegen'}
           </button>
 
           <h3>Bohrungen (Hohlwelle)</h3>
@@ -358,8 +385,18 @@ function AbschnittZeile(props: {
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
   onInsert: () => void;
+  alle: Abschnitt[];
 }) {
   const { a } = props;
+  const artWechsel = (art: AbschnittArt) => {
+    const patch: Partial<Abschnitt> = { art };
+    if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
+    if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
+    // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist
+    if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'pressverband' || e.kind === 'keilwelle') && a.l > 12)
+      patch.elemente = [...a.elemente, { kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10) }];
+    set(patch);
+  };
   const set = (patch: Partial<Abschnitt>) => props.onChange({ ...a, ...patch });
   const setU = (u: Uebergang) => set({ uebergang: u });
   const setEl = (j: number, e: Element) => set({ elemente: a.elemente.map((x, k) => (k === j ? e : x)) });
@@ -377,7 +414,7 @@ function AbschnittZeile(props: {
         </span>
       </div>
       <div className="grid three">
-        <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={(art) => set(art === 'gewinde' ? { art, gewinde: a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true } } : { art })} />
+        <SelectField label="Art" value={a.art} options={(Object.keys(ART_LABEL) as AbschnittArt[]).map((v) => ({ value: v, label: ART_LABEL[v] }))} onChange={artWechsel} />
         <NumberField label="Durchmesser d" unit="mm" value={a.d} min={0} onChange={(d) => set({ d })} />
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
         {!props.letzter && (
@@ -450,7 +487,7 @@ function ElementZeile({ e, onChange, onRemove }: { e: Element; onChange: (e: Ele
   } else if (e.kind === 'sicherungsring') {
     felder = (
       <>
-        <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint="Abstand vom linken Abschnittsrand bis zur Mitte der Nut." />
         <NumberField label="Nutbreite m" unit="mm" value={e.m} min={0} onChange={(m) => set({ m })} />
         <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Nutgrunddurchmesser = d − 2t (DIN 471)." />
         <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />

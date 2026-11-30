@@ -137,10 +137,7 @@ export function neuerEntwurf(): Entwurf {
     xA: 60,
     xB: 260,
     festlager: 'A',
-    lasten: [
-      { id: uid(), art: 'moment', name: 'Kupplung', x: 20, T: 200 },
-      { id: uid(), art: 'zahnrad', name: 'Ritzel', x: 200, d: 60, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: -200 },
-    ],
+    lasten: [],
     KA: 1,
     stossfaktor: 1,
     umlaufend: true,
@@ -288,6 +285,34 @@ export interface Gestaltung {
   bohrungen?: Bohrungen;
 }
 
+/** Übergangsradius am Lagersitz: kleiner als die übliche Kantenabrundung r_s,min von Wälzlagern dieser Bohrung */
+export const lagerRadius = (d: number) => (d <= 40 ? 1 : d <= 100 ? 1.5 : 2);
+
+/** Grundname eines Abschnitts nach seiner Art */
+export const ART_NAME: Record<Abschnitt['art'], string> = {
+  zylinder: 'Bund',
+  lagersitz: 'Lagersitz',
+  nabensitz: 'Nabensitz',
+  dichtung: 'Dichtfläche',
+  wellenende: 'Wellenende',
+  gewinde: 'Gewinde',
+};
+
+/** nächster freier Name „<Art> A“, „<Art> B“ … */
+export function abschnittName(art: Abschnitt['art'], abschnitte: Abschnitt[], ohneId?: string): string {
+  const belegt = new Set(abschnitte.filter((a) => a.id !== ohneId).map((a) => a.name));
+  for (let i = 0; i < 26; i++) {
+    const n = `${ART_NAME[art]} ${String.fromCharCode(65 + i)}`;
+    if (!belegt.has(n)) return n;
+  }
+  return ART_NAME[art];
+}
+
+/** true, wenn der Name noch der automatisch vergebene ist (dann darf er beim Wechsel der Art folgen) */
+export function istAutoName(name: string): boolean {
+  return /^Abschnitt \d+$/.test(name) || Object.values(ART_NAME).some((b) => name === b || new RegExp(`^${b} [A-Z]$`).test(name));
+}
+
 export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
   if (leer) return { abschnitte: [] };
   const ab = (art: Abschnitt['art'], name: string, dd: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
@@ -309,7 +334,7 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
         ab('wellenende', 'Wellenende', d - 5, 50, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
         ab('lagersitz', 'Lagersitz A', d, 20),
         ab('zylinder', 'Bund', d + 10, 10),
-        ab('nabensitz', 'Nabensitz', d + 5, 60, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 50 }] }),
+        ab('nabensitz', 'Nabensitz A', d + 5, 60, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 50 }] }),
         ab('lagersitz', 'Lagersitz B', d, 20),
       ],
     };
@@ -335,7 +360,7 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
   const sitze: Sitz[] = [
     { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', nut: false },
     { x: e.xB, w: 20, art: 'lagersitz' as const, name: 'Lagersitz B', nut: false },
-    ...e.lasten.map((q): Sitz => ({ x: q.x, w: 40, art: 'nabensitz', name: `Sitz ${q.name}`, nut: true })),
+    ...e.lasten.map((q): Sitz => ({ x: q.x, w: 40, art: 'nabensitz', name: `Nabensitz ${q.name}`, nut: true })),
   ].sort((u, v) => u.x - v.x);
   // Bereiche ohne Überlappung
   const bereiche = sitze.map((s0, i) => {
@@ -354,7 +379,7 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
   bereiche.forEach((s0, i) => {
     if (s0.x0 - x > 1) {
       if (i > 0) luecken.push({ i: out.length, xm: (x + s0.x0) / 2 });
-      out.push(ab(i === 0 ? 'wellenende' : 'zylinder', i === 0 ? 'Wellenende' : 'Zwischenstück', dMin(x, s0.x0), s0.x0 - x));
+      out.push(ab(i === 0 ? 'wellenende' : 'zylinder', i === 0 ? 'Wellenende links' : 'Zwischenstück', dMin(x, s0.x0), s0.x0 - x));
     }
     const len = s0.x1 - Math.max(x, s0.x0);
     if (len > 0) {
@@ -363,7 +388,8 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
     }
     x = s0.x1;
   });
-  if (hi - x > 1) out.push(ab('wellenende', 'Wellenende', dMin(x, hi), hi - x));
+  if (hi - x > 5) out.push(ab('wellenende', 'Wellenende rechts', dMin(x, hi), hi - x));
+  else if (out.length && hi > x) out[out.length - 1].l = Math.round((out[out.length - 1].l + hi - x) * 10) / 10;
   if (out.length === 0) return { abschnitte: [] };
   // Der Bund ist das Zwischenstück zwischen den Lagern, das der Mitte am nächsten liegt. Von ihm aus wird zu beiden
   // Enden hin um 5 mm je Abschnitt abgestuft, damit sich Lager und Naben von den Enden her montieren lassen.
@@ -385,7 +411,10 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
     const n = out[i + 1];
     if (!n) return;
     const dk = Math.min(a.d, n.d);
-    a.uebergang = { kind: 'absatz', r: Math.max(0.5, Math.min(Math.abs(n.d - a.d) / 2, Math.ceil(dk / 10) / 2)) };
+    // Am Lagersitz muss der Radius kleiner als die Kantenabrundung des Lagers bleiben
+    const lager = a.art === 'lagersitz' ? a : n.art === 'lagersitz' ? n : undefined;
+    const rMax = lager ? lagerRadius(lager.d) : Math.ceil(dk / 10) / 2;
+    a.uebergang = { kind: 'absatz', r: Math.max(0.5, Math.min(Math.abs(n.d - a.d) / 2, rMax)) };
   });
   return { abschnitte: out };
 }
@@ -479,6 +508,28 @@ export function neuesProjekt(name = 'Neue Welle'): Projekt {
     querschnitte: [],
     geaendert: new Date().toISOString(),
   };
+}
+
+/** Beispielprojekt: Zwischenwelle mit Kupplungsmoment und Ritzel, Entwurf, Gestaltung und ein verknüpfter Querschnitt */
+export function beispielProjekt(): Projekt {
+  const p0: Projekt = {
+    ...neuesProjekt('Beispiel: Ritzelwelle'),
+    entwurf: {
+      ...neuerEntwurf(),
+      lasten: [
+        { id: uid(), art: 'moment', name: 'Drehmoment 1', x: 20, T: 200 },
+        { id: uid(), art: 'zahnrad', name: 'Ritzel', x: 200, d: 60, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: -200 },
+      ],
+    },
+  };
+  const p: Projekt = { ...p0, gestaltung: neueGestaltung(p0) };
+  const mb = mbFunktion(p);
+  const ks = kerbstellen(p.gestaltung!.abschnitte, mb, p.gestaltung!.bohrungen);
+  // Querschnitt an der Kerbstelle mit dem größten Biegemoment
+  const k = ks.reduce<(typeof ks)[number] | undefined>((m, x) => (!m || (mb ? mb(x.x) / x.d ** 3 > mb(m.x) / m.d ** 3 : false) ? x : m), undefined);
+  if (!k) return p;
+  const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf' };
+  return { ...p, querschnitte: [q] };
 }
 
 /** Mittelwert und Amplitude aus dem gewählten Lastverlauf */

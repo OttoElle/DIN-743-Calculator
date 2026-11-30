@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { beispielProjekt, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
 
 /** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
 const v1Projekt = {
@@ -208,7 +208,7 @@ describe('Geometrie aus der Gestaltung', () => {
       if (i > 0 && i <= iMax) expect(d).toBeGreaterThan(ds[i - 1]);
       if (i > iMax) expect(d).toBeLessThan(ds[i - 1]);
     });
-    expect(g.abschnitte.some((a) => a.name === 'Sitz Rad' && a.elemente.some((e) => e.kind === 'passfeder'))).toBe(true);
+    expect(g.abschnitte.some((a) => a.name === 'Nabensitz Rad' && a.elemente.some((e) => e.kind === 'passfeder'))).toBe(true);
   });
 
   it('verknüpfter Querschnitt übernimmt d, Kerbe und x und die Lasten an dieser Stelle', async () => {
@@ -313,18 +313,40 @@ describe('Referenz: Abtriebswelle mit Kurbeln (Konstruktionsübung)', () => {
 
 describe('Zwischenspeicher', () => {
   it('gleicher Entwurf liefert dasselbe Ergebnis, geänderter Entwurf wird neu gelöst', () => {
-    const e = neuerEntwurf();
+    const e = beispielProjekt().entwurf!;
     expect(loeseEntwurf(e)).toBe(loeseEntwurf(e));
     const e2 = { ...e, xB: e.xB + 10 };
     expect(loeseEntwurf(e2)).not.toBe(loeseEntwurf(e));
     expect(loeseEntwurf(e2).ergebnis!.spitze.lager.B.radial).not.toBeCloseTo(loeseEntwurf(e).ergebnis!.spitze.lager.B.radial, 6);
   });
   it('Kerbstellen folgen Änderungen an Gestaltung und Entwurf', () => {
-    const p0 = { ...neuesProjekt(), entwurf: neuerEntwurf() };
+    const p0 = { ...neuesProjekt(), entwurf: beispielProjekt().entwurf! };
     const p = { ...p0, gestaltung: neueGestaltung(p0) };
     const ks = gestaltungKerbstellen(p);
     expect(gestaltungKerbstellen({ ...p })).toBe(ks);
     expect(gestaltungKerbstellen({ ...p, entwurf: { ...p.entwurf!, xA: p.entwurf!.xA + 5 } })).not.toBe(ks);
     expect(gestaltungKerbstellen({ ...p, gestaltung: { ...p.gestaltung, abschnitte: p.gestaltung.abschnitte.slice(1) } })).not.toBe(ks);
+  });
+});
+
+describe('Neue Projekte und Beispiel', () => {
+  it('ein neuer Entwurf hat keine Lasten', () => {
+    expect(neuerEntwurf().lasten).toHaveLength(0);
+  });
+  it('das Beispielprojekt hat Entwurf, Gestaltung und einen verknüpften Querschnitt, der rechnet', () => {
+    const p = beispielProjekt();
+    expect(p.entwurf!.lasten.length).toBeGreaterThan(0);
+    expect(p.gestaltung!.abschnitte.length).toBeGreaterThan(0);
+    expect(p.querschnitte).toHaveLength(1);
+    const w = wirksam(p, p.querschnitte[0]);
+    expect(w.d).toBeGreaterThan(0);
+  });
+  it('Übergänge am Lagersitz bekommen kleine Radien', () => {
+    const p = beispielProjekt();
+    const ab = p.gestaltung!.abschnitte;
+    ab.forEach((a, i) => {
+      const n = ab[i + 1];
+      if (n && (a.art === 'lagersitz' || n.art === 'lagersitz')) expect(a.uebergang.r).toBeLessThanOrEqual(2);
+    });
   });
 });

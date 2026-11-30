@@ -254,7 +254,9 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       const D = Math.max(a.d, n.abschnitt.d);
       if (D / d > 1.4) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: D/d = ${fmt(D / d)} ist größer als 1,4 (Gestaltungsregel).` });
       const r = a.uebergang.r;
-      if (r < d / 20 - 1e-9) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: r = ${fmt(r)} mm ist kleiner als d/20 = ${fmt(d / 20)} mm. Größere Radien senken die Kerbwirkung.` });
+      // Am Lagersitz begrenzt die Kantenabrundung des Lagers den Radius, dort gilt die Regel nicht
+      const amLager = a.art === 'lagersitz' || n.abschnitt.art === 'lagersitz';
+      if (!amLager && r < d / 20 - 1e-9) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: r = ${fmt(r)} mm ist kleiner als d/20 = ${fmt(d / 20)} mm. Größere Radien senken die Kerbwirkung.` });
       if (a.uebergang.kind === 'freistich' && !(a.uebergang.t > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Die Freistichtiefe muss größer als 0 sein.` });
       // Der Radius muss in die Absatzhöhe passen: t = (D − d)/2 ≥ r
       const h = (D - d) / 2;

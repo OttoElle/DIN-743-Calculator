@@ -3,7 +3,7 @@ import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
 import { Geltungsbereich } from './app/Geltungsbereich';
-import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
+import { beispielProjekt, importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
 import { GestaltungSeite } from './app/GestaltungView';
@@ -107,6 +107,16 @@ export default function App() {
               <div className="actions">
                 <button className="primary" onClick={neu}>
                   <Icon name="plus" /> Neue Welle
+                </button>
+                <button
+                  onClick={() => {
+                    const p = beispielProjekt();
+                    setProjekte([...projekte, p]);
+                    window.location.hash = href(p.id);
+                  }}
+                  title="Ritzelwelle mit Entwurf, Gestaltung und einem Querschnitt zum Ausprobieren"
+                >
+                  <Icon name="welle" /> Beispiel laden
                 </button>
                 <button onClick={() => fileRef.current?.click()}>
                   <Icon name="import" /> Projektdatei importieren

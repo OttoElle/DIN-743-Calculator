@@ -3,6 +3,7 @@ import { Icon } from './Icons';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
+import { groessterDurchmesser } from './GestaltungView';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
@@ -87,6 +88,15 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             }
           />
         </div>
+        {(() => {
+          const g = groessterDurchmesser(p);
+          return g && p.deff < g.d - 0.05 ? (
+            <ul className="notes"><li className="warn">
+              d<sub>eff</sub> = {fmt(p.deff)} mm ist kleiner als der größte Durchmesser {g.quelle === 'Entwurf' ? <>(d′ = {fmt(g.d, 1)} mm im Entwurf)</> : <>der Gestaltung ({fmt(g.d)} mm)</>}.
+              Der Wärmebehandlungsdurchmesser sollte mindestens so groß sein.
+            </li></ul>
+          ) : null;
+        })()}
         <Collapsible summary="Diagramm zum technologischen Größeneinfluss">
           <Explain title="Warum K₁ die Festigkeit mindert">
             Große Querschnitte lassen sich beim Vergüten oder Härten weniger gut durchhärten. Die Festigkeitswerte aus DIN 743-3
@@ -276,7 +286,7 @@ function QuerschnittKarte(props: {
           <Uebersicht p={p} q={q} />
           <div className="fold-actions">
             <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
-              <Icon name="edit" /> Schritte anzeigen und bearbeiten
+              <Icon name="oeffnen" /> Öffnen
             </button>
             <button onClick={() => props.onMove(-1)} disabled={props.first} title="Nach oben verschieben"><Icon name="up" /> Nach oben</button>
             <button onClick={() => props.onMove(1)} disabled={props.last} title="Nach unten verschieben"><Icon name="down" /> Nach unten</button>

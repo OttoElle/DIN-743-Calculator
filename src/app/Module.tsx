@@ -187,8 +187,8 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
         <div className="qs-status">
           {m.key === 'nachweis' && <NachweisBadge p={p} />}
           {da ? (
-            <a className="button" href={href(p.id, m.key)} title={`${m.titel} bearbeiten`}>
-              <Icon name="edit" /> Bearbeiten
+            <a className="button" href={href(p.id, m.key)}>
+              <Icon name="oeffnen" /> Öffnen
             </a>
           ) : m.key === 'entwurf' ? (
             <button onClick={() => anlegen({ entwurf: neuerEntwurf() })}>
@@ -196,14 +196,14 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
             </button>
           ) : (
             <>
+              <button onClick={() => anlegen(gestaltungAnlegen(p, true))}>
+                <Icon name="plus" /> Leer beginnen
+              </button>
               {p.entwurf && (
                 <button onClick={() => anlegen(gestaltungAnlegen(p, false))} title="Abschnitte aus Lagern, Lasten und d′ vorschlagen">
-                  <Icon name="plus" /> Aus Entwurf
+                  <Icon name="plus" /> Vorschlag aus Entwurf
                 </button>
               )}
-              <button onClick={() => anlegen(gestaltungAnlegen(p, true))}>
-                <Icon name="plus" /> Leer
-              </button>
             </>
           )}
         </div>
