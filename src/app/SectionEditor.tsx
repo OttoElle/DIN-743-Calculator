@@ -7,7 +7,7 @@ import { NotchSketch } from './Sketch';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { berechne, mittelAmplitude, pruefeEingaben, werkstoff, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { berechne, entwurfsLasten, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { Checkbox, NumberField, SelectField } from './ui';
 
@@ -302,23 +302,47 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
         Bei einer drehenden Welle mit ruhender Querkraft (z. B. Zahnkraft) ist das Biegemoment eine Umlaufbiegung, also eine reine
         Wechselbelastung.
       </Explain>
-      <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} />
-      {p.art === 'welle' ? (
-        <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} />
-      ) : (
-        <p className="hint">Achse: Torsion wird nicht berücksichtigt.</p>
+      {p.entwurf && (
+        <SelectField
+          label="Herkunft der Lasten"
+          value={q.lastQuelle}
+          options={[
+            { value: 'entwurf', label: 'aus dem Entwurf an der Stelle x' },
+            { value: 'eigen', label: 'eigene Werte' },
+          ]}
+          onChange={(lastQuelle) =>
+            // beim Wechsel auf eigene Werte die aktuellen Entwurfswerte als Startwerte übernehmen
+            set(lastQuelle === 'eigen' ? { lastQuelle, lasten: wirksam(p, q).lasten, stossfaktor: wirksam(p, q).stossfaktor } : { lastQuelle })
+          }
+          hint="Aus dem Entwurf: Mb, Mt und F werden an der Lage x des Querschnitts abgelesen, mit KA multipliziert und ändern sich mit, wenn du den Entwurf änderst. Eigene Werte: Eingabe von Hand, ausgehend von den zuletzt übernommenen Werten."
+        />
       )}
-      <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} />
+      {!p.entwurf && q.lastQuelle === 'entwurf' && (
+        <p className="warn-box">Der Entwurf dieser Welle wurde gelöscht. Es gelten die zuletzt eingegebenen eigenen Werte.</p>
+      )}
+      {p.entwurf && q.lastQuelle === 'entwurf' ? (
+        <EntwurfsLastenAnzeige p={p} q={q} />
+      ) : (
+        <>
+          <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} />
+          {p.art === 'welle' ? (
+            <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} />
+          ) : (
+            <p className="hint">Achse: Torsion wird nicht berücksichtigt.</p>
+          )}
+          <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} />
+        </>
+      )}
 
       <h3>Maximalbelastung und Beanspruchungsfall</h3>
       <div className="grid">
-        <NumberField
+        {!(p.entwurf && q.lastQuelle === 'entwurf') && <NumberField
           label="Faktor für Maximalbelastung"
           value={q.stossfaktor}
           min={1}
           onChange={(stossfaktor) => set({ stossfaktor })}
           hint="Maximalwert = Faktor · (|Mittelwert| + Amplitude), z. B. Anfahr- oder Stoßfaktor. Er geht in den Nachweis gegen bleibende Verformung ein."
-        />
+        />}
         <SelectField
           label="Beanspruchungsfall"
           value={q.lastfall}
@@ -332,6 +356,43 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
       </div>
       <AbgeleitetLast p={p} q={q} />
     </>
+  );
+}
+
+function EntwurfsLastenAnzeige({ p, q }: { p: Projekt; q: Querschnitt }) {
+  const r = entwurfsLasten(p, q.x);
+  if ('fehler' in r) return <p className="warn-box">{r.fehler}</p>;
+  const e = p.entwurf!;
+  const zeile = (titel: string, l: LastEingabe, einheit: string) => {
+    const v = VERLAEUFE.find((x) => x.v === l.verlauf)?.label ?? l.verlauf;
+    return (
+      <tr>
+        <td>{titel}</td>
+        <td className="num">{l.verlauf === 'keine' ? '0' : fmt(l.wert, 1)} {einheit}</td>
+        <td>{l.verlauf === 'keine' ? 'keine' : v}</td>
+      </tr>
+    );
+  };
+  return (
+    <div className="source-box">
+      <div>
+        Aus dem Entwurf an x = {fmt(q.x)} mm, Nennwerte mal K<sub>A</sub> = {fmt(e.KA)}
+        {' '}(M<sub>b</sub> = {fmt(r.schnitt.Mb, 1)} Nm, T = {fmt(Math.abs(r.schnitt.T), 1)} Nm, N = {fmt(r.schnitt.N, 0)} N):
+      </div>
+      <table>
+        <tbody>
+          {zeile('Biegemoment Mb', r.lasten.Mb, 'Nm')}
+          {p.art === 'welle' && zeile('Torsionsmoment Mt', r.lasten.Mt, 'Nm')}
+          {zeile('Längskraft F', r.lasten.F, 'N')}
+          <tr>
+            <td>Faktor Maximalbelastung</td>
+            <td className="num">{fmt(r.stossfaktor)}</td>
+            <td />
+          </tr>
+        </tbody>
+      </table>
+      <p className="hint">Liegt x genau an einer Last, gilt der ungünstigere Wert links oder rechts davon.</p>
+    </div>
   );
 }
 

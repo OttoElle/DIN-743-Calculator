@@ -6,8 +6,11 @@ import { Icon } from './Icons';
 import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
-import { berechne, mittelAmplitude, werkstoff, type Projekt, type Querschnitt } from './model';
+import { berechne, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
+import { zahnkraefte } from '../core';
+import { entwurfKennwerte, RichtdurchmesserText, Verlaeufe } from './EntwurfView';
+import { loeseEntwurf } from './model';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -53,7 +56,9 @@ function adkFormel(r: CrossSectionResult, l: LoadType): ReactNode {
   return <>{n(dfk, 1)} · {n(c.a, 1)} / ({n(c.a, 1)} − ({n(mv, 1)}))</>;
 }
 
-function Querschnittsbericht({ p, q, nr }: { p: Projekt; q: Querschnitt; nr: number }) {
+function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnitt; nr: number }) {
+  const q = wirksam(p, qEingabe);
+  const ausEntwurf = q.lastQuelle === 'entwurf' && !!p.entwurf && q !== qEingabe;
   const { result: r, fehler } = berechne(p, q);
   const w = werkstoff(p);
   const kopf = (
@@ -108,6 +113,7 @@ function Querschnittsbericht({ p, q, nr }: { p: Projekt; q: Querschnitt; nr: num
                     </tr>
                   );
                 })}
+              {ausEntwurf && <tr><td>Herkunft der Lasten</td><td>Entwurf an x = {n(q.x, 1)} mm, K<sub>A</sub> = {n(p.entwurf!.KA)}</td></tr>}
               <tr><td>Faktor Maximalbelastung</td><td>{n(q.stossfaktor)}</td></tr>
               <tr><td>Beanspruchungsfall</td><td>Fall {q.lastfall}</td></tr>
             </tbody>
@@ -330,6 +336,8 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
           </tbody>
         </table>
 
+        {p.entwurf && <EntwurfBericht p={p} />}
+
         <h2 className="r-h2">Übersicht</h2>
         <table className="r-overview">
           <thead>
@@ -374,5 +382,49 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
         </footer>
       </article>
     </div>
+  );
+}
+
+function EntwurfBericht({ p }: { p: Projekt }) {
+  const e = p.entwurf!;
+  const { ergebnis, fehler } = loeseEntwurf(e);
+  return (
+    <section className="r-section">
+      <h2 className="r-h2">Entwurf: Lager, Lasten und Schnittgrößen</h2>
+      {!ergebnis ? (
+        <p className="r-muted">Nicht berechnet: {fehler}</p>
+      ) : (
+        <>
+          <table className="r-kv">
+            <tbody>
+              <tr><td>Lagerung</td><td>A bei x = {n(e.xA)} mm, B bei x = {n(e.xB)} mm, Festlager {e.festlager}</td></tr>
+              {e.lasten.map((l) => (
+                <tr key={l.id}>
+                  <td>{l.name}</td>
+                  <td>
+                    x = {n(l.x)} mm;{' '}
+                    {l.art === 'zahnrad' ? (() => {
+                      const z = zahnkraefte(l);
+                      return <>Zahnrad d = {n(l.d)} mm, β = {n(l.beta)}°, α<sub>n</sub> = {n(l.alphaN)}°, {l.flanke === 'rechts' ? 'rechtssteigend' : 'linkssteigend'}, Eingriff bei φ = {n(l.phi)}°, T = {n(l.T)} Nm: F<sub>t</sub> = {n(z.Ft, 0)} N, F<sub>r</sub> = {n(z.Fr, 0)} N, F<sub>a</sub> = {n(z.Fa, 0)} N</>;
+                    })() : l.art === 'kraft' ? (
+                      <>F<sub>y</sub> = {n(l.Fy)} N, F<sub>z</sub> = {n(l.Fz)} N, F<sub>a</sub> = {n(l.Fa)} N{l.r > 0 && <> (Hebel {n(l.r)} mm bei φ = {n(l.phi)}°)</>}</>
+                    ) : (
+                      <>Drehmoment T = {n(l.T)} Nm</>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              <tr><td>Faktoren</td><td>K<sub>A</sub> = {n(e.KA)}, Maximalbelastung {n(e.stossfaktor)}, Torsion {e.mtVerlauf}</td></tr>
+              {(['A', 'B'] as const).map((k) => (
+                <tr key={k}><td>Lagerkraft {k} (Nennwert)</td><td>F<sub>y</sub> = {n(ergebnis.lager[k].y, 0)} N, F<sub>z</sub> = {n(ergebnis.lager[k].z, 0)} N, radial {n(ergebnis.lager[k].radial, 0)} N, axial {n(ergebnis.lager[k].axial, 0)} N</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {ergebnis.hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}
+          <Verlaeufe p={p} e={e} erg={ergebnis} />
+          <RichtdurchmesserText p={p} e={e} kw={entwurfKennwerte(p, e, ergebnis)} />
+        </>
+      )}
+    </section>
   );
 }

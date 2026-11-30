@@ -3,10 +3,11 @@ import { Icon } from './Icons';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
+import { EntwurfKarte } from './EntwurfView';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, exportiere, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, type Projekt, type Querschnitt } from './model';
+import { berechne, exportiere, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
@@ -38,7 +39,7 @@ export function ProjectView(props: {
 
   const addQuerschnitt = () => {
     const last = p.querschnitte[p.querschnitte.length - 1];
-    const q = neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40);
+    const q = { ...neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40), ...(p.entwurf ? { lastQuelle: 'entwurf' as const } : {}) };
     set({ querschnitte: [...p.querschnitte, q] });
     setWelleOffen(false);
     zeige(q.id, 'bearbeiten', true);
@@ -222,6 +223,8 @@ export function ProjectView(props: {
         )}
       </section>
 
+      <EntwurfKarte p={p} set={set} />
+
       {p.querschnitte.length > 0 && (
         <Explain title="Welche Querschnitte nachzuweisen sind">
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
@@ -328,7 +331,8 @@ function QuerschnittKarte(props: {
   );
 }
 
-function Uebersicht({ p, q }: { p: Projekt; q: Querschnitt }) {
+function Uebersicht({ p, q: qEingabe }: { p: Projekt; q: Querschnitt }) {
+  const q = wirksam(p, qEingabe);
   const n = q.notch;
   const { result, fehler } = berechne(p, q);
   const masse: string[] = [`d = ${fmt(q.d)} mm`];
@@ -348,7 +352,7 @@ function Uebersicht({ p, q }: { p: Projekt; q: Querschnitt }) {
   const items: [string, string][] = [
     [SCHRITTE[0], `${kerbLabel(n.kind)}; ${masse.join(', ')}`],
     [SCHRITTE[1], `Rz = ${fmt(q.oberflaeche.Rz)} µm`],
-    [SCHRITTE[2], lasten.length ? `${lasten.join('; ')}; Fall ${q.lastfall}${q.stossfaktor !== 1 ? `, Faktor Maximalbelastung ${fmt(q.stossfaktor)}` : ''}` : 'keine Lasten'],
+    [SCHRITTE[2], (q.lastQuelle === 'entwurf' && p.entwurf ? 'aus Entwurf: ' : '') + (lasten.length ? `${lasten.join('; ')}; Fall ${q.lastfall}${q.stossfaktor !== 1 ? `, Faktor Maximalbelastung ${fmt(q.stossfaktor)}` : ''}` : 'keine Lasten')],
     [
       SCHRITTE[3],
       result && !fehler

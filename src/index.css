@@ -359,3 +359,14 @@ th { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.72rem; }
 .footer { font-size: 0.75rem; }
 .fold > .fold-head { width: 100%; }
 th.num { font-family: inherit; font-size: 0.72rem; }
+
+/* Entwurf */
+.entwurf-last { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.75rem 0.1rem; margin-bottom: 0.6rem; background: var(--surface); }
+.entwurf-last-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+.entwurf-last-name { flex: 1; font-weight: 600; max-width: 320px; }
+.entwurf-last-head .danger { margin-left: auto; }
+.entwurf-last > .hint { margin: -0.4rem 0 0.6rem; font-family: var(--mono); font-size: 0.8rem; }
+.verlaeufe { margin: 0.5rem 0; }
+.verlaeufe svg { width: 100%; height: auto; display: block; font-family: inherit; }
+.warn-box { background: var(--warn-soft); color: var(--warn); border-radius: var(--radius); padding: 0.5rem 0.75rem; font-size: 0.88rem; }
+.source-box { background: var(--accent-soft); border-radius: var(--radius); padding: 0.6rem 0.75rem; font-size: 0.88rem; margin: 0.5rem 0 0.75rem; }

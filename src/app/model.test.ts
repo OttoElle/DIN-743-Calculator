@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importiere, migriereProjekt } from './model';
+import { entwurfsLasten, importiere, lastFehler, migriereProjekt, wirksam } from './model';
 
 /** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
 const v1Projekt = {
@@ -69,5 +69,46 @@ describe('Migration auf Datenmodell v2', () => {
 
   it('lehnt fremde Dateien ab', () => {
     expect(() => importiere('{"foo":1}')).toThrow();
+  });
+});
+
+describe('Lasten aus dem Entwurf', () => {
+  const p = {
+    ...migriereProjekt(v1Projekt),
+    entwurf: {
+      xA: 0,
+      xB: 200,
+      festlager: 'A' as const,
+      KA: 1.5,
+      stossfaktor: 2,
+      mtVerlauf: 'schwellend' as const,
+      SD: 4,
+      lasten: [
+        { id: 'k', art: 'moment' as const, name: 'Kupplung', x: -50, T: 100 },
+        { id: 'f', art: 'kraft' as const, name: 'Kraft', x: 100, Fy: 1000, Fz: 0, Fa: 0, r: 0, phi: 0 },
+        { id: 'm', art: 'moment' as const, name: 'Abtrieb', x: 100, T: -100 },
+      ],
+    },
+  };
+
+  it('liest Mb, Mt und F an der Stelle x ab und multipliziert mit KA', () => {
+    const r = entwurfsLasten(p, 50);
+    if ('fehler' in r) throw new Error(r.fehler);
+    expect(r.lasten.Mb.verlauf).toBe('umlaufend');
+    expect(r.lasten.Mb.wert).toBeCloseTo(1.5 * 25, 6);
+    expect(r.lasten.Mt).toMatchObject({ verlauf: 'schwellend' });
+    expect(r.lasten.Mt.wert).toBeCloseTo(150, 6);
+    expect(r.lasten.F.verlauf).toBe('keine');
+    expect(r.stossfaktor).toBe(2);
+  });
+
+  it('nutzt die Entwurfslasten nur bei gewählter Herkunft und meldet fehlendes x', () => {
+    const q = { ...p.querschnitte[0], lastQuelle: 'entwurf' as const, x: 50 };
+    expect(wirksam(p, q).lasten.Mb.wert).toBeCloseTo(37.5, 6);
+    expect(wirksam(p, { ...q, lastQuelle: 'eigen' }).lasten.Mb.wert).toBe(250);
+    expect(lastFehler(p, { ...q, x: undefined })).toMatch(/Lage x/);
+    // ohne Entwurf gelten die eigenen Werte
+    expect(wirksam({ ...p, entwurf: undefined }, q).lasten.Mb.wert).toBe(250);
+    expect(lastFehler({ ...p, entwurf: undefined }, q)).toBeUndefined();
   });
 });
