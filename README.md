@@ -13,7 +13,7 @@ Querschnitte, und die App führt Schritt für Schritt durch den Nachweis.
 
 - [x] **Rechenkern** (`src/core`) mit Tests gegen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07
 - [x] Oberfläche mit Projekt- und Querschnittsverwaltung (Speicherung im Browser, JSON-Export/-Import)
-- [x] Hilfen: Skizzen der Kerbformen, Diagramme aus den Normformeln, Erklärungen (umschaltbar ausführlich/kompakt)
+- [x] Hilfen: Skizzen der Kerbformen, Diagramme aus den Normformeln, Erklärungen hinter ⓘ-Symbolen, Diagramme anfangs aufgeklappt
 - [x] Druckbarer Nachweis (Bericht mit Rechengang, Druck bzw. PDF über den Browser)
 
 ## Rechenkern

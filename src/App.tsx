@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
-import { HelpProvider, HelpToggle } from './app/help';
 import { importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
 import { ProjectView } from './app/ProjectView';
 import { Report } from './app/Report';
@@ -25,9 +24,7 @@ function useRoute(): [{ pid?: string; qid?: string; bericht?: boolean }, (pid?: 
 
 export default function App() {
   return (
-    <HelpProvider>
-      <AppInner />
-    </HelpProvider>
+    <AppInner />
   );
 }
 
@@ -80,7 +77,6 @@ function AppInner() {
             </>
           )}
         </nav>
-        <HelpToggle />
       </header>
 
       <main className="content">
