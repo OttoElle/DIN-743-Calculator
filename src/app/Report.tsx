@@ -329,7 +329,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
       <article className="report">
         <header className="r-header">
           <div>
-            <div className="r-muted">ShaftCheck · Festigkeitsnachweis nach DIN 743</div>
+            <div className="r-muted">ShaftCheck · Berechnungsbericht</div>
             <h1 className="r-h1">{p.name}</h1>
             {p.bemerkung && <div>{p.bemerkung}</div>}
           </div>
@@ -416,15 +416,15 @@ function GestaltungBericht({ p }: { p: Projekt }) {
       <WellenSkizze p={p} g={g} ks={ks} duenn={zuDuenn(g, dStrich)} dStrich={dStrich} />
       <table className="r-overview">
         <thead>
-          <tr><th>Abschnitt</th><th>Art</th><th>x in mm</th><th>d in mm</th><th>Übergang nach rechts</th></tr>
+          <tr><th>Abschnitt</th><th>Art</th><th className="num">x in mm</th><th className="num">d in mm</th><th>Übergang nach rechts</th></tr>
         </thead>
         <tbody>
           {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1 }, i) => (
             <tr key={a.id}>
               <td>{a.name}</td>
               <td>{ART_LABEL[a.art]}</td>
-              <td>{n(x0)} … {n(x1)}</td>
-              <td>{n(a.d)}</td>
+              <td className="num">{n(x0)} … {n(x1)}</td>
+              <td className="num">{n(a.d)}</td>
               <td>{i === g.abschnitte.length - 1 ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>
             </tr>
           ))}
@@ -442,11 +442,11 @@ function GestaltungBericht({ p }: { p: Projekt }) {
       {ks.length > 0 && (
         <table className="r-overview" style={{ marginTop: '1rem' }}>
           <thead>
-            <tr><th>Nr.</th><th>Kerbstelle</th><th>Kerbform</th><th>x in mm</th><th>d in mm</th><th>d<sub>i</sub> in mm</th></tr>
+            <tr><th>Nr.</th><th>Kerbstelle</th><th>Kerbform</th><th className="num">x in mm</th><th className="num">d in mm</th><th className="num">d<sub>i</sub> in mm</th></tr>
           </thead>
           <tbody>
             {ks.map((k, i) => (
-              <tr key={k.id}><td>K{i + 1}</td><td>{k.name}</td><td>{kerbLabel(k.notch.kind)}</td><td>{n(k.x)}</td><td>{n(k.d)}</td><td>{k.di > 0 ? n(k.di) : '–'}</td></tr>
+              <tr key={k.id}><td>K{i + 1}</td><td>{k.name}</td><td>{kerbLabel(k.notch.kind)}</td><td className="num">{n(k.x)}</td><td className="num">{n(k.d)}</td><td className="num">{k.di > 0 ? n(k.di) : '–'}</td></tr>
             ))}
           </tbody>
         </table>
@@ -543,15 +543,15 @@ function BetriebBericht({ p }: { p: Projekt }) {
       {a && (
         <table className="r-overview">
           <thead>
-            <tr><th>Stufe</th><th>Lastfaktor</th><th>n<sub>i</sub></th><th>berücksichtigt</th></tr>
+            <tr><th>Stufe</th><th className="num">Lastfaktor</th><th className="num">n<sub>i</sub></th><th className="num">berücksichtigt</th></tr>
           </thead>
           <tbody>
             {[...b.stufen].filter((s) => s.faktor > 0 && s.n > 0).sort((x, y) => y.faktor - x.faktor).map((s, i) => (
               <tr key={i}>
                 <td>{i + 1}</td>
-                <td>{n(s.faktor)}</td>
-                <td>{fmtN(s.n)}</td>
-                <td>{fmtN(a.stufen[i]?.n ?? 0)}</td>
+                <td className="num">{n(s.faktor)}</td>
+                <td className="num">{fmtN(s.n)}</td>
+                <td className="num">{fmtN(a.stufen[i]?.n ?? 0)}</td>
               </tr>
             ))}
           </tbody>

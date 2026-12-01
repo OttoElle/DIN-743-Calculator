@@ -23,7 +23,8 @@ import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lager
 import type { Projekt } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
-import { Badge, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { ANORDNUNG_BILD, LAGER_BILD } from './Bilder';
 
 /** Verunreinigungsbeiwert eC als Auswahltabelle */
 export const EC_TABELLE: Wertetabelle = {
@@ -85,10 +86,10 @@ function LagerEingabe(props: {
           </button>
         )}
       </div>
-      <SelectField
+      <BildWahl
         label="Bauart"
         value={l.bauart}
-        options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b] }))}
+        options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b], bild: LAGER_BILD[b] }))}
         onChange={(bauart) => set({ bauart, ...(bauart === 'schraegkugel' && l.alpha === undefined ? { alpha: 40 } : {}) })}
       />
       <Field label="Kurzzeichen" hint="Nur zur Dokumentation, z. B. 6208, 7208 B, NU 208, 30208, 22208 E.">
@@ -161,10 +162,11 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
 
         <h3>Lagerung und Lasten</h3>
         <div className="grid three">
-          <SelectField
+          <BildWahl
             label="Anordnung"
             value={l.anordnung}
-            options={(['festlos', 'O', 'X'] as const).map((a) => ({ value: a, label: ANORDNUNG_NAME[a] }))}
+            breit
+            options={(['festlos', 'O', 'X'] as const).map((a) => ({ value: a, label: ANORDNUNG_NAME[a], bild: ANORDNUNG_BILD[a] }))}
             onChange={(anordnung) => setL({ anordnung })}
             standard={std('lagerung.anordnung', l.anordnung)}
             hint="Fest-/Loslagerung: Das Festlager nimmt die ganze Axialkraft auf. Angestellt (O oder X): zwei Schrägkugel- oder Kegelrollenlager stützen sich gegenseitig; ihre inneren Axialkräfte werden berücksichtigt. In O-Anordnung stützt Lager A die Welle gegen +x, in X-Anordnung Lager B."
@@ -369,8 +371,8 @@ function LagerTabelle({ l, r }: { l: Lagerauslegung; r: NonNullable<ReturnType<t
         <thead>
           <tr>
             <th />
-            <th>Lager A{l.A.bezeichnung && ` (${l.A.bezeichnung})`}</th>
-            <th>Lager B{l.B.bezeichnung && ` (${l.B.bezeichnung})`}</th>
+            <th className="num">Lager A{l.A.bezeichnung && ` (${l.A.bezeichnung})`}</th>
+            <th className="num">Lager B{l.B.bezeichnung && ` (${l.B.bezeichnung})`}</th>
           </tr>
         </thead>
         <tbody>
@@ -468,8 +470,8 @@ function Vorauswahl({ p }: { p: Projekt }) {
           <thead>
             <tr>
               <th />
-              <th>Lager A</th>
-              <th>Lager B</th>
+              <th className="num">Lager A</th>
+              <th className="num">Lager B</th>
             </tr>
           </thead>
           <tbody>

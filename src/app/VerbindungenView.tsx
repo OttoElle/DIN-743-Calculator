@@ -23,7 +23,8 @@ import { Explain } from './help';
 import { Icon } from './Icons';
 import type { Projekt } from './model';
 import { ART_NAME, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Badge, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
 const LAGE = [
   { value: 0, label: 'vorn (a0/ltr = 0)' },
@@ -75,12 +76,12 @@ function ErgebnisTabelle({ r }: { r: NonNullable<VerbindungsErgebnis['r']> }) {
         <thead>
           <tr>
             <th />
-            <th>p<sub>eq</sub></th>
-            <th>f<sub>W</sub>·p<sub>zul</sub></th>
-            <th>S<sub>eq</sub></th>
-            <th>p<sub>max</sub></th>
-            <th>f<sub>L</sub>·p<sub>zul</sub></th>
-            <th>S<sub>max</sub></th>
+            <th className="num">p<sub>eq</sub></th>
+            <th className="num">f<sub>W</sub>·p<sub>zul</sub></th>
+            <th className="num">S<sub>eq</sub></th>
+            <th className="num">p<sub>max</sub></th>
+            <th className="num">f<sub>L</sub>·p<sub>zul</sub></th>
+            <th className="num">S<sub>max</sub></th>
             <th />
           </tr>
         </thead>
@@ -180,15 +181,15 @@ function VerbindungKarte(props: {
           </div>
         </div>
 
+        <BildWahl
+          label="Art"
+          value={v.art}
+          options={(Object.keys(ART_NAME) as VerbindungsArt[]).map((a) => ({ value: a, label: ART_NAME[a], bild: VERBINDUNG_BILD[a] }))}
+          onChange={(art) => set({ art, elementId: undefined, d, l })}
+          hint={el ? 'Ein Wechsel der Art löst die Verknüpfung mit der Gestaltung; danach kann die neue Art übernommen werden.' : undefined}
+        />
         <div className="grid three">
           <Field label="Name">{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>
-          <SelectField
-            label="Art"
-            value={v.art}
-            options={(Object.keys(ART_NAME) as VerbindungsArt[]).map((a) => ({ value: a, label: ART_NAME[a] }))}
-            onChange={(art) => set({ art, elementId: undefined, d, l })}
-            hint={el ? 'Ein Wechsel der Art löst die Verknüpfung mit der Gestaltung; danach kann die neue Art übernommen werden.' : undefined}
-          />
           {lasten.length > 0 && (
             <SelectField
               label="Sitz an der Last"
@@ -236,13 +237,14 @@ function VerbindungKarte(props: {
                 ]}
                 onChange={(anzahl) => setGeo({ anzahl })}
               />
-              <SelectField
+              <BildWahl
                 label="Passfederform"
                 value={v.form}
+                breit
                 options={[
-                  { value: 'A', label: 'rundstirnig (A, E, C)' },
-                  { value: 'B', label: 'geradstirnig (B, D, F)' },
-                  { value: 'AB', label: 'kombiniert (AB)' },
+                  { value: 'A', label: 'rundstirnig (A, E, C)', bild: PASSFEDER_BILD.A },
+                  { value: 'B', label: 'geradstirnig (B, D, F)', bild: PASSFEDER_BILD.B },
+                  { value: 'AB', label: 'kombiniert (AB)', bild: PASSFEDER_BILD.AB },
                 ]}
                 onChange={(form) => set({ form })}
                 hint="Nur der prismatische Teil trägt: rundstirnig ltr = l − b, geradstirnig ltr = l, kombiniert ltr = l − b/2."
@@ -426,6 +428,17 @@ const HAFT_TABELLE: Wertetabelle = {
   zeilen: HAFTBEIWERTE.map((h) => ({ label: h.text, sub: h.gruppe, werte: [h.nu] })),
   hinweis: 'Richtwerte auf der sicheren Seite. Bei Längspressverbänden gilt beim Einpressen der höhere Haftbeiwert für Lösen (Tabelle 3).',
 };
+const PROFIL_S_TABELLE: Wertetabelle = {
+  titel: 'Sicherheit für die zulässige Flankenpressung',
+  quelle: 'Roloff/Matek, TB 12-1 b',
+  ecke: 'Belastung',
+  spalten: [{ label: 'Stahl, GS', sub: 'pzul = Re/S' }, { label: 'GJL', sub: 'pzul = Rm/S' }],
+  zeilen: [
+    { label: 'einseitig, stoßfrei', werte: [[1.3, 1.5], [1.7, 1.8]] },
+    { label: 'wechselnd, stoßhaft', werte: [[2.7, 3.6], [3.4, 4]] },
+  ],
+  hinweis: 'Für eine unbelastet verschiebbare Nabe S um den Faktor 3 erhöhen, für eine unter Last verschiebbare um den Faktor 6 (GJL 12).',
+};
 const TEMP_TABELLE: Wertetabelle = {
   titel: 'Größte Fügetemperatur des Außenteils',
   quelle: 'DIN 7190-1, Tabelle 8',
@@ -540,12 +553,13 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
 
       <h3>Fügen</h3>
       <div className="grid three">
-        <SelectField
+        <BildWahl
           label="Fügeart"
           value={pv.fuegeart}
+          breit
           options={[
-            { value: 'quer', label: 'Querpressverband (Schrumpfen)' },
-            { value: 'laengs', label: 'Längspressverband (Einpressen)' },
+            { value: 'quer', label: 'Querpressverband (Schrumpfen)', bild: FUEGE_BILD.quer },
+            { value: 'laengs', label: 'Längspressverband (Einpressen)', bild: FUEGE_BILD.laengs },
           ]}
           onChange={(fuegeart) => setP({ fuegeart })}
         />
@@ -574,9 +588,9 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
               <thead>
                 <tr>
                   <th />
-                  <th>Übermaß U in µm</th>
-                  <th>wirksam U<sub>w</sub> in µm</th>
-                  <th>Fugendruck p in N/mm²</th>
+                  <th className="num">Übermaß U in µm</th>
+                  <th className="num">wirksam U<sub>w</sub> in µm</th>
+                  <th className="num">Fugendruck p in N/mm²</th>
                   <th>Nabe</th>
                 </tr>
               </thead>
@@ -646,12 +660,13 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
     <>
       <h3>Profil und Werkstoff</h3>
       <div className="grid three">
-        <SelectField
+        <BildWahl
           label="Profil"
           value={pw.profil}
+          breit
           options={[
-            { value: 'zahnwelle', label: 'Zahnwelle DIN 5480' },
-            { value: 'keilwelle', label: 'Keilwelle DIN ISO 14' },
+            { value: 'zahnwelle', label: 'Zahnwelle DIN 5480', bild: PROFIL_BILD.zahnwelle },
+            { value: 'keilwelle', label: 'Keilwelle DIN ISO 14', bild: PROFIL_BILD.keilwelle },
           ]}
           onChange={(profil) => setW({ profil })}
         />
@@ -673,13 +688,14 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
           </>
         )}
         <Field label="Nabenwerkstoff">{(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}</Field>
-        <NumberField label={<>Streckgrenze Nabe R<sub>e</sub></>} unit="N/mm²" value={v.nabe.R} min={0} onChange={(R) => set({ nabe: { ...v.nabe, R } })} hint="Die Welle nimmt die Streckgrenze aus den Wellendaten; maßgebend ist der schwächere Werkstoff." />
+        <NumberField label={<>Streckgrenze Nabe R<sub>e</sub></>} unit="N/mm²" value={v.nabe.R} min={0} onChange={(R) => set({ nabe: { ...v.nabe, R } })} hint="Bei GJL die Zugfestigkeit Rm eintragen. Die Welle nimmt die Streckgrenze aus den Wellendaten; maßgebend ist der schwächere Werkstoff." />
         <NumberField
           label="Sicherheit S"
           value={pw.S}
           min={1}
           onChange={(S) => setW({ S })}
-          hint="pzul = Re/S des schwächeren Werkstoffs. Richtwerte stehen im Roloff/Matek-Tabellenbuch (TB 12-1)."
+          tabelle={PROFIL_S_TABELLE}
+          hint="pzul = Re/S des schwächeren Werkstoffs (Nabe aus GJL: Rm/S). Wechselt das Drehmoment die Richtung oder treten Stöße auf, gelten deutlich höhere Werte."
         />
       </div>
 

@@ -4,6 +4,7 @@ import { K1, type LoadType, type Notch } from '../core';
 import { GroessenDiagramm, HaighDiagramm, KerbDiagramm, RauheitDiagramm } from './Diagrams';
 import { Collapsible, Explain } from './help';
 import { NotchSketch } from './Sketch';
+import { KERB_BILD } from './Bilder';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
@@ -277,7 +278,8 @@ function GeometrieEigen({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: S
               set({ notch: neu, standard: { ...ohne(q.standard, ['notch.kind']), ...eintraege({ notch: neu }, pfade) } });
             }}
           >
-            {k.label}
+            {KERB_BILD[k.kind]}
+            <span>{k.label}</span>
           </button>
         ))}
       </div>

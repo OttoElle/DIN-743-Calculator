@@ -1,11 +1,19 @@
 import { Explain } from './help';
 
-/** Geltungsbereich von DIN 743 und Grenzen dieses Tools (Startseite) */
+/** Umfang des Tools, Geltungsbereich der Normen und Grenzen (Startseite) */
 export function Geltungsbereich() {
   return (
-    <Explain title="Wofür DIN 743 gilt und was das Tool nicht abdeckt">
+    <Explain title="Was das Tool rechnet, wofür die Normen gelten und was es nicht abdeckt">
       <div className="geltung">
-        <h4>DIN 743 (Teile 1 bis 3)</h4>
+        <h4>Umfang</h4>
+        <ul>
+          <li>Entwurf: Lager, Lasten, Schnittgrößen und Richtdurchmesser d′ nach Roloff/Matek.</li>
+          <li>Gestaltung: Wellenabschnitte, Übergänge, Elemente und Kerbstellen.</li>
+          <li>Festigkeitsnachweis nach DIN 743-1 bis -3, Zeit- und Betriebsfestigkeit nach DIN 743-4.</li>
+          <li>Wälzlager: Lebensdauer nach DIN ISO 281 (auch modifiziert) und statische Tragsicherheit nach DIN ISO 76.</li>
+          <li>Welle-Nabe-Verbindungen: Passfeder nach DIN 6892 (Methode B), Pressverband nach DIN 7190-1 mit ISO-Passungen nach DIN EN ISO 286, Profilwellen (DIN ISO 14, DIN 5480) nach Roloff/Matek.</li>
+        </ul>
+        <h4>Geltungsbereich DIN 743</h4>
         <ul>
           <li>Nachweis von Wellen und Achsen gegen Dauerbruch und gegen bleibende Verformung, bei harter Randschicht auch gegen Anriss.</li>
           <li>Nur Stähle. Geschweißte Bauteile sind ausgeschlossen.</li>
@@ -17,7 +25,9 @@ export function Geltungsbereich() {
         </ul>
         <h4>Grenzen dieses Tools</h4>
         <ul>
-          <li>Kein Teil 4: keine Zeitfestigkeit und keine Lastkollektive, nur konstante (schädigungsäquivalente) Amplituden.</li>
+          <li>Teil 4: ein gemeinsames Lastkollektiv für alle Querschnitte, mit Lastfaktoren relativ zur eingegebenen Last.</li>
+          <li>Wälzlager: Katalogwerte (C, C<sub>0</sub>, C<sub>u</sub>, e, Y …) gibt man selbst ein; es gibt keine Lagerdatenbank.</li>
+          <li>Profilwellen nur über die mittlere Flankenpressung, nicht nach DIN 5466. Polygonprofile und Kegelpressverbände fehlen.</li>
           <li>Gewinde gibt es in DIN 743 nicht. Das Tool rechnet sie ersatzweise als Rundnut im Kerndurchmesser, die Längsnut für ein Sicherungsblech als Passfedernut.</li>
           <li>Überlagerte Kerben (z. B. Passfedernut direkt am Absatz) und Absätze in Bohrungen deckt die Norm nicht ab. Das Tool weist nur darauf hin.</li>
           <li>Entwurf: statisch bestimmter Balken auf zwei Lagern, ohne Gewicht, Streckenlasten und Querkraftschub. Der Richtdurchmesser d′ nach Roloff/Matek ist nur ein Startwert.</li>

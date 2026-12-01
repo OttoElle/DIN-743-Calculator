@@ -73,7 +73,7 @@ export default function App() {
       <header className={projekt ? 'topbar no-print' : 'topbar gross no-print'}>
         <a className="brand" href="#/">
           <Logo hoehe={projekt ? 28 : 50} />
-          <span className="brand-sub">{projekt ? 'Wellen und Achsen nach DIN 743' : 'Entwurf, Gestaltung und Festigkeitsnachweis von Wellen und Achsen nach DIN 743'}</span>
+          <span className="brand-sub">{projekt ? 'Wellen und Achsen' : 'Entwurf, Gestaltung und Festigkeitsnachweis von Wellen und Achsen mit Lagern und Welle-Nabe-Verbindungen'}</span>
         </a>
         {projekt && <nav className="crumbs" aria-label="Pfad">
           <span>/</span>
@@ -151,7 +151,7 @@ export default function App() {
         )}
       </main>
       <footer className="footer no-print">
-        Berechnung nach DIN 743-1:2012-12, DIN 743-2:2012-12 und DIN 743-3:2024-07. Ohne Gewähr; die Ergebnisse ersetzen keine
+        Berechnung nach DIN 743-1 bis -4, DIN ISO 281, DIN ISO 76, DIN 6892, DIN 7190-1 und Roloff/Matek. Ohne Gewähr; die Ergebnisse ersetzen keine
         fachkundige Prüfung.
       </footer>
     </div>

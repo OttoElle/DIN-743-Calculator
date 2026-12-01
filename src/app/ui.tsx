@@ -77,7 +77,7 @@ function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; 
             <tr>
               <th>{t.ecke}</th>
               {t.spalten.map((s) => (
-                <th key={s.label}>
+                <th key={s.label} className="pick-col">
                   {s.label}
                   {s.sub && <div className="pick-sub">{s.sub}</div>}
                 </th>
@@ -213,6 +213,46 @@ export function SelectField<T extends string | number>(props: {
         </select>
       )}
     </Field>
+  );
+}
+
+/** Auswahl als Kacheln mit Prinzipskizze (statt einer Klappliste) */
+export function BildWahl<T extends string>(props: {
+  label: ReactNode;
+  value: T;
+  options: { value: T; label: string; bild: ReactNode; title?: string }[];
+  onChange: (v: T) => void;
+  hint?: ReactNode;
+  standard?: StandardMarke;
+  /** über die ganze Zeile des Rasters */
+  breit?: boolean;
+}) {
+  const { open, toggle, ref } = useInfo();
+  return (
+    <div className={['field', props.breit ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
+      <div className="field-label">
+        <span className="bild-label">{props.label}</span>
+        {props.hint && <InfoButton open={open} onClick={toggle} />}
+        <StandardTag marke={props.standard} />
+      </div>
+      <div className="bild-wahl" role="radiogroup">
+        {props.options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={o.value === props.value}
+            className={o.value === props.value ? 'bild-kachel active' : 'bild-kachel'}
+            title={o.title ?? o.label}
+            onClick={() => o.value !== props.value && props.onChange(o.value)}
+          >
+            {o.bild}
+            <span>{o.label}</span>
+          </button>
+        ))}
+      </div>
+      {props.hint && open && <p className="hint">{props.hint}</p>}
+    </div>
   );
 }
 
