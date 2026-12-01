@@ -1,3 +1,4 @@
+import type { Betrieb } from './kollektiv';
 /**
  * Gemeinsame Typen des Rechenkerns nach DIN 743-1 bis -3.
  *
@@ -111,6 +112,8 @@ export interface CrossSectionInput {
   loadCase: LoadCase;
   /** erforderliche Mindestsicherheit (Standard 1,2) */
   Smin?: number;
+  /** optional: Zeitfestigkeit oder Lastkollektiv nach DIN 743-4 */
+  betrieb?: Betrieb;
 }
 
 /** Hinweis oder Warnung zur Berechnung */

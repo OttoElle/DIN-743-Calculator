@@ -4,6 +4,7 @@
  */
 import { K1, K2, k1Equation } from './factors';
 import { notchFactors, sectionProperties, type NotchFactors, type SectionProperties } from './notch';
+import { nachweisTeil4, type Teil4Ergebnis } from './kollektiv';
 import type { CrossSectionInput, LoadType, Note } from './types';
 
 const LOADS: LoadType[] = ['zd', 'b', 't'];
@@ -151,6 +152,8 @@ export interface CrossSectionResult {
   SF: number;
   /** Sicherheit gegen Anriss bei harter Randschicht, DIN 743-1, Gl. (28) */
   SA?: number;
+  /** Nachweis nach DIN 743-4 (nur bei Zeitfestigkeit oder Lastkollektiv) */
+  teil4?: Teil4Ergebnis;
   Smin: number;
   ok: boolean;
   notes: Note[];
@@ -259,7 +262,25 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
   if (d < 7.5) notes.push({ level: 'info', text: 'd < 7,5 mm: Größeneinflussfaktoren werden zu 1 gesetzt.' });
   if (deff > 500) notes.push({ level: 'warn', text: 'deff > 500 mm: K1(deff) ist nur bis 500 mm angegeben (DIN 743-2, 6.2).' });
 
-  const ok = SD >= Smin && SF >= Smin && (SA === undefined || SA >= Smin);
+  let teil4: Teil4Ergebnis | undefined;
+  if (input.betrieb && input.betrieb.art !== 'dauer' && !ueberschritten) {
+    const b = input.betrieb;
+    {
+      const werte: Partial<Record<LoadType, { a: number; ADK: number }>> = {};
+      for (const l of LOADS) if (comps[l].adk) werte[l] = { a: comps[l].a, ADK: comps[l].adk!.ADK };
+      teil4 = nachweisTeil4(b, werte);
+      const p = b.parameter;
+      if (teil4.NL < p.NS) {
+        notes.push({ level: 'warn', text: `Lastspielzahl unter NS = ${p.NS.toExponential(0)}: außerhalb von DIN 743-4, die Zeitfestigkeit wird bei NS begrenzt. Statischen Nachweis beachten.` });
+      }
+      if (teil4.kollektiv && Math.abs(teil4.kollektiv.faktorMax - 1) > 1e-9) {
+        notes.push({ level: 'info', text: 'Die größte Kollektivstufe hat nicht den Lastfaktor 1; σa1 ist das entsprechende Vielfache der eingegebenen Amplitude.' });
+      }
+      if (p.DM < 0.3 || p.DM > 1) notes.push({ level: 'warn', text: 'Minersumme DM außerhalb 0,3 … 1 (DIN 743-4, 4.2.2.3).' });
+    }
+  }
+  const SErm = teil4 ? teil4.S : SD;
+  const ok = SErm >= Smin && SF >= Smin && (SA === undefined || SA >= Smin);
 
   return {
     section,
@@ -277,6 +298,7 @@ export function berechneQuerschnitt(input: CrossSectionInput): CrossSectionResul
     SD,
     SF,
     SA,
+    teil4,
     Smin,
     ok,
     notes,
