@@ -18,6 +18,7 @@ import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../c
 import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
 import { lagerItems } from './LagerView';
 import { PF_GRUPPE_NAME } from '../core';
+import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrGroessen, type Abschnitt } from '../core';
 import { rechneVerbindung, verbindungen, type PassfederVerbindung, type VerbindungsErgebnis } from './passfederModel';
 import { passfederItems, pressverbandItems, profilItems } from './VerbindungenView';
 import type { Derived } from './Derived';
@@ -451,7 +452,50 @@ function GestaltungBericht({ p }: { p: Projekt }) {
           </tbody>
         </table>
       )}
+      {g.abschnitte.filter((a) => a.art === 'dichtung').map((a) => (
+        <RwdrBericht key={a.id} a={a} n={p.drehzahl ?? 0} />
+      ))}
     </section>
+  );
+}
+
+/** Radial-Wellendichtring an einer Dichtungslauffläche (DIN 3760) */
+function RwdrBericht({ a, n: drehzahl }: { a: Abschnitt; n: number }) {
+  const r = a.rwdr ?? neueRwdrEingabe(a.d);
+  const titel = <h3 className="r-h3">{a.name}: Radial-Wellendichtring nach DIN 3760</h3>;
+  if (!rwdrGroessen(a.d).length)
+    return (
+      <>
+        {titel}
+        <p className="r-fazit fail">Für Ø{n(a.d)} mm gibt es keinen RWDR nach DIN 3760.</p>
+      </>
+    );
+  const e = pruefeRwdr(r, a.d, drehzahl, a.l);
+  const w = e.welle;
+  const ok = e.pruefungen.every((x) => x.ok);
+  return (
+    <>
+      {titel}
+      <table className="r-kv">
+        <tbody>
+          <tr><td>Dichtring</td><td>{rwdrBezeichnung(r.form, { d1: a.d, d2: r.d2, b: r.b }, r.werkstoff)}; drucklos zulässig v<sub>max</sub> ≈ {n(e.vmax, 1)} m/s bzw. n<sub>max</sub> ≈ {n(e.nmax, 0)} 1/min (Bild 3, abgelesen)</td></tr>
+          <tr><td>Betrieb</td><td>n = {n(drehzahl, 0)} 1/min, {RWDR_MEDIEN.find((m) => m.key === r.medium)?.name ?? r.medium} bei {n(r.temperatur, 0)} °C, Δp = {n(r.druck, 2)} bar{r.schmutz ? ', mit Schmutz' : ''}</td></tr>
+          {e.pruefungen.map((x) => (
+            <tr key={x.name}><td>{x.name}</td><td>{x.text} {x.ok ? (x.vorbehalt ? '(prüfen)' : '✓') : '✗'}</td></tr>
+          ))}
+          <tr>
+            <td>Welle an der Lauffläche</td>
+            <td>
+              Ø{n(a.d)} {w.toleranz}; {w.rauheit}; ≥ {w.haerte} HRC, Einhärtetiefe ≥ 0,3 mm
+              {w.lauf ? <>; Laufflächenbereich ≥ {n(w.lauf.eMin)} mm</> : null}; Einführschräge d<sub>1</sub> − d<sub>3</sub> ≥ {n(w.fase)} mm unter 15° … 30°; Rundlauf ≤ {n(w.rundlauf, 2)} mm; Gehäusebohrung H8
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className={ok ? 'r-fazit ok' : 'r-fazit fail'}>
+        {drehzahl > 0 ? `Dichtring ${ok ? 'innerhalb' : 'außerhalb'} der Einsatzgrenzen.` : 'Dichtring nicht vollständig geprüft: Drehzahl fehlt.'}
+      </p>
+    </>
   );
 }
 

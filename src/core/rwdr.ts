@@ -55,7 +55,7 @@ const T1: [number, number, number[]][] = [
   [85, 12, [110, 120]],
   [90, 12, [110, 120]],
   [95, 12, [120, 125]],
-  // im Normdruck steht als drittes Maß „26“; gemeint ist 130
+  // im Normdruck steht als drittes Maß „26“; richtig ist 130 (Berichtigung zur Norm)
   [100, 12, [120, 125, 130]],
   [105, 12, [130]],
   [110, 12, [130, 140]],
