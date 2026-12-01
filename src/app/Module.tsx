@@ -11,6 +11,7 @@ import { Icon, type IconName } from './Icons';
 import { kerbLabel } from './labels';
 import {
   berechne,
+  ermuedung,
   exportiere,
   gestaltungKerbstellen,
   loeseEntwurf,
@@ -20,6 +21,7 @@ import {
   type Projekt,
 } from './model';
 import { Badge } from './ui';
+import { SymErm } from './BetriebView';
 
 export type Modul = 'welle' | 'entwurf' | 'gestaltung' | 'nachweis';
 
@@ -50,7 +52,7 @@ function nachweisStatus(p: Projekt) {
     const { result, fehler } = berechne(p, q);
     if (!result || fehler || !q.bestaetigt) offen++;
     if (result && !fehler) {
-      SD = Math.min(SD, result.SD);
+      SD = Math.min(SD, ermuedung(result).S);
       SF = Math.min(SF, result.SF);
       ok = ok && result.ok;
     }
@@ -97,7 +99,7 @@ function modulMeta(p: Projekt, m: Modul): ReactNode {
       {s.n} Querschnitt{s.n === 1 ? '' : 'e'}
       {Number.isFinite(s.SD) && (
         <>
-          {' '}· min S<sub>D</sub> {fmtS(s.SD)} · min S<sub>F</sub> {fmtS(s.SF)}
+          {' '}· min <SymErm teil4={!!p.betrieb && p.betrieb.art !== 'dauer'} /> {fmtS(s.SD)} · min S<sub>F</sub> {fmtS(s.SF)}
         </>
       )}
     </>
@@ -156,7 +158,7 @@ function modulDetails(p: Projekt, m: Modul): [ReactNode, ReactNode][] {
         {kerbLabel(qw.notch.kind)}, d = {fmt(qw.d)} mm
         {result && !fehler ? (
           <>
-            {' '}· S<sub>D</sub> {fmtS(result.SD)} · S<sub>F</sub> {fmtS(result.SF)}
+            {' '}· <SymErm teil4={!!result.teil4} /> {fmtS(ermuedung(result).S)} · S<sub>F</sub> {fmtS(result.SF)}
           </>
         ) : (
           ' · unvollständig'

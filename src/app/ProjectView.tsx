@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './Icons';
+import { BetriebAbschnitt, SymErm } from './BetriebView';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
@@ -9,7 +10,7 @@ import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
@@ -147,6 +148,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           </div>
         </div>
       <DerivedBar items={werkstoffItems(w, p.deff)} />
+      <BetriebAbschnitt p={p} set={set} />
     </section>
   );
 }
@@ -293,7 +295,7 @@ function QuerschnittKarte(props: {
         <div className="qs-status">
           {result && !fehler ? (
             <>
-              <span className="s-val">S<sub>D</sub> {fmtS(result.SD)}</span>
+              <span className="s-val"><SymErm teil4={!!result.teil4} /> {fmtS(ermuedung(result).S)}</span>
               <span className="s-val">S<sub>F</sub> {fmtS(result.SF)}</span>
               {q.bestaetigt ? <Badge ok={result.ok}>{result.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge> : <span className="badge open">in Bearbeitung</span>}
             </>
@@ -351,7 +353,7 @@ function Uebersicht({ p, q: qEingabe }: { p: Projekt; q: Querschnitt }) {
     [
       SCHRITTE[3],
       result && !fehler
-        ? `SD = ${fmtS(result.SD)}, SF = ${fmtS(result.SF)}${result.SA !== undefined ? `, SA = ${fmtS(result.SA)}` : ''} (Smin = ${fmtS(result.Smin)})`
+        ? `${result.teil4 ? 'S' : 'SD'} = ${fmtS(ermuedung(result).S)}, SF = ${fmtS(result.SF)}${result.SA !== undefined ? `, SA = ${fmtS(result.SA)}` : ''} (Smin = ${fmtS(result.Smin)})`
         : (fehler ?? ''),
     ],
   ];

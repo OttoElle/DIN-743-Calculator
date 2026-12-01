@@ -19,6 +19,8 @@ import {
   kerbstellen,
   groessterDurchmesser,
   findMaterial,
+  WOEHLER_STANDARD,
+  type Betrieb,
   type CrossSectionInput,
   type CrossSectionResult,
   type LoadCase,
@@ -466,6 +468,8 @@ export interface Projekt {
   entwurf?: Entwurf;
   /** optionale Gestaltung (Wellenabschnitte) */
   gestaltung?: Gestaltung;
+  /** optional: Zeitfestigkeit oder Lastkollektiv nach DIN 743-4 (fehlt = Dauerfestigkeit nach Teil 1) */
+  betrieb?: Betrieb;
   /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
   deffQuelle?: 'gestaltung' | 'eigen';
   querschnitte: Querschnitt[];
@@ -691,7 +695,7 @@ export function kerbstellenStatus(p: Projekt): { k: Kerbstelle; nr: number; stat
     if (p.entwurf) {
       const { result } = berechne(p, querschnittAusKerbstelle(p, k, 0));
       if (result) {
-        const v = Math.min(result.SD, result.SF);
+        const v = Math.min(ermuedung(result).S, result.SF);
         if (Number.isFinite(v)) s = v;
       }
     }
@@ -724,13 +728,44 @@ export function rechenEingabe(p: Projekt, qEingabe: Querschnitt): CrossSectionIn
     loads: { F: comp(q.lasten.F), Mb: comp(q.lasten.Mb), Mt },
     loadCase: q.lastfall,
     Smin: p.Smin,
+    betrieb: p.betrieb && p.betrieb.art !== 'dauer' ? p.betrieb : undefined,
   };
+}
+
+/** Standardangaben für den Nachweis nach DIN 743-4 */
+export function neuerBetrieb(): Betrieb {
+  return { art: 'dauer', NL: 1e5, stufen: [{ faktor: 1, n: 1e4 }, { faktor: 0.5, n: 1e6 }], parameter: { ...WOEHLER_STANDARD } };
+}
+
+/** maßgebende Sicherheit gegen Ermüdungsbruch: Teil 4, sofern gewählt, sonst S_D nach Teil 1 */
+export function ermuedung(r: CrossSectionResult): { S: number; name: string; ref: string; teil4: boolean } {
+  if (r.teil4) {
+    const zeit = Object.values(r.teil4.komponenten).some((c) => c?.zeit);
+    return { S: r.teil4.S, name: 'Ermüdungsbruch', ref: `DIN 743-4, Gl. (${zeit ? 15 : 16})`, teil4: true };
+  }
+  return { S: r.SD, name: 'Dauerbruch', ref: 'DIN 743-1, Gl. (2)', teil4: false };
+}
+
+/** Fehler in den Angaben nach DIN 743-4 */
+export function betriebFehler(p: Projekt): string | undefined {
+  const b = p.betrieb;
+  if (!b || b.art === 'dauer') return undefined;
+  const w = b.parameter;
+  if (!(w.qSigma > 0 && w.qTau > 0)) return 'Die Wöhlerlinienexponenten müssen größer als 0 sein.';
+  if (!(w.ND > w.NS && w.NS > 0)) return 'Es muss 0 < NS < ND gelten.';
+  if (!(w.DM > 0)) return 'Die Minersumme DM muss größer als 0 sein.';
+  if (b.art === 'zeit' && !(b.NL > 0)) return 'Die geforderte Lastspielzahl NL muss größer als 0 sein.';
+  if (b.art === 'kollektiv') {
+    if (b.stufen.some((s) => s.faktor < 0 || s.n < 0)) return 'Lastfaktoren und Lastspielzahlen dürfen nicht negativ sein.';
+    if (!b.stufen.some((s) => s.faktor > 0 && s.n > 0)) return 'Das Lastkollektiv braucht mindestens eine Stufe mit Lastfaktor und Lastspielzahl größer als 0.';
+  }
+  return undefined;
 }
 
 /** Berechnet einen Querschnitt; liefert bei ungültigen Eingaben eine Fehlermeldung */
 export function berechne(p: Projekt, q: Querschnitt): { result?: CrossSectionResult; fehler?: string } {
   const qw = wirksam(p, q);
-  const f = geoFehler(p, q) ?? pruefeEingaben(p, qw) ?? lastFehler(p, qw);
+  const f = geoFehler(p, q) ?? pruefeEingaben(p, qw) ?? lastFehler(p, qw) ?? betriebFehler(p);
   if (f) return { fehler: f };
   try {
     const result = berechneQuerschnitt(rechenEingabe(p, q));
@@ -798,7 +833,8 @@ export function migriereProjekt(raw: any): Projekt {
     if (typeof z === 'string') q.kerbstelle = z;
     else if (z) q.kerbstelle = q.x !== undefined && Math.abs(q.x - z.xLinks) < 1e-6 ? z.links : z.rechts;
   }
-  const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte };
+  const betrieb = raw?.betrieb ? migriereBetrieb(raw.betrieb) : undefined;
+  const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte, betrieb };
   // Namen verknüpfter Querschnitte: bisher fest übernommen; selbst geänderte Namen bleiben erhalten
   const ks = gestaltung ? kerbstellen(gestaltung.abschnitte, undefined, gestaltung.bohrungen) : [];
   for (const q of querschnitte) {
@@ -807,6 +843,21 @@ export function migriereProjekt(raw: any): Projekt {
     q.eigenerName = k ? !k.name.startsWith(q.name) : true;
   }
   return p;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function migriereBetrieb(raw: any): Betrieb {
+  const b = neuerBetrieb();
+  const zahl = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  return {
+    art: raw.art === 'zeit' || raw.art === 'kollektiv' ? raw.art : 'dauer',
+    NL: zahl(raw.NL, b.NL),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    stufen: Array.isArray(raw.stufen) ? raw.stufen.map((s: any) => ({ faktor: zahl(s?.faktor, 0), n: zahl(s?.n, 0) })) : b.stufen,
+    parameter: Object.fromEntries(
+      Object.entries(WOEHLER_STANDARD).map(([k, v]) => [k, zahl(raw.parameter?.[k], v)]),
+    ) as unknown as Betrieb['parameter'],
+  };
 }
 
 /** neue Kennung einer Kerbstelle; bei einem Pressverband je nach Lage des Querschnitts die linke oder rechte Nabenkante */

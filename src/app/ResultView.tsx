@@ -1,7 +1,8 @@
 import type { CrossSectionResult, LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG } from './labels';
-import type { BauteilArt } from './model';
+import { ermuedung, type BauteilArt } from './model';
+import { fmtN, NACHWEISART } from './BetriebView';
 import { Badge } from './ui';
 
 interface Row {
@@ -45,7 +46,7 @@ export function ResultView({ result: r, art }: { result: CrossSectionResult; art
   ];
 
   const nachweise = [
-    { name: 'Dauerbruch', S: r.SD, ref: 'DIN 743-1, Gl. (2)' },
+    { name: ermuedung(r).name, S: ermuedung(r).S, ref: ermuedung(r).ref },
     { name: 'bleibende Verformung', S: r.SF, ref: 'DIN 743-1, Gl. (25)' },
     ...(r.SA !== undefined ? [{ name: 'Anriss der Randschicht', S: r.SA, ref: 'DIN 743-1, Gl. (28)' }] : []),
   ];
@@ -77,6 +78,8 @@ export function ResultView({ result: r, art }: { result: CrossSectionResult; art
           ))}
         </ul>
       )}
+
+      {r.teil4 && <Teil4Tabelle r={r} cols={cols} />}
 
       <h3>Werkstoff</h3>
       <div className="table-wrap">
@@ -129,5 +132,53 @@ export function ResultView({ result: r, art }: { result: CrossSectionResult; art
         </table>
       </div>
     </div>
+  );
+}
+
+/** Zwischenwerte des Nachweises nach DIN 743-4 */
+function Teil4Tabelle({ r, cols }: { r: CrossSectionResult; cols: LoadType[] }) {
+  const t = r.teil4!;
+  const k = cols.filter((l) => t.komponenten[l]);
+  const zeile = (label: React.ReactNode, f: (l: LoadType) => number | undefined, ref: string, digits = 3) => (
+    <tr>
+      <td>{label}</td>
+      {k.map((l) => (
+        <td key={l} className="num">{fmt(f(l), digits)}</td>
+      ))}
+      <td className="ref">{ref}</td>
+    </tr>
+  );
+  return (
+    <>
+      <h3>Ermüdung nach DIN 743-4</h3>
+      <p className="muted">
+        {NACHWEISART[t.art]}
+        {t.kollektiv ? `; Σni = ${fmtN(t.kollektiv.summeN)}, N* = ${fmtN(t.kollektiv.Nstern)}, ${t.kollektiv.dauerbereich ? 'Dauerfestigkeitsbereich' : 'Zeitfestigkeitsbereich'}` : `; NL = ${fmtN(t.NL)}`}
+        . Zum Vergleich S<sub>D</sub> nach DIN 743-1 = {fmtS(r.SD)}.
+      </p>
+      {k.length > 0 && (
+        <div className="table-wrap">
+          <table className="values">
+            <thead>
+              <tr>
+                <th>Größe</th>
+                {k.map((l) => (
+                  <th key={l} className="num">{BEANSPRUCHUNG[l]}</th>
+                ))}
+                <th>Quelle</th>
+              </tr>
+            </thead>
+            <tbody>
+              {zeile('Wöhlerlinienexponent q', (l) => t.komponenten[l]!.q, '743-4, 4.2.1.3')}
+              {t.kollektiv && zeile(<>Amplitude der größten Stufe<span className="muted"> in N/mm²</span></>, (l) => t.komponenten[l]!.a1, '743-4, Gl. (6)', 1)}
+              {t.kollektiv && zeile('Völligkeit ν', (l) => t.komponenten[l]!.nu, '743-4, Gl. (9)/(10)')}
+              {t.kollektiv && zeile(<>Kollektivfaktor K<sub>K</sub></>, (l) => t.komponenten[l]!.KK, '743-4, Gl. (7)')}
+              {zeile(<>schädigungsäquivalente Amplitude<span className="muted"> in N/mm²</span></>, (l) => t.komponenten[l]!.aEq, '743-4, Gl. (6)', 1)}
+              {zeile(<>{k.some((l) => t.komponenten[l]!.zeit) ? 'Zeitfestigkeit ANK' : 'ertragbare Amplitude ADK'}<span className="muted"> in N/mm²</span></>, (l) => t.komponenten[l]!.festigkeit, k.some((l) => t.komponenten[l]!.zeit) ? '743-4, Gl. (2)/(3)' : '743-1, 4.3', 1)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }

@@ -1,18 +1,19 @@
 /**
  * Druckbarer Festigkeitsnachweis einer Welle mit Rechengang und eingesetzten Zahlenwerten.
  */
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Icon } from './Icons';
 import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
-import { berechne, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { fmtN, NACHWEISART, SymErm } from './BetriebView';
+import { berechne, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
 import { gestaltungKerbstellen, loeseEntwurf, querschnittListe } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
-import { bohrerwinkel, kontur } from '../core';
+import { bohrerwinkel, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -250,6 +251,8 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnit
         </tbody>
       </table>
 
+      {r.teil4 && <Teil4Bericht r={r} lasten={lasten} />}
+
       <h3 className="r-h3">Nachweis gegen bleibende Verformung</h3>
       <table className="r-steps">
         <tbody>
@@ -280,7 +283,7 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnit
       )}
 
       <p className={r.ok ? 'r-fazit ok' : 'r-fazit fail'}>
-        {r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}: S<sub>D</sub> = {fmtS(r.SD)}, S<sub>F</sub> = {fmtS(r.SF)}
+        {r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}: <SymErm teil4={!!r.teil4} /> = {fmtS(ermuedung(r).S)}, S<sub>F</sub> = {fmtS(r.SF)}
         {r.SA !== undefined && <>, S<sub>A</sub> = {fmtS(r.SA)}</>} bei S<sub>min</sub> = {fmtS(r.Smin)}.
       </p>
       {r.notes.length > 0 && (
@@ -337,9 +340,11 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
             <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(p.deff)} mm</td></tr>
             <tr><td>Oberflächenverfestigung</td><td>K<sub>V</sub> = {n(p.KV)}{p.hardLayer ? `, harte Randschicht${p.sigmaBRand ? `, σB,Rand = ${n(p.sigmaBRand)} N/mm²` : ''}` : ''}</td></tr>
             <tr><td>Mindestsicherheit</td><td>S<sub>min</sub> = {fmtS(p.Smin)}</td></tr>
-            <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07</td></tr>
+            <tr><td>Ermüdung</td><td>{NACHWEISART[p.betrieb?.art ?? 'dauer']}</td></tr>
+            <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07{p.betrieb && p.betrieb.art !== 'dauer' ? ', DIN 743-4:2012-12' : ''}</td></tr>
           </tbody>
         </table>
+        {p.betrieb && p.betrieb.art !== 'dauer' && <BetriebBericht p={p} />}
 
         {p.entwurf && <EntwurfBericht p={p} />}
         {p.gestaltung && <GestaltungBericht p={p} />}
@@ -352,7 +357,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
               <th>Querschnitt</th>
               <th>Kerbe</th>
               <th className="num">d in mm</th>
-              <th className="num">S<sub>D</sub></th>
+              <th className="num"><SymErm teil4={!!p.betrieb && p.betrieb.art !== 'dauer'} /></th>
               <th className="num">S<sub>F</sub></th>
               <th>Ergebnis</th>
             </tr>
@@ -364,7 +369,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
                 <td>{q.name}</td>
                 <td>{kerbLabel(wirksam(p, q).notch.kind)}</td>
                 <td className="num">{n(wirksam(p, q).d)}</td>
-                <td className="num">{result && !fehler ? fmtS(result.SD) : '–'}</td>
+                <td className="num">{result && !fehler ? fmtS(ermuedung(result).S) : '–'}</td>
                 <td className="num">{result && !fehler ? fmtS(result.SF) : '–'}</td>
                 <td>{fehler ? 'unvollständig' : result?.ok ? 'erfüllt' : 'nicht erfüllt'}</td>
               </tr>
@@ -496,5 +501,110 @@ function EntwurfBericht({ p }: { p: Projekt }) {
         </>
       )}
     </section>
+  );
+}
+
+function BetriebBericht({ p }: { p: Projekt }) {
+  const b = p.betrieb!;
+  const w = b.parameter;
+  const a = b.art === 'kollektiv' ? werteKollektivAus(b.stufen, w.ND) : undefined;
+  return (
+    <>
+      <h3 className="r-h3">Betrieb nach DIN 743-4</h3>
+      <table className="r-kv">
+        <tbody>
+          {b.art === 'zeit' && <tr><td>geforderte Lastspielzahl</td><td>N<sub>L</sub> = {fmtN(b.NL)}</td></tr>}
+          <tr>
+            <td>Wöhlerlinie</td>
+            <td>
+              q<sub>σ</sub> = {n(w.qSigma)}, q<sub>τ</sub> = {n(w.qTau)}, N<sub>D</sub> = {fmtN(w.ND)}, N<sub>S</sub> = {fmtN(w.NS)}
+              {b.art === 'kollektiv' && <>, D<sub>M</sub> = {n(w.DM)}</>}
+              {(Object.keys(WOEHLER_STANDARD) as (keyof typeof w)[]).some((k) => (b.art === 'kollektiv' || k !== 'DM') && w[k] !== WOEHLER_STANDARD[k]) && ' (abweichend von den Normwerten gewählt)'}
+            </td>
+          </tr>
+          {a && (
+            <tr>
+              <td>Kollektiv</td>
+              <td>Σn<sub>i</sub> = {fmtN(a.summeN)}, N* = {fmtN(a.Nstern)}, {a.dauerbereich ? `Dauerfestigkeitsbereich, k = ${a.k}, ne = ${fmtN(a.ne)}` : 'Zeitfestigkeitsbereich, k = j'}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {a && (
+        <table className="r-overview">
+          <thead>
+            <tr><th>Stufe</th><th>Lastfaktor</th><th>n<sub>i</sub></th><th>berücksichtigt</th></tr>
+          </thead>
+          <tbody>
+            {[...b.stufen].filter((s) => s.faktor > 0 && s.n > 0).sort((x, y) => y.faktor - x.faktor).map((s, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                <td>{n(s.faktor)}</td>
+                <td>{fmtN(s.n)}</td>
+                <td>{fmtN(a.stufen[i]?.n ?? 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+function Teil4Bericht({ r, lasten }: { r: CrossSectionResult; lasten: LoadType[] }) {
+  const t = r.teil4!;
+  const ls = lasten.filter((l) => t.komponenten[l]);
+  const zeit = ls.some((l) => t.komponenten[l]!.zeit);
+  const F = (l: LoadType) => (zeit ? <>{l === 't' ? 'τ' : 'σ'}<sub>{l}ANK</sub></> : <>{l === 't' ? 'τ' : 'σ'}<sub>{l}ADK</sub></>);
+  return (
+    <>
+      <h3 className="r-h3">Nachweis gegen Ermüdungsbruch nach DIN 743-4</h3>
+      <table className="r-steps">
+        <tbody>
+          {ls.map((l) => {
+            const c = t.komponenten[l]!;
+            return (
+              <Fragment key={l}>
+                {c.KK !== undefined && (
+                  <>
+                    <Step sym={<>ν ({BEANSPRUCHUNG[l]})</>} wert={n(c.nu)} quelle={`743-4 Gl. (${l === 't' ? 10 : 9})`} />
+                    <Step sym={<>K<sub>K</sub></>} formel={<>((1/{n(c.nu)}<sup>{n(c.q)}</sup> − 1) · {n(t.parameter.DM)} + 1)<sup>1/{n(c.q)}</sup></>} wert={n(c.KK)} quelle="743-4 Gl. (7)" />
+                  </>
+                )}
+                <Step
+                  sym={<>{SYM[l].s}<sub>a</sub></>}
+                  formel={c.KK !== undefined ? <>{n(c.a1, 1)} / {n(c.KK)}</> : undefined}
+                  wert={n(c.aEq, 1)}
+                  einheit="N/mm²"
+                  quelle={c.KK !== undefined ? '743-4 Gl. (6)' : '743-1'}
+                />
+                {c.zeit && (
+                  <Step sym={F(l)} formel={<>({fmtN(t.parameter.ND)} / {fmtN(t.NL)})<sup>1/{n(c.q)}</sup> · {n(r.components[l].adk!.ADK, 1)}</>} wert={n(c.festigkeit, 1)} einheit="N/mm²" quelle={`743-4 Gl. (${l === 't' ? 3 : 2})`} />
+                )}
+              </Fragment>
+            );
+          })}
+          <Step
+            sym={<>S</>}
+            formel={
+              <>
+                1 / √(
+                {(() => {
+                  const q = (l: LoadType) => `${n(t.komponenten[l]!.aEq, 1)} / ${n(t.komponenten[l]!.festigkeit, 1)}`;
+                  const normal = (['zd', 'b'] as LoadType[]).filter((l) => ls.includes(l));
+                  const teile: string[] = [];
+                  if (normal.length) teile.push(`(${normal.map(q).join(' + ')})²`);
+                  if (ls.includes('t')) teile.push(`(${q('t')})²`);
+                  return teile.join(' + ');
+                })()}
+                )
+              </>
+            }
+            wert={<strong>{fmtS(t.S)}</strong>}
+            quelle={`743-4 Gl. (${zeit ? 15 : 16})`}
+          />
+        </tbody>
+      </table>
+    </>
   );
 }

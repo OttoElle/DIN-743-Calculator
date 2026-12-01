@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { beispielProjekt, berechne, ermuedung, neuerBetrieb, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
 import { kerbstellen, type Abschnitt } from '../core';
 
 /** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
@@ -420,5 +420,30 @@ describe('Querschnittsliste und Kerbstellen-Status', () => {
     expect(st.filter((s) => s.status !== 'angelegt').every((s) => s.s === undefined || s.s > 0)).toBe(true);
     const streng = { ...p, Smin: 50 };
     expect(kerbstellenStatus(streng).some((s) => s.status === 'kritisch')).toBe(true);
+  });
+});
+
+describe('Betrieb nach DIN 743-4', () => {
+  it('Migration ergänzt Parameter und verwirft ungültige Art', () => {
+    const p = migriereProjekt({ ...neuesProjekt(), betrieb: { art: 'xyz', stufen: [{ faktor: 1, n: 1e4 }], parameter: { DM: 0.5 } } });
+    expect(p.betrieb!.art).toBe('dauer');
+    expect(p.betrieb!.parameter).toEqual({ qSigma: 5, qTau: 8, ND: 1e6, NS: 1e3, DM: 0.5 });
+    expect(migriereProjekt(neuesProjekt()).betrieb).toBeUndefined();
+  });
+  it('Kollektiv mindert die Sicherheit nicht unter Teil 1 bei Σn ≥ ND, Zeitfestigkeit erhöht sie', () => {
+    const p0 = beispielProjekt();
+    const q = p0.querschnitte[0];
+    const teil1 = berechne(p0, q).result!;
+    const koll = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }, { faktor: 0.5, n: 1e8 }] } }, q).result!;
+    expect(koll.teil4!.S).toBeGreaterThan(teil1.SD);
+    expect(ermuedung(koll).S).toBe(koll.teil4!.S);
+    const zeit = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'zeit', NL: 1e5 } }, q).result!;
+    expect(zeit.teil4!.S).toBeGreaterThan(teil1.SD);
+    expect(ermuedung(zeit).ref).toBe('DIN 743-4, Gl. (15)');
+  });
+  it('leeres Kollektiv ist ein Eingabefehler', () => {
+    const p0 = beispielProjekt();
+    const r = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'kollektiv', stufen: [] } }, p0.querschnitte[0]);
+    expect(r.fehler).toMatch(/Lastkollektiv/);
   });
 });
