@@ -5,6 +5,7 @@
  * (DIN 743-2), damit ein Querschnitt sie direkt nachweisen kann.
  */
 import { DIN471_REGEL, DIN471_SCHWER } from './din471';
+import type { RwdrEingabe } from './rwdr';
 import type { Notch } from './types';
 
 export type AbschnittArt = 'zylinder' | 'lagersitz' | 'nabensitz' | 'dichtung' | 'wellenende' | 'gewinde';
@@ -73,6 +74,8 @@ export interface Abschnitt {
   uebergang: Uebergang;
   /** nur bei art 'gewinde' */
   gewinde?: Gewinde;
+  /** nur bei art 'dichtung': Radial-Wellendichtring nach DIN 3760 */
+  rwdr?: RwdrEingabe;
 }
 
 /** Bohrungsstufe von einem Wellenende aus: Innendurchmesser di über die Tiefe (gemessen vom Ende) */

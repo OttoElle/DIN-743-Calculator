@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { type ReactNode } from 'react';
-import { bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain } from './help';
@@ -32,6 +32,7 @@ import { Checkbox, NumberField, SelectField } from './ui';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { verknuepfeMitGestaltung } from './passfederModel';
+import { RwdrPanel } from './RwdrPanel';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -197,6 +198,8 @@ export function GestaltungSeite(props: {
               }}
               first={i === 0}
               alle={g.abschnitte}
+              drehzahl={p.drehzahl}
+              onDrehzahl={(drehzahl) => set({ drehzahl })}
             />
           ))}
 
@@ -402,11 +405,14 @@ function AbschnittZeile(props: {
   dStrichMax?: number;
   kerben: { k: Kerbstelle; nr: number }[];
   hinweise: string[];
+  drehzahl?: number;
+  onDrehzahl: (n: number) => void;
 }) {
   const { a } = props;
   const artWechsel = (art: AbschnittArt) => {
     const patch: Partial<Abschnitt> = { art };
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
+    if (art === 'dichtung') patch.rwdr = a.rwdr ?? neueRwdrEingabe(a.d);
     if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
     // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist
     if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle' || e.kind === 'pressverband') && a.l > 12)
@@ -492,6 +498,9 @@ function AbschnittZeile(props: {
             Den Gewindeauslauf mit dem Übergang „Absatz mit Freistich“ (DIN 76) abbilden.
           </Explain>
         </div>
+      )}
+      {a.art === 'dichtung' && (
+        <RwdrPanel d={a.d} l={a.l} rwdr={a.rwdr} drehzahl={props.drehzahl} onChange={(rwdr) => set({ rwdr })} onDrehzahl={props.onDrehzahl} />
       )}
       {a.elemente.map((e, j) => (
         <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
