@@ -1,0 +1,335 @@
+/**
+ * Modul Lager: Datenmodell und Auswertung der Wälzlagerung (Lagerstellen A und B aus dem Entwurf).
+ * Der Rechenkern liegt in core/lager.ts; hier werden die Lagerkräfte aus Entwurf oder eigener Eingabe
+ * zu Laststufen aufbereitet und je Lager ausgewertet.
+ */
+import {
+  aequivalenteBelastung,
+  axialkraefte,
+  istAnstellbar,
+  kontur,
+  lebensdauer,
+  oelViskositaet,
+  pruefeLager,
+  s0Richtwert,
+  statischeBelastung,
+  type Aequivalent,
+  type Anordnung,
+  type Axialverteilung,
+  type LagerDaten,
+  type Lebensdauer,
+  type S0Betrieb,
+  type Sauberkeit,
+  type StatischAequivalent,
+} from '../core';
+import { loeseEntwurf, type Projekt } from './model';
+import { eintraege, type Standardwerte } from './standard';
+
+export interface LagerSchmierung {
+  /** Viskosität aus Ölsorte und Temperatur oder direkt eingegeben */
+  eingabe: 'vg' | 'nu';
+  /** ISO-Viskositätsklasse (ν bei 40 °C) */
+  vg: number;
+  /** Betriebstemperatur in °C */
+  t: number;
+  /** Betriebsviskosität in mm²/s (eingabe 'nu') */
+  nu: number;
+  sauberkeit: Sauberkeit;
+  /** Verunreinigungsbeiwert */
+  eC: number;
+  ep: boolean;
+}
+
+export interface EigeneLagerlasten {
+  /** Radialkräfte und äußere Axialkraft (in +x, von A nach B) als Nennwerte in N */
+  FrA: number;
+  FrB: number;
+  Ka: number;
+}
+
+export interface Lagerauslegung {
+  anordnung: Anordnung;
+  /** Festlager bei Fest-/Loslagerung ohne Entwurf */
+  festlager: 'A' | 'B';
+  A: LagerDaten;
+  B: LagerDaten;
+  /** Lasten aus dem Entwurf oder eigene Eingabe */
+  lastQuelle: 'entwurf' | 'eigen';
+  eigen: EigeneLagerlasten;
+  /** Anwendungsfaktor und Faktor für die Maximalbelastung (nur bei eigenen Lasten; sonst aus dem Entwurf) */
+  KA: number;
+  stossfaktor: number;
+  /** geforderte Lebensdauer in h */
+  Lh: number;
+  /** Zuverlässigkeit in % (90 = L10) */
+  zuverlaessigkeit: number;
+  schmierung: LagerSchmierung;
+  s0Betrieb: S0Betrieb;
+  /** Lastkollektiv aus „Ermüdung“ (DIN 743-4) auch für die Lager verwenden */
+  kollektiv: boolean;
+}
+
+export function neuesLager(d = 40): LagerDaten {
+  return { bauart: 'rillenkugel', bezeichnung: '', d, D: 0, B: 0, C: 0, C0: 0, Cu: 0, f0: 14 };
+}
+
+/** Bohrung des Lagersitzes, an dem die Lagerstelle liegt (falls eine Gestaltung vorhanden ist) */
+export function lagersitz(p: Projekt, k: 'A' | 'B') {
+  const g = p.gestaltung;
+  const x = k === 'A' ? p.entwurf?.xA : p.entwurf?.xB;
+  if (!g || x === undefined) return undefined;
+  const stueck = kontur(g.abschnitte).find((s) => x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6 && s.abschnitt.art === 'lagersitz');
+  return stueck ? { d: stueck.abschnitt.d, l: stueck.abschnitt.l, name: stueck.abschnitt.name, x0: stueck.x0, x1: stueck.x1 } : undefined;
+}
+
+export function neueLagerauslegung(p: Projekt): Lagerauslegung {
+  const dA = lagersitz(p, 'A')?.d ?? 40;
+  const dB = lagersitz(p, 'B')?.d ?? 40;
+  return {
+    anordnung: 'festlos',
+    festlager: p.entwurf?.festlager ?? 'A',
+    A: neuesLager(dA),
+    B: neuesLager(dB),
+    lastQuelle: p.entwurf ? 'entwurf' : 'eigen',
+    eigen: { FrA: 0, FrB: 0, Ka: 0 },
+    KA: 1,
+    stossfaktor: 1,
+    Lh: 10000,
+    zuverlaessigkeit: 90,
+    schmierung: { eingabe: 'vg', vg: 220, t: 70, nu: 50, sauberkeit: 'normal', eC: 0.5, ep: false },
+    s0Betrieb: 'normal',
+    kollektiv: true,
+  };
+}
+
+/** Pfade der vorbelegten Werte, die als Standardwerte gekennzeichnet werden */
+const STANDARD_PFADE = [
+  'anordnung',
+  'A.f0',
+  'B.f0',
+  'KA',
+  'stossfaktor',
+  'Lh',
+  'zuverlaessigkeit',
+  'schmierung.vg',
+  'schmierung.t',
+  'schmierung.sauberkeit',
+  'schmierung.eC',
+  's0Betrieb',
+];
+
+export function lagerStandard(l: Lagerauslegung): Standardwerte {
+  return eintraege(l, STANDARD_PFADE, undefined, 'lagerung.');
+}
+
+export function lagerungAnlegen(p: Projekt): Partial<Projekt> {
+  const lagerung = neueLagerauslegung(p);
+  return { lagerung, standard: { ...p.standard, ...lagerStandard(lagerung) } };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function migriereLagerung(raw: any, p: Projekt): Lagerauslegung {
+  const b = neueLagerauslegung(p);
+  return {
+    ...b,
+    ...raw,
+    A: { ...b.A, ...raw?.A },
+    B: { ...b.B, ...raw?.B },
+    eigen: { ...b.eigen, ...raw?.eigen },
+    schmierung: { ...b.schmierung, ...raw?.schmierung },
+  };
+}
+
+/** Betriebsviskosität ν in mm²/s */
+export function betriebsviskositaet(s: LagerSchmierung): number {
+  return s.eingabe === 'nu' ? s.nu : oelViskositaet(s.vg, s.t);
+}
+
+/** Lastzustand: Nennwerte (ohne KA) der Radialkräfte und der äußeren Axialkraft */
+export interface Lastzustand {
+  FrA: number;
+  FrB: number;
+  Ka: number;
+}
+
+/** Zahl der Stützstellen über eine Lastperiode bei zeitlich veränderlichen Entwurfslasten */
+const STUETZSTELLEN = 24;
+
+/**
+ * Lastzustände über eine Periode. Im Entwurf sind alle veränderlichen Lasten phasengleich; die Lagerkräfte laufen daher
+ * sinusförmig zwischen den beiden Extremlagen: F(t) = Fm + Fa·sin t mit Fm, Fa aus den Lagen 1 und 2.
+ */
+export function lastzustaende(p: Projekt, l: Lagerauslegung): { zustaende: Lastzustand[]; KA: number; stossfaktor: number; fehler?: string } {
+  if (l.lastQuelle === 'eigen' || !p.entwurf) return { zustaende: [{ ...l.eigen }], KA: l.KA, stossfaktor: l.stossfaktor };
+  const e = p.entwurf;
+  const { ergebnis, fehler } = loeseEntwurf(e);
+  if (!ergebnis) return { zustaende: [], KA: e.KA, stossfaktor: e.stossfaktor, fehler: fehler ?? 'Der Entwurf ist unvollständig.' };
+  const [s, m] = [ergebnis.spitze.lager, ergebnis.minus.lager];
+  const gleich = (['A', 'B'] as const).every((k) => (['y', 'z', 'axial'] as const).every((f) => Math.abs(s[k][f] - m[k][f]) < 1e-9));
+  const zustand = (w: number): Lastzustand => {
+    const f = (k: 'A' | 'B', g: 'y' | 'z' | 'axial') => (s[k][g] + m[k][g]) / 2 + w * ((s[k][g] - m[k][g]) / 2);
+    return {
+      FrA: Math.hypot(f('A', 'y'), f('A', 'z')),
+      FrB: Math.hypot(f('B', 'y'), f('B', 'z')),
+      // Lagerreaktionen entgegen der äußeren Axialkraft
+      Ka: -(f('A', 'axial') + f('B', 'axial')),
+    };
+  };
+  const zustaende = gleich ? [zustand(1)] : Array.from({ length: STUETZSTELLEN }, (_, i) => zustand(Math.sin((2 * Math.PI * (i + 0.5)) / STUETZSTELLEN)));
+  return { zustaende, KA: e.KA, stossfaktor: e.stossfaktor };
+}
+
+export interface LagerstellenErgebnis {
+  lager: LagerDaten;
+  fehler: string[];
+  /** maßgebender Zustand (größtes P) mit Kräften inkl. KA */
+  Fr: number;
+  Fa: number;
+  aequivalent: Aequivalent;
+  /** Lebensdauer über alle Zustände und Kollektivstufen */
+  leben?: Lebensdauer;
+  /** statischer Nachweis mit Höchstlast */
+  statisch: StatischAequivalent & { Fr: number; Fa: number; S0: number; S0min: number };
+  /** erreichte Lebensdauer (Lnmh, sonst L10h) und Nachweis */
+  Lh: number;
+  okLeben: boolean;
+  okStatisch: boolean;
+  hinweise: string[];
+}
+
+export interface LagerErgebnis {
+  fehler?: string;
+  n: number;
+  KA: number;
+  stossfaktor: number;
+  nu: number;
+  zustaende: number;
+  kollektivStufen: number;
+  /** Axialverteilung im maßgebenden Zustand (größtes Ka) */
+  axial: Axialverteilung;
+  A: LagerstellenErgebnis;
+  B: LagerstellenErgebnis;
+  ok: boolean;
+}
+
+const cache = new WeakMap<Projekt, LagerErgebnis | undefined>();
+
+/** Auswertung beider Lagerstellen; undefined ohne angelegte Lagerung */
+export function lagerErgebnis(p: Projekt): LagerErgebnis | undefined {
+  if (cache.has(p)) return cache.get(p);
+  const r = p.lagerung ? berechneLager(p, p.lagerung) : undefined;
+  cache.set(p, r);
+  return r;
+}
+
+function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
+  const n = p.drehzahl ?? 0;
+  const lz = lastzustaende(p, l);
+  const festlager = l.lastQuelle === 'entwurf' && p.entwurf ? p.entwurf.festlager : l.festlager;
+  const nu = betriebsviskositaet(l.schmierung);
+  // Kollektivstufen: Faktor relativ zur eingegebenen Last, Anteil nach Lastspielzahl
+  const kol = l.kollektiv && p.betrieb?.art === 'kollektiv' ? p.betrieb.stufen.filter((s) => s.faktor > 0 && s.n > 0) : [];
+  const nGes = kol.reduce((s, x) => s + x.n, 0);
+  const stufenK = kol.length ? kol.map((s) => ({ f: s.faktor, q: s.n / nGes })) : [{ f: 1, q: 1 }];
+  const fMax = Math.max(1, ...stufenK.map((s) => s.f));
+
+  const leer = (lager: LagerDaten): LagerstellenErgebnis => ({
+    lager,
+    fehler: pruefeLager(lager),
+    Fr: 0,
+    Fa: 0,
+    aequivalent: { X: 1, Y: 0, e: 0, P: 0 },
+    statisch: { X0: 1, Y0: 0, P0: 0, Fr: 0, Fa: 0, S0: Infinity, S0min: s0Richtwert(lager.bauart, l.s0Betrieb) },
+    Lh: 0,
+    okLeben: false,
+    okStatisch: false,
+    hinweise: [],
+  });
+  const basis: LagerErgebnis = {
+    n,
+    KA: lz.KA,
+    stossfaktor: lz.stossfaktor,
+    nu,
+    zustaende: lz.zustaende.length,
+    kollektivStufen: kol.length,
+    axial: { A: 0, B: 0, I: festlager, innenA: 0, innenB: 0, fall: 1 },
+    A: leer(l.A),
+    B: leer(l.B),
+    ok: false,
+  };
+  if (lz.fehler) return { ...basis, fehler: lz.fehler };
+  if (!(n > 0)) return { ...basis, fehler: 'Die Drehzahl fehlt. Sie wird in den Wellendaten eingegeben.' };
+  if (basis.A.fehler.length || basis.B.fehler.length) return { ...basis, fehler: 'Die Lagerdaten sind unvollständig.' };
+
+  // alle Zustände mit KA, für Lebensdauer (Stufen) und den statischen Nachweis (Höchstlast)
+  const stufen = { A: [] as { P: number; q: number }[], B: [] as { P: number; q: number }[] };
+  const mass = { A: { P: -1, Fr: 0, Fa: 0, a: basis.A.aequivalent }, B: { P: -1, Fr: 0, Fa: 0, a: basis.B.aequivalent } };
+  const stat = { A: { P0: -1, Fr: 0, Fa: 0, s: { X0: 1, Y0: 0, P0: 0 } }, B: { P0: -1, Fr: 0, Fa: 0, s: { X0: 1, Y0: 0, P0: 0 } } };
+  let axial = basis.axial;
+  let KaMax = -1;
+  const qZ = 1 / lz.zustaende.length;
+  for (const z of lz.zustaende) {
+    for (const sk of stufenK) {
+      const f = lz.KA * sk.f;
+      const FrA = f * z.FrA;
+      const FrB = f * z.FrB;
+      const Ka = f * z.Ka;
+      const ax = axialkraefte(l.anordnung, festlager, l.A, l.B, FrA, FrB, Ka);
+      if (Math.abs(Ka) > KaMax) {
+        KaMax = Math.abs(Ka);
+        axial = ax;
+      }
+      for (const k of ['A', 'B'] as const) {
+        const Fr = k === 'A' ? FrA : FrB;
+        const a = aequivalenteBelastung(l[k], Fr, ax[k]);
+        stufen[k].push({ P: a.P, q: qZ * sk.q });
+        if (a.P > mass[k].P) mass[k] = { P: a.P, Fr, Fa: ax[k], a };
+      }
+    }
+    // statisch: Höchstlast = Faktor · KA · Nennlast (größte Kollektivstufe)
+    const g = lz.stossfaktor * lz.KA * fMax;
+    const ax = axialkraefte(l.anordnung, festlager, l.A, l.B, g * z.FrA, g * z.FrB, g * z.Ka);
+    for (const k of ['A', 'B'] as const) {
+      const Fr = g * (k === 'A' ? z.FrA : z.FrB);
+      const s = statischeBelastung(l[k], Fr, ax[k]);
+      if (s.P0 > stat[k].P0) stat[k] = { P0: s.P0, Fr, Fa: ax[k], s };
+    }
+  }
+
+  const stelle = (k: 'A' | 'B'): LagerstellenErgebnis => {
+    const lager = l[k];
+    const hinweise: string[] = [];
+    const leben = lebensdauer(lager, stufen[k], n, l.zuverlaessigkeit, lager.Cu > 0 ? { nu, eC: l.schmierung.eC, ep: l.schmierung.ep } : undefined);
+    hinweise.push(...leben.hinweise);
+    if (!(lager.Cu > 0)) hinweise.push('Ohne Ermüdungsgrenzbelastung Cu wird nur die nominelle Lebensdauer L10h berechnet.');
+    if (lager.bauart === 'zylinderrollen' && mass[k].Fa > 1e-6)
+      hinweise.push('Zylinderrollenlager: Die Axialkraft ist in P nicht berücksichtigt. Ob die Bauform (z. B. NUP, NJ) sie aufnehmen kann, ist nach Herstellerangaben zu prüfen.');
+    if (l.anordnung !== 'festlos' && !istAnstellbar(lager.bauart))
+      hinweise.push('Angestellt werden üblicherweise Schrägkugel- oder Kegelrollenlager; diese Bauart erzeugt keine innere Axialkraft.');
+    if (l.anordnung === 'festlos' && istAnstellbar(lager.bauart) && mass[k].Fa > 0)
+      hinweise.push('Einreihige Schrägkugel- und Kegelrollenlager nehmen Axialkräfte nur in einer Richtung auf und werden meist paarweise angestellt.');
+    const sitz = lagersitz(p, k);
+    if (sitz && Math.abs(sitz.d - lager.d) > 1e-6) hinweise.push(`Die Lagerbohrung d = ${lager.d} mm passt nicht zum Lagersitz „${sitz.name}“ (d = ${sitz.d} mm).`);
+    if (sitz && lager.B > sitz.l + 1e-6) hinweise.push(`Das Lager ist breiter als der Lagersitz „${sitz.name}“ (l = ${sitz.l} mm).`);
+    const S0min = s0Richtwert(lager.bauart, l.s0Betrieb);
+    const S0 = stat[k].P0 > 0 ? lager.C0 / stat[k].P0 : Infinity;
+    const Lh = leben.Lnmh ?? leben.L10h;
+    return {
+      lager,
+      fehler: [],
+      Fr: mass[k].Fr,
+      Fa: mass[k].Fa,
+      aequivalent: mass[k].a,
+      leben,
+      statisch: { ...stat[k].s, Fr: stat[k].Fr, Fa: stat[k].Fa, S0, S0min },
+      Lh,
+      okLeben: Lh >= l.Lh,
+      okStatisch: S0 >= S0min,
+      hinweise,
+    };
+  };
+  const A = stelle('A');
+  const B = stelle('B');
+  return { ...basis, axial, A, B, ok: A.okLeben && A.okStatisch && B.okLeben && B.okStatisch };
+}
+

@@ -21,15 +21,18 @@ import {
   type Projekt,
 } from './model';
 import { Badge } from './ui';
+import { BAUART_NAME } from '../core';
+import { lagerErgebnis, lagerungAnlegen } from './lagerModel';
 import { SymErm } from './BetriebView';
 
-export type Modul = 'welle' | 'entwurf' | 'gestaltung' | 'nachweis';
+export type Modul = 'welle' | 'entwurf' | 'gestaltung' | 'nachweis' | 'lager';
 
 export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boolean }[] = [
   { key: 'welle', titel: 'Welle', icon: 'welle' },
   { key: 'entwurf', titel: 'Entwurf', icon: 'entwurf', optional: true },
   { key: 'gestaltung', titel: 'Gestaltung', icon: 'gestaltung', optional: true },
   { key: 'nachweis', titel: 'Nachweis', icon: 'nachweis' },
+  { key: 'lager', titel: 'Lager', icon: 'lager', optional: true },
 ];
 
 export const modulTitel = (m: Modul) => MODULE.find((x) => x.key === m)!.titel;
@@ -39,7 +42,7 @@ export function href(pid: string, modul?: Modul | 'bericht', qid?: string) {
 }
 
 function angelegt(p: Projekt, m: Modul) {
-  return m === 'entwurf' ? !!p.entwurf : m === 'gestaltung' ? !!p.gestaltung : true;
+  return m === 'entwurf' ? !!p.entwurf : m === 'gestaltung' ? !!p.gestaltung : m === 'lager' ? !!p.lagerung : true;
 }
 
 /** Ergebnis aller Querschnitte: kleinste Sicherheiten und Gesamtstatus */
@@ -92,6 +95,18 @@ function modulMeta(p: Projekt, m: Modul): ReactNode {
       </>
     );
   }
+  if (m === 'lager') {
+    const l = p.lagerung;
+    if (!l) return 'nicht angelegt';
+    const r = lagerErgebnis(p);
+    const name = (k: 'A' | 'B') => l[k].bezeichnung || BAUART_NAME[l[k].bauart];
+    if (!r || r.fehler) return `${name('A')} · ${name('B')} · unvollständig`;
+    return (
+      <>
+        {name('A')} · {name('B')} · min L<sub>h</sub> {fmt(Math.min(r.A.Lh, r.B.Lh), 0)} h · min S<sub>0</sub> {fmtS(Math.min(r.A.statisch.S0, r.B.statisch.S0))}
+      </>
+    );
+  }
   const s = nachweisStatus(p);
   if (!s.n) return 'keine Querschnitte';
   return (
@@ -104,6 +119,13 @@ function modulMeta(p: Projekt, m: Modul): ReactNode {
       )}
     </>
   );
+}
+
+function LagerBadge({ p }: { p: Projekt }) {
+  const r = lagerErgebnis(p);
+  if (!r) return null;
+  if (r.fehler) return <span className="badge open">offen</span>;
+  return <Badge ok={r.ok}>{r.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>;
 }
 
 function NachweisBadge({ p }: { p: Projekt }) {
@@ -150,6 +172,24 @@ function modulDetails(p: Projekt, m: Modul): [ReactNode, ReactNode][] {
       ['Kerbstellen', gestaltungKerbstellen(p).map((k, i) => `K${i + 1} ${kerbLabel(k.notch.kind)}`).join(', ') || 'keine'],
     ];
   }
+  if (m === 'lager') {
+    const l = p.lagerung!;
+    const r = lagerErgebnis(p);
+    return (['A', 'B'] as const).map((k) => [
+      `Lager ${k}`,
+      <>
+        {BAUART_NAME[l[k].bauart]}
+        {l[k].bezeichnung && ` ${l[k].bezeichnung}`}, d = {fmt(l[k].d)} mm
+        {r && !r.fehler ? (
+          <>
+            {' '}· L<sub>{r[k].leben?.Lnmh !== undefined ? 'nmh' : '10h'}</sub> {fmt(r[k].Lh, 0)} h · S<sub>0</sub> {fmtS(r[k].statisch.S0)}
+          </>
+        ) : (
+          ' · unvollständig'
+        )}
+      </>,
+    ]);
+  }
   return querschnittListe(p).map(({ q, w: qw, kennung }) => {
     const { result, fehler } = berechne(p, q);
     return [
@@ -187,10 +227,15 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
         </button>
         <div className="qs-status">
           {m.key === 'nachweis' && <NachweisBadge p={p} />}
+          {m.key === 'lager' && <LagerBadge p={p} />}
           {da ? (
             <a className="button" href={href(p.id, m.key)}>
               <Icon name="oeffnen" /> Öffnen
             </a>
+          ) : m.key === 'lager' ? (
+            <button onClick={() => anlegen(lagerungAnlegen(p))} title={p.entwurf ? 'Lagerkräfte aus dem Entwurf, Bohrungen aus den Lagersitzen' : undefined}>
+              <Icon name="plus" /> Anlegen
+            </button>
           ) : m.key === 'entwurf' ? (
             <button onClick={() => anlegen(entwurfAnlegen(p))}>
               <Icon name="plus" /> Anlegen
@@ -224,8 +269,8 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
               <button
                 className="danger"
                 onClick={() => {
-                  if (!window.confirm(`${m.titel} löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Werte.`)) return;
-                  set(m.key === 'entwurf' ? { entwurf: undefined } : gestaltungLoeschen(p));
+                  if (!window.confirm(m.key === 'lager' ? 'Lager löschen?' : `${m.titel} löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Werte.`)) return;
+                  set(m.key === 'entwurf' ? { entwurf: undefined } : m.key === 'lager' ? { lagerung: undefined } : gestaltungLoeschen(p));
                   setOffen(false);
                 }}
               >

@@ -77,7 +77,7 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
           />
         )}
       </div>
-      {b.art === 'zeit' && <LastspielRechner onUebernehmen={(NL) => setB({ NL })} />}
+      {b.art === 'zeit' && <LastspielRechner drehzahl={p.drehzahl} onUebernehmen={(NL) => setB({ NL })} />}
       {b.art === 'kollektiv' && <KollektivTabelle stufen={b.stufen} ND={b.parameter.ND} onChange={(stufen) => setB({ stufen })} standard={std('betrieb.stufen', b.stufen)} />}
       {b.art !== 'dauer' && (
         <>
@@ -119,8 +119,8 @@ function Abweichungen({ p, art }: { p: Woehlerparameter; art: Nachweisart }) {
   );
 }
 
-function LastspielRechner({ onUebernehmen }: { onUebernehmen: (NL: number) => void }) {
-  const [n, setN] = useState(1000);
+function LastspielRechner({ drehzahl, onUebernehmen }: { drehzahl?: number; onUebernehmen: (NL: number) => void }) {
+  const [n, setN] = useState(drehzahl || 1000);
   const [Lh, setLh] = useState(1000);
   const NL = 60 * n * Lh;
   return (

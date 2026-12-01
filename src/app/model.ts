@@ -28,6 +28,7 @@ import {
   type Notch,
 } from '../core';
 import { standardKerbe } from './labels';
+import { migriereLagerung, type Lagerauslegung } from './lagerModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
 
 export type BauteilArt = 'welle' | 'achse';
@@ -474,6 +475,10 @@ export interface Projekt {
   gestaltung?: Gestaltung;
   /** optional: Zeitfestigkeit oder Lastkollektiv nach DIN 743-4 (fehlt = Dauerfestigkeit nach Teil 1) */
   betrieb?: Betrieb;
+  /** optionale Wälzlagerauslegung (Lagerstellen A und B) */
+  lagerung?: Lagerauslegung;
+  /** Betriebsdrehzahl der Welle in 1/min (für Lager und Lastspielzahlen) */
+  drehzahl?: number;
   /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
   deffQuelle?: 'gestaltung' | 'eigen';
   querschnitte: Querschnitt[];
@@ -845,7 +850,8 @@ export function migriereProjekt(raw: any): Projekt {
     else if (z) q.kerbstelle = q.x !== undefined && Math.abs(q.x - z.xLinks) < 1e-6 ? z.links : z.rechts;
   }
   const betrieb = raw?.betrieb ? migriereBetrieb(raw.betrieb) : undefined;
-  const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte, betrieb };
+  const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte, betrieb, lagerung: undefined };
+  if (raw?.lagerung) p.lagerung = migriereLagerung(raw.lagerung, p);
   if (!raw?.standard) p.standard = projektStandardAlt(p);
   // Namen verknüpfter Querschnitte: bisher fest übernommen; selbst geänderte Namen bleiben erhalten
   const ks = gestaltung ? kerbstellen(gestaltung.abschnitte, undefined, gestaltung.bohrungen) : [];

@@ -14,6 +14,9 @@ import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verl
 import { gestaltungKerbstellen, loeseEntwurf, querschnittListe } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
 import { bohrerwinkel, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
+import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../core';
+import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
+import { lagerItems } from './LagerView';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -388,6 +391,8 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
           <Querschnittsbericht key={q.id} p={p} q={q} nr={kennung} />
         ))}
 
+        {p.lagerung && <LagerBericht p={p} />}
+
         <footer className="r-footer">
           Erstellt mit ShaftCheck. Die Berechnung ersetzt keine fachkundige Prüfung.
         </footer>
@@ -606,5 +611,83 @@ function Teil4Bericht({ r, lasten }: { r: CrossSectionResult; lasten: LoadType[]
         </tbody>
       </table>
     </>
+  );
+}
+
+function LagerBericht({ p }: { p: Projekt }) {
+  const l = p.lagerung!;
+  const r = lagerErgebnis(p)!;
+  const ausEntwurf = l.lastQuelle === 'entwurf' && !!p.entwurf;
+  const sm = l.schmierung;
+  const kat = (k: 'A' | 'B') => {
+    const x = l[k];
+    const werte = KATALOGWERTE[x.bauart].map((w) => `${w === 'alpha' ? 'α' : w} = ${n(x[w])}${w === 'alpha' ? '°' : ''}`);
+    return (
+      <>
+        {BAUART_NAME[x.bauart]}
+        {x.bezeichnung && ` ${x.bezeichnung}`}: d = {n(x.d)} mm, D = {n(x.D)} mm, B = {n(x.B)} mm, C = {n(x.C / 1000)} kN, C<sub>0</sub> = {n(x.C0 / 1000)} kN
+        {x.Cu > 0 && <>, C<sub>u</sub> = {n(x.Cu / 1000)} kN</>}
+        {werte.length > 0 && `, ${werte.join(', ')}`}
+      </>
+    );
+  };
+  return (
+    <section className="r-section">
+      <h2 className="r-h2">Wälzlager nach DIN ISO 281 und DIN ISO 76</h2>
+      <table className="r-kv">
+        <tbody>
+          <tr><td>Anordnung</td><td>{ANORDNUNG_NAME[l.anordnung]}{l.anordnung === 'festlos' && `, Festlager ${ausEntwurf ? p.entwurf!.festlager : l.festlager}`}</td></tr>
+          <tr><td>Lager A</td><td>{kat('A')}</td></tr>
+          <tr><td>Lager B</td><td>{kat('B')}</td></tr>
+          <tr>
+            <td>Lasten</td>
+            <td>
+              {ausEntwurf
+                ? <>Lagerkräfte aus dem Entwurf{r.zustaende > 1 ? `, veränderlich, über eine Periode mit ${r.zustaende} Stützstellen gemittelt` : ''}</>
+                : <>F<sub>rA</sub> = {n(l.eigen.FrA, 0)} N, F<sub>rB</sub> = {n(l.eigen.FrB, 0)} N, K<sub>a</sub> = {n(l.eigen.Ka, 0)} N</>}
+              ; K<sub>A</sub> = {n(r.KA)}, Faktor Maximalbelastung {n(r.stossfaktor)}
+              {r.kollektivStufen > 0 && `; Lastkollektiv mit ${r.kollektivStufen} Stufen`}
+            </td>
+          </tr>
+          <tr><td>Betrieb</td><td>n = {n(r.n)} 1/min, geforderte Lebensdauer {n(l.Lh, 0)} h, Zuverlässigkeit {n(l.zuverlaessigkeit)} %, {S0_BETRIEB_NAME[l.s0Betrieb]}</td></tr>
+          <tr>
+            <td>Schmierung</td>
+            <td>
+              ν = {n(betriebsviskositaet(sm), 3)} mm²/s{sm.eingabe === 'vg' && ` (ISO VG ${sm.vg} bei ${n(sm.t)} °C)`}, e<sub>C</sub> = {n(sm.eC)}
+              {sm.ep && ', EP-Zusätze'}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      {r.fehler ? (
+        <p className="r-muted">Nicht berechnet: {r.fehler}</p>
+      ) : (
+        (['A', 'B'] as const).map((k) => (
+          <Fragment key={k}>
+            <h3 className="r-h3">Lager {k}</h3>
+            <table className="r-kv">
+              <tbody>
+                {lagerItems(r[k], r.n).map((i) => (
+                  <tr key={i.key}>
+                    <td>{i.sym}</td>
+                    <td>
+                      {i.formel && <>{i.formel} = </>}
+                      {typeof i.wert === 'number' ? n(i.wert, i.digits) : i.wert} {i.einheit}
+                      {i.info && <span className="r-muted"> ({i.info})</span>}
+                      {i.quelle && <span className="r-muted">, {i.quelle}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className={r[k].okLeben && r[k].okStatisch ? 'r-fazit ok' : 'r-fazit fail'}>
+              {r[k].leben?.Lnmh !== undefined ? 'Erweiterte' : 'Nominelle'} Lebensdauer {n(r[k].Lh, 0)} h {r[k].okLeben ? '≥' : '<'} {n(l.Lh, 0)} h;
+              statische Tragsicherheit S<sub>0</sub> = {fmtS(r[k].statisch.S0)} {r[k].okStatisch ? '≥' : '<'} {fmtS(r[k].statisch.S0min)}.
+            </p>
+            {r[k].hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}
+          </Fragment>
+        ))
+      )}
+    </section>
   );
 }

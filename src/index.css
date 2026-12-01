@@ -452,3 +452,12 @@ sub, sup { line-height: 0; }
 .std-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #d9a62e; margin-left: auto; flex: none; }
 .std-summe { color: var(--warn); font-size: 0.83rem; margin: 0 0 0.5rem; display: flex; align-items: center; gap: 0.4rem; }
 table.std input { background: var(--warn-soft); border-color: #e6c675; }
+
+/* Modul Lager */
+.lager-grid { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 0.5rem 2rem; margin-top: 0.5rem; }
+.lager-spalte { min-width: 0; }
+.lager-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.lager-kopf h3 .muted { font-weight: 400; font-size: 0.85em; margin-left: 0.35rem; }
+.lager-tabelle th[scope='row'] { text-align: left; font-weight: 500; }
+.lager-tabelle th { text-transform: none; letter-spacing: normal; }
+.lager-optionen { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-bottom: 0.75rem; }

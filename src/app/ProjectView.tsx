@@ -59,6 +59,14 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             standard={std('Smin', p.Smin)}
             hint="Die Norm fordert mindestens 1,2. Höhere Werte sind zu vereinbaren."
           />
+          <NumberField
+            label="Drehzahl n"
+            unit="1/min"
+            value={p.drehzahl}
+            min={0}
+            onChange={(drehzahl) => set({ drehzahl })}
+            hint="Betriebsdrehzahl der Welle. Wird für die Lagerlebensdauer gebraucht und beim Umrechnen von Stunden in Lastspiele vorgeschlagen."
+          />
         </div>
             <h3>Werkstoff und Wärmebehandlung</h3>
         <div className="grid">
