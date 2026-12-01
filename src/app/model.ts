@@ -366,11 +366,19 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
     for (let i = 0; i <= 20; i++) m = Math.max(m, dStrich(x0 + ((x1 - x0) * i) / 20));
     return Math.max(boden, rund(m));
   };
-  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; nut: boolean; feder?: { l: number; anzahl: 1 | 2 } };
-  // Passfedern, die im Modul Verbindungen schon an einer Last ausgelegt sind
+  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; nut: boolean; feder?: { l: number; element: (len: number, dd: number) => Element } };
+  // Verbindungen, die im Modul Verbindungen schon an einer Last ausgelegt sind
   const feder = (id: string) => {
     const v = p.verbindungen?.find((x) => x.lastId === id);
-    return v ? { l: v.l, anzahl: v.anzahl } : undefined;
+    if (!v) return undefined;
+    const element = (len: number, dd: number): Element => {
+      const l = Math.min(v.l, len);
+      const r = (x: number) => Math.round(x * 10) / 10;
+      if (v.art === 'pressverband') return { kind: 'pressverband', xRel: 0, laenge: l };
+      if (v.art === 'profil') return { kind: 'keilwelle', profil: v.pw.profil, xRel: 0, laenge: l, df: r(v.pw.profil === 'zahnwelle' ? dd - 2.2 * v.pw.m : dd * 0.88), auslauf: 0 };
+      return { kind: 'passfeder', anzahl: v.anzahl, xRel: r((len - l) / 2), laenge: l };
+    };
+    return { l: v.l, element };
   };
   const sitze: Sitz[] = [
     { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', nut: false },
@@ -401,13 +409,13 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
     }
     const len = s0.x1 - Math.max(x, s0.x0);
     if (len > 0) {
-      const fl = s0.feder ? Math.min(s0.feder.l, len) : 0;
+      const dd = dMin(s0.x0, s0.x1);
       const elemente: Element[] = s0.feder
-        ? [{ kind: 'passfeder', anzahl: s0.feder.anzahl, xRel: Math.round(((len - fl) / 2) * 10) / 10, laenge: fl }]
+        ? [s0.feder.element(len, dd)]
         : s0.nut && len > 12
           ? [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(len - 10) }]
           : [];
-      out.push(ab(s0.art, s0.name, dMin(s0.x0, s0.x1), len, { elemente }));
+      out.push(ab(s0.art, s0.name, dd, len, { elemente }));
     }
     x = s0.x1;
   });

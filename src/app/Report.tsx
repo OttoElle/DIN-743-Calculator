@@ -18,8 +18,9 @@ import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../c
 import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
 import { lagerItems } from './LagerView';
 import { PF_GRUPPE_NAME } from '../core';
-import { rechneVerbindung, verbindungen } from './passfederModel';
-import { passfederItems } from './VerbindungenView';
+import { rechneVerbindung, verbindungen, type PassfederVerbindung, type VerbindungsErgebnis } from './passfederModel';
+import { passfederItems, pressverbandItems, profilItems } from './VerbindungenView';
+import type { Derived } from './Derived';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -700,15 +701,16 @@ function VerbindungenBericht({ p }: { p: Projekt }) {
   const liste = verbindungen(p);
   return (
     <section className="r-section">
-      <h2 className="r-h2">Passfederverbindungen nach DIN 6892, Methode B</h2>
-      {!liste.length && <p className="r-muted">Keine Passfeder angelegt.</p>}
+      <h2 className="r-h2">Welle-Nabe-Verbindungen</h2>
+      {!liste.length && <p className="r-muted">Keine Verbindung angelegt.</p>}
       {liste.map(({ v, el }) => {
         const e = rechneVerbindung(p, v, el);
+        if (v.art !== 'passfeder') return <AndereVerbindung key={v.id} v={v} e={e} />;
         const x = e.eingabe;
         const r = e.r;
         return (
           <Fragment key={v.id}>
-            <h3 className="r-h3">{v.name}</h3>
+            <h3 className="r-h3">{v.name}: Passfeder nach DIN 6892, Methode B</h3>
             {x && (
               <table className="r-kv">
                 <tbody>
@@ -759,5 +761,61 @@ function VerbindungenBericht({ p }: { p: Projekt }) {
         );
       })}
     </section>
+  );
+}
+
+function ItemTabelle({ items }: { items: Derived[] }) {
+  return (
+    <table className="r-kv">
+      <tbody>
+        {items.map((i) => (
+          <tr key={i.key}>
+            <td>{i.sym}</td>
+            <td>
+              {i.formel && <>{i.formel} = </>}
+              {typeof i.wert === 'number' ? n(i.wert, i.digits) : i.wert} {i.einheit}
+              {i.info && <span className="r-muted"> ({i.info})</span>}
+              {i.quelle && <span className="r-muted">, {i.quelle}</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Pressverband und Profilwelle im Bericht */
+function AndereVerbindung({ v, e }: { v: PassfederVerbindung; e: VerbindungsErgebnis }) {
+  const titel = v.art === 'pressverband' ? 'Pressverband nach DIN 7190-1' : 'Profilwelle (Flankenpressung nach Roloff/Matek)';
+  const pv = e.pv;
+  const pw = e.pw;
+  return (
+    <Fragment>
+      <h3 className="r-h3">{v.name}: {titel}</h3>
+      {pv && (
+        <table className="r-kv">
+          <tbody>
+            <tr><td>Geometrie</td><td>D<sub>F</sub> = {n(pv.eingabe.DF)} mm, l<sub>F</sub> = {n(pv.eingabe.lF)} mm, D<sub>aA</sub> = {n(pv.eingabe.DaA)} mm{pv.eingabe.DiI > 0 && <>, D<sub>iI</sub> = {n(pv.eingabe.DiI)} mm</>}</td></tr>
+            <tr><td>Passung</td><td>{pv.passung ?? 'eigene Übermaße'}: U<sub>g</sub> = {n(pv.eingabe.Ug, 1)} µm, U<sub>k</sub> = {n(pv.eingabe.Uk, 1)} µm; R<sub>zA</sub> = {n(pv.eingabe.RzA)} µm, R<sub>zI</sub> = {n(pv.eingabe.RzI)} µm</td></tr>
+            <tr><td>Werkstoffe</td><td>Nabe {pv.eingabe.nabe.name} (R<sub>{pv.eingabe.nabe.sproede ? 'm' : 'eL'}</sub> = {n(pv.eingabe.nabe.Re, 0)} N/mm², E = {n(pv.eingabe.nabe.E, 0)} N/mm²); Welle {pv.eingabe.welle.name} (R<sub>eL</sub> = {n(pv.eingabe.welle.Re, 0)} N/mm²); S<sub>PA</sub> = {n(pv.eingabe.SPA)}, S<sub>PI</sub> = {n(pv.eingabe.SPI)}</td></tr>
+            <tr><td>Belastung</td><td>K<sub>A</sub>·T = {n(pv.eingabe.Teq, 1)} Nm, T<sub>max</sub> = {n(pv.eingabe.Tmax, 1)} Nm{pv.eingabe.Fax > 0 && <>, F<sub>ax</sub> = {n(pv.eingabe.Fax, 0)} N</>}; ν = {n(pv.eingabe.nu)}, S<sub>r</sub> ≥ {n(pv.eingabe.Sr)}</td></tr>
+            <tr><td>Fugendruck</td><td>{n(pv.r.min.p, 1)} bis {n(pv.r.max.p, 1)} N/mm² (U<sub>w</sub> = {n(pv.r.min.Uw, 1)} bis {n(pv.r.max.Uw, 1)} µm), Nabe beim Höchstübermaß {pv.r.max.zustand}</td></tr>
+          </tbody>
+        </table>
+      )}
+      {pw && (
+        <table className="r-kv">
+          <tbody>
+            <tr><td>Profil</td><td>{pw.bezeichnung}, tragende Länge {n(pw.eingabe.L)} mm</td></tr>
+            <tr><td>Belastung</td><td>K<sub>A</sub>·T = {n(pw.eingabe.Teq, 1)} Nm, T<sub>max</sub> = {n(pw.eingabe.Tmax, 1)} Nm; p<sub>zul</sub> = {n(pw.eingabe.pzul, 1)} N/mm²</td></tr>
+          </tbody>
+        </table>
+      )}
+      {e.fehler && <p className="r-muted">Nicht berechnet: {e.fehler}</p>}
+      {pv && <ItemTabelle items={pressverbandItems(e)} />}
+      {pw && <ItemTabelle items={profilItems(e)} />}
+      {e.ok !== undefined && <p className={e.ok ? 'r-fazit ok' : 'r-fazit fail'}>{v.art === 'pressverband' ? 'Pressverband' : 'Profilwellenverbindung'} {e.ok ? 'tragfähig' : 'nicht tragfähig'}.</p>}
+      {(pv?.r.hinweise ?? pw?.r.hinweise ?? []).map((h) => <p key={h} className="r-muted">{h}</p>)}
+    </Fragment>
   );
 }

@@ -23,7 +23,7 @@ import {
 import { Badge } from './ui';
 import { BAUART_NAME } from '../core';
 import { lagerErgebnis, lagerungAnlegen } from './lagerModel';
-import { rechneVerbindung, verbindungen, verbindungenAnlegen, verbindungenStatus } from './passfederModel';
+import { ART_NAME, rechneVerbindung, verbindungen, verbindungenAnlegen, verbindungenStatus } from './passfederModel';
 import { SymErm } from './BetriebView';
 
 export type Modul = 'welle' | 'entwurf' | 'gestaltung' | 'nachweis' | 'lager' | 'verbindungen';
@@ -112,11 +112,11 @@ function modulMeta(p: Projekt, m: Modul): ReactNode {
   if (m === 'verbindungen') {
     if (!p.verbindungen) return 'nicht angelegt';
     const s = verbindungenStatus(p);
-    if (!s.n) return 'keine Passfeder';
+    if (!s.n) return 'keine Verbindung';
     return (
       <>
-        {s.n} Passfeder{s.n === 1 ? '' : 'n'}
-        {Number.isFinite(s.Smin) && <> · min S {fmtS(s.Smin)}</>}
+        {s.n} Verbindung{s.n === 1 ? '' : 'en'}
+        {Number.isFinite(s.Smin) && <> · max. Auslastung {fmt(100 / s.Smin, 0)} %</>}
       </>
     );
   }
@@ -213,9 +213,8 @@ function modulDetails(p: Projekt, m: Modul): [ReactNode, ReactNode][] {
   }
   if (m === 'verbindungen') {
     return verbindungen(p).map(({ v, el }) => {
-      const { r, fehler } = rechneVerbindung(p, v, el);
-      const S = r ? Math.min(r.welle.SFeq, r.welle.SFmax, r.nabe.SFeq, r.nabe.SFmax, r.feder.SFeq, r.feder.SFmax) : NaN;
-      return [v.name, <>d = {fmt(el?.d ?? v.d)} mm, l = {fmt(el?.l ?? v.l)} mm{r && !fehler ? <> · min S {fmtS(S)}</> : ' · unvollständig'}</>];
+      const r = rechneVerbindung(p, v, el);
+      return [v.name, <>{ART_NAME[v.art]}, d = {fmt(el?.d ?? v.d)} mm, l = {fmt(el?.l ?? v.l)} mm{r.auslastung !== undefined ? <> · Auslastung {fmt(100 * r.auslastung, 0)} %</> : ' · unvollständig'}</>];
     });
   }
   return querschnittListe(p).map(({ q, w: qw, kennung }) => {
@@ -266,7 +265,7 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
               <Icon name="plus" /> Anlegen
             </button>
           ) : m.key === 'verbindungen' ? (
-            <button onClick={() => anlegen(verbindungenAnlegen())} title="Passfedern aus der Gestaltung, Momente aus dem Entwurf">
+            <button onClick={() => anlegen(verbindungenAnlegen())} title="Verbindungen an den Lasten des Entwurfs oder aus der Gestaltung">
               <Icon name="plus" /> Anlegen
             </button>
           ) : m.key === 'entwurf' ? (

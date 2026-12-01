@@ -101,3 +101,53 @@ describe('Verbindung an einer Last mit vorhandener Passfeder', () => {
     expect(v.lastId).toBe(last.id);
   });
 });
+
+describe('Pressverband und Profilwelle im Modul', () => {
+  const mit = (art: 'pressverband' | 'profil') => {
+    const p0 = ohneGestaltung();
+    const last = momentLasten(p0)[0];
+    const v = verbindungAnLast(p0, last, art);
+    return { p: { ...p0, verbindungen: [v] }, v, last };
+  };
+
+  it('Pressverband: Passung H7/s6 nach ISO 286, Länge wird vorgeschlagen, Übernahme als Element „Pressverband“', () => {
+    const { p, v } = mit('pressverband');
+    expect(v.art).toBe('pressverband');
+    const e = rechneVerbindung(p, v);
+    expect(e.fehler).toBeUndefined();
+    expect(e.pv!.passung).toBe('H7/s6');
+    // d = 25 mm reicht für das Moment mit H7/s6 nicht; mit d = 40 mm findet sich eine Länge
+    expect(e.ok).toBe(false);
+    const v2 = { ...v, d: 40, D: 80 };
+    const l = erforderlicheLaenge(p, v2)!;
+    expect(l).toBeGreaterThan(0);
+    expect(rechneVerbindung(p, { ...v2, l }).ok).toBe(true);
+    expect(rechneVerbindung(p, { ...v2, l: l - 5 }).ok).toBe(false);
+    const q = { ...p, ...gestaltungAnlegen(p, false) };
+    const [{ el }] = verbindungen(q);
+    expect(el?.kind).toBe('pressverband');
+  });
+
+  it('Profilwelle: Zahnwelle DIN 5480 mit Flankenpressung; Gestaltung erhält ein Profilwellen-Element', () => {
+    const { p, v } = mit('profil');
+    const e = rechneVerbindung(p, v);
+    expect(e.fehler).toBeUndefined();
+    expect(e.pw!.bezeichnung).toMatch(/DIN 5480/);
+    expect(e.pw!.r.pEq).toBeGreaterThan(0);
+    const q = { ...p, ...gestaltungAnlegen(p, false) };
+    const [{ el }] = verbindungen(q);
+    expect(el?.kind).toBe('keilwelle');
+    expect(el?.profil).toBe('zahnwelle');
+  });
+
+  it('alte Verbindungen werden zu Passfedern', () => {
+    const b = beispielProjekt();
+    const { art: _a, pv: _pv, pw: _pw, ...alt } = neueVerbindung(b);
+    void _a;
+    void _pv;
+    void _pw;
+    const m = migriereProjekt(JSON.parse(JSON.stringify({ ...b, verbindungen: [alt] })));
+    expect(m.verbindungen![0].art).toBe('passfeder');
+    expect(m.verbindungen![0].pv.wellenfeld).toBe('s6');
+  });
+});
