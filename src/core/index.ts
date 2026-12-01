@@ -6,3 +6,4 @@ export * from './materials';
 export * from './beam';
 export * from './contour';
 export * from './kollektiv';
+export * from './lager';
