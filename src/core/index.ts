@@ -7,3 +7,4 @@ export * from './beam';
 export * from './contour';
 export * from './kollektiv';
 export * from './lager';
+export * from './passfeder';
