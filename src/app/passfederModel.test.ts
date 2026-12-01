@@ -1,23 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, migriereProjekt } from './model';
-import { entwurfsMoment, neueVerbindung, passfederElemente, rechneVerbindung, verbindungen, verbindungenAnlegen } from './passfederModel';
+import { beispielProjekt, migriereProjekt, type Projekt } from './model';
+import { gestaltungAnlegen } from './GestaltungView';
+import {
+  entwurfsMoment,
+  erforderlicheLaenge,
+  freieLasten,
+  freiePassfedern,
+  inGestaltung,
+  momentLasten,
+  neueVerbindung,
+  passfederElemente,
+  rechneVerbindung,
+  verbindungAnLast,
+  verbindungAusElement,
+  verbindungen,
+  verbindungenAnlegen,
+} from './passfederModel';
+
+const ohneGestaltung = (): Projekt => ({ ...beispielProjekt(), gestaltung: undefined, ...verbindungenAnlegen() });
 
 describe('Modul Verbindungen', () => {
-  it('übernimmt Passfedern aus der Gestaltung und Momente aus dem Entwurf', () => {
-    const p = { ...beispielProjekt(), ...verbindungenAnlegen() };
-    const els = passfederElemente(p);
-    expect(els.length).toBeGreaterThan(0);
-    const liste = verbindungen(p);
-    expect(liste.length).toBe(els.length);
-    for (const { v, el } of liste) {
-      expect(v.lastQuelle).toBe('entwurf');
-      const m = entwurfsMoment(p, el!);
-      expect(m!.T).toBeGreaterThan(0);
-      const e = rechneVerbindung(p, v, el);
-      expect(e.fehler).toBeUndefined();
-      expect(e.eingabe!.Mtnenn).toBeCloseTo(m!.T, 6);
-      expect(e.r!.welle.pzul).toBeGreaterThan(0);
-    }
+  it('legt eine Verbindung an einer Last an: Moment aus dem Entwurf, kleinste ausreichende Normlänge', () => {
+    const p0 = ohneGestaltung();
+    const last = momentLasten(p0)[0];
+    const v = verbindungAnLast(p0, last);
+    const p = { ...p0, verbindungen: [v] };
+    expect(freieLasten(p).some((x) => x.id === last.id)).toBe(false);
+    const e = rechneVerbindung(p, v);
+    expect(e.fehler).toBeUndefined();
+    expect(e.eingabe!.Mtnenn).toBeCloseTo(Math.abs((last as { T: number }).T), 9);
+    expect(e.r!.ok).toBe(true);
+    expect(erforderlicheLaenge(p, v)).toBe(v.l);
+    // mit 1,5-fachem Moment wird die Passfeder länger
+    const p3 = { ...p, entwurf: { ...p.entwurf!, KA: 1.5 * p.entwurf!.KA } };
+    expect(erforderlicheLaenge(p3, v)!).toBeGreaterThan(v.l);
+  });
+
+  it('überträgt die Passfeder in den Nabensitz und verknüpft sie; der Gestaltungsvorschlag nutzt die Länge', () => {
+    const p0 = ohneGestaltung();
+    const last = momentLasten(p0)[0];
+    const v = { ...verbindungAnLast(p0, last), l: 36 };
+    // Vorschlag aus dem Entwurf mit vorhandener Verbindung
+    const p1 = { ...p0, verbindungen: [v] };
+    const p = { ...p1, ...gestaltungAnlegen(p1, false) };
+    const [{ v: w, el }] = verbindungen(p);
+    expect(el).toBeDefined();
+    expect(el!.l).toBe(36);
+    expect(w.d).toBe(el!.d);
+    // Länge ändern über die Verknüpfung
+    const r = inGestaltung(p, { ...w, l: 28 });
+    const q = { ...p, ...r.patch };
+    expect(verbindungen(q)[0].el!.l).toBe(28);
+    expect(passfederElemente(q).length).toBe(passfederElemente(p).length);
+  });
+
+  it('übernimmt freie Passfedern der Gestaltung', () => {
+    const p0 = { ...beispielProjekt(), ...verbindungenAnlegen() };
+    const frei = freiePassfedern(p0);
+    expect(frei.length).toBeGreaterThan(0);
+    const v = verbindungAusElement(p0, frei[0]);
+    const p = { ...p0, verbindungen: [v] };
+    expect(freiePassfedern(p).length).toBe(frei.length - 1);
+    const { el } = verbindungen(p)[0];
+    expect(entwurfsMoment(p, el, v.lastId)!.T).toBeGreaterThan(0);
+    expect(rechneVerbindung(p, v, el).fehler).toBeUndefined();
   });
 
   it('eigene Verbindung mit eigener Last; Fehler ohne Moment', () => {
@@ -32,10 +78,26 @@ describe('Modul Verbindungen', () => {
     expect(w.r!.methodeC.zulaessig).toBe(false);
   });
 
-  it('übersteht Speichern und Laden', () => {
-    const p = { ...beispielProjekt(), verbindungen: [{ ...neueVerbindung(beispielProjekt()), Mtnenn: 100 }] };
+  it('übersteht Speichern und Laden; alter Stand mit Kennung des Elements wird verknüpft', () => {
+    const b = beispielProjekt();
+    const p = { ...b, verbindungen: [{ ...neueVerbindung(b), Mtnenn: 100 }] };
     const q = migriereProjekt(JSON.parse(JSON.stringify(p)));
     expect(q.verbindungen).toEqual(p.verbindungen);
     expect(migriereProjekt(JSON.parse(JSON.stringify({ ...p, verbindungen: undefined }))).verbindungen).toBeUndefined();
+    const el = passfederElemente(b)[0];
+    const alt = { ...b, verbindungen: [{ ...neueVerbindung(b), id: el.id, quelle: 'gestaltung', elementId: undefined }] };
+    const m = migriereProjekt(JSON.parse(JSON.stringify(alt)));
+    expect(m.verbindungen![0].elementId).toBe(el.id);
+    expect('quelle' in m.verbindungen![0]).toBe(false);
+  });
+});
+
+describe('Verbindung an einer Last mit vorhandener Passfeder', () => {
+  it('verknüpft die Passfeder der Gestaltung an dieser Last', () => {
+    const p = { ...beispielProjekt(), ...verbindungenAnlegen() };
+    const last = momentLasten(p).find((x) => passfederElemente(p).some((e) => x.x >= e.x0 && x.x <= e.x1))!;
+    const v = verbindungAnLast(p, last);
+    expect(v.elementId).toBeDefined();
+    expect(v.lastId).toBe(last.id);
   });
 });

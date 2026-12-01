@@ -10,8 +10,8 @@ import { Icon } from './Icons';
 import { DerivedBar, type Derived } from './Derived';
 import { kerbLabel } from './labels';
 import {
-  alpha0An,
   deffAusGestaltung,
+  dStrichFunktion,
   entwurfBereich,
   gestaltungKerbstellen,
   loeseEntwurf,
@@ -22,7 +22,6 @@ import {
   querschnittListe,
   abschnittName,
   istAutoName,
-  richtdurchmesser,
   uid,
   wirksam,
   type Gestaltung,
@@ -30,7 +29,9 @@ import {
   type Querschnitt,
 } from './model';
 import { Checkbox, NumberField, SelectField } from './ui';
+export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
+import { verknuepfeMitGestaltung } from './passfederModel';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -77,17 +78,6 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
   }
 }
 
-/** Richtdurchmesser d'(x) aus dem Entwurf (größter Wert im Lastzyklus) */
-export function dStrichFunktion(p: Projekt): ((x: number) => number) | undefined {
-  const e = p.entwurf;
-  const l = e ? loeseEntwurf(e).ergebnis : undefined;
-  if (!e || !l) return undefined;
-  return (x) => {
-    const a0 = alpha0An(e, l, x);
-    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
-  };
-}
-
 /** Prüft, ob die Welle alle Lager und Lasten des Entwurfs trägt */
 function laengenHinweis(p: Projekt, laenge: number): { abschnittId: string; text: string }[] {
   const e = p.entwurf;
@@ -131,7 +121,8 @@ export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefi
 /** Patch zum Anlegen einer Gestaltung (Vorschlag aus dem Entwurf oder leer) */
 export function gestaltungAnlegen(p: Projekt, leer: boolean): Partial<Projekt> {
   const neu = neueGestaltung(p, leer);
-  return { gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
+  const verbindungen = verknuepfeMitGestaltung({ ...p, gestaltung: neu });
+  return { gestaltung: neu, verbindungen, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
 }
 
 /** Patch zum Löschen der Gestaltung: verknüpfte Querschnitte behalten ihre zuletzt wirksamen Maße */
@@ -139,6 +130,7 @@ export function gestaltungLoeschen(p: Projekt): Partial<Projekt> {
   return {
     gestaltung: undefined,
     deffQuelle: 'eigen',
+    verbindungen: p.verbindungen?.map((v) => ({ ...v, elementId: undefined })),
     querschnitte: p.querschnitte.map((q) => {
       if (q.geoQuelle !== 'gestaltung') return q;
       const w = wirksam(p, q);

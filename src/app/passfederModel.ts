@@ -4,6 +4,7 @@
  */
 import {
   kontur,
+  PASSFEDER_LAENGEN,
   passfeder,
   passfederFuer,
   stuetzfaktoren,
@@ -12,7 +13,7 @@ import {
   type PassfederForm,
   type PassfederWerkstoffGruppe,
 } from '../core';
-import { loeseEntwurf, uid, werkstoff, type Projekt } from './model';
+import { dStrichFunktion, loeseEntwurf, uid, werkstoff, type EntwurfLast, type Gestaltung, type Projekt } from './model';
 
 export interface PfWerkstoffEingabe {
   gruppe: PassfederWerkstoffGruppe;
@@ -24,11 +25,13 @@ export interface PfWerkstoffEingabe {
 
 /** gespeicherte Eingaben einer Passfederverbindung */
 export interface PassfederVerbindung {
-  /** Kennung des Gestaltungselements (Abschnitt:passfeder:Index) oder eigene Kennung */
   id: string;
-  quelle: 'gestaltung' | 'eigen';
   name: string;
-  /** nur bei eigener Verbindung: Durchmesser, Federlänge, Anzahl */
+  /** Last des Entwurfs, an der die Nabe sitzt (Lage und Drehmoment) */
+  lastId?: string;
+  /** verknüpftes Passfeder-Element der Gestaltung (Abschnitt:passfeder:Index); dann gelten dessen Maße */
+  elementId?: string;
+  /** Maße der Verbindung; bei Verknüpfung mit der Gestaltung deren letzter Stand */
   d: number;
   l: number;
   anzahl: 1 | 2;
@@ -84,12 +87,16 @@ export function passfederElemente(p: Projekt): PassfederElement[] {
   return out;
 }
 
-export function neueVerbindung(p: Projekt, el?: PassfederElement): PassfederVerbindung {
-  const d = el?.d ?? 40;
+export function neueVerbindung(p: Projekt, el?: PassfederElement, last?: EntwurfLast): PassfederVerbindung {
+  const x = last?.x ?? (el ? (el.x0 + el.x1) / 2 : undefined);
+  const sitz = x !== undefined && !el ? abschnittBei(p.gestaltung, x) : undefined;
+  const ds = x !== undefined && !el && !sitz ? dStrichFunktion(p) : undefined;
+  const d = el?.d ?? sitz?.d ?? (ds ? Math.max(10, Math.ceil(ds(x!) / 5) * 5) : 40);
   return {
-    id: el?.id ?? uid(),
-    quelle: el ? 'gestaltung' : 'eigen',
-    name: el?.name ?? 'Passfeder',
+    id: uid(),
+    name: last ? `Nabe ${last.name}` : (el?.name ?? 'Passfeder'),
+    lastId: last?.id ?? (el ? lastImBereich(p, el)?.id : undefined),
+    elementId: el?.id,
     d,
     l: el?.l ?? 50,
     anzahl: el?.anzahl ?? 1,
@@ -99,7 +106,7 @@ export function neueVerbindung(p: Projekt, el?: PassfederElement): PassfederVerb
     nabenlaenge: el ? el.abschnittL : 0,
     D: Math.round(d * 1.8),
     a0Rel: 0.5,
-    lastQuelle: p.entwurf && el ? 'entwurf' : 'eigen',
+    lastQuelle: p.entwurf && (last || el) ? 'entwurf' : 'eigen',
     Mtnenn: 0,
     KA: 1,
     stossfaktor: 1,
@@ -113,24 +120,71 @@ export function neueVerbindung(p: Projekt, el?: PassfederElement): PassfederVerb
   };
 }
 
-/** alle Verbindungen: Passfedern der Gestaltung (gespeichert oder mit Vorgaben) und eigene */
-export function verbindungen(p: Projekt): { v: PassfederVerbindung; el?: PassfederElement; gespeichert: boolean }[] {
-  const gespeichert = p.verbindungen ?? [];
+/** Neue Verbindung an einer Last des Entwurfs, mit der kleinsten ausreichenden Normlänge */
+export function verbindungAnLast(p: Projekt, last: EntwurfLast): PassfederVerbindung {
+  // steht an der Last schon eine Passfeder in der Gestaltung, wird sie verknüpft
+  const el = passfederAnLast(p, last);
+  if (el) return neueVerbindung(p, el, last);
+  const v = neueVerbindung(p, undefined, last);
+  const l = erforderlicheLaenge(p, v);
+  return l ? { ...v, l } : { ...v, l: Math.round(v.d * 1.2) };
+}
+
+/** Verbindung zu einer Passfeder der Gestaltung */
+export function verbindungAusElement(p: Projekt, el: PassfederElement): PassfederVerbindung {
+  return neueVerbindung(p, el);
+}
+
+/** Lasten des Entwurfs, die ein Drehmoment über eine Nabe einleiten */
+export function momentLasten(p: Projekt): EntwurfLast[] {
+  return (p.entwurf?.lasten ?? []).filter((l) => (l.art === 'zahnrad' || l.art === 'moment') && l.T !== 0);
+}
+
+function lastImBereich(p: Projekt, el: PassfederElement): EntwurfLast | undefined {
+  return momentLasten(p).find((l) => l.x >= el.x0 - 1e-6 && l.x <= el.x1 + 1e-6);
+}
+
+function abschnittBei(g: Gestaltung | undefined, x: number) {
+  if (!g) return undefined;
+  const stuecke = kontur(g.abschnitte).filter((s) => x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6);
+  const s = stuecke.find((s) => s.abschnitt.art === 'nabensitz') ?? stuecke[0];
+  return s ? { ...s.abschnitt, x0: s.x0, x1: s.x1 } : undefined;
+}
+
+/** gespeicherte Verbindungen mit dem verknüpften Gestaltungselement (falls vorhanden) */
+export function verbindungen(p: Projekt): { v: PassfederVerbindung; el?: PassfederElement }[] {
   const els = passfederElemente(p);
-  const ausGestaltung = els.map((el) => {
-    const v = gespeichert.find((x) => x.id === el.id);
-    return { v: v ?? neueVerbindung(p, el), el, gespeichert: !!v };
-  });
-  const eigene = gespeichert.filter((v) => v.quelle === 'eigen').map((v) => ({ v, el: undefined, gespeichert: true }));
-  return [...ausGestaltung, ...eigene];
+  return (p.verbindungen ?? []).map((v) => ({ v, el: v.elementId ? els.find((e) => e.id === v.elementId) : undefined }));
+}
+
+/** Passfedern der Gestaltung, die noch zu keiner Verbindung gehören */
+export function freiePassfedern(p: Projekt): PassfederElement[] {
+  const belegt = new Set((p.verbindungen ?? []).map((v) => v.elementId));
+  return passfederElemente(p).filter((e) => !belegt.has(e.id));
+}
+
+/** freie Passfeder der Gestaltung an der Lage einer Last */
+export function passfederAnLast(p: Projekt, last: EntwurfLast): PassfederElement | undefined {
+  return freiePassfedern(p).find((e) => last.x >= e.x0 - 1e-6 && last.x <= e.x1 + 1e-6);
+}
+
+/** Lasten mit Drehmoment, an denen noch keine Verbindung sitzt */
+export function freieLasten(p: Projekt): EntwurfLast[] {
+  const belegt = new Set((p.verbindungen ?? []).map((v) => v.lastId));
+  return momentLasten(p).filter((l) => !belegt.has(l.id));
 }
 
 /** Drehmoment, das die Nabe über die Passfeder einleitet, aus dem Entwurf (Nennwert in Nm) */
-export function entwurfsMoment(p: Projekt, el: PassfederElement): { T: number; wechselnd: boolean; KA: number; stossfaktor: number; quelle: string } | undefined {
+export function entwurfsMoment(p: Projekt, el: PassfederElement | undefined, lastId?: string): { T: number; wechselnd: boolean; KA: number; stossfaktor: number; quelle: string } | undefined {
   const e = p.entwurf;
   if (!e) return undefined;
   const tol = 1e-6;
-  const lasten = e.lasten.filter((l) => (l.art === 'zahnrad' || l.art === 'moment') && l.x >= el.x0 - tol && l.x <= el.x1 + tol);
+  const lasten = lastId
+    ? e.lasten.filter((l) => l.id === lastId && (l.art === 'zahnrad' || l.art === 'moment'))
+    : el
+      ? e.lasten.filter((l) => (l.art === 'zahnrad' || l.art === 'moment') && l.x >= el.x0 - tol && l.x <= el.x1 + tol)
+      : [];
+  if (!lasten.length && !el) return undefined;
   if (lasten.length) {
     return {
       T: lasten.reduce((s, l) => s + Math.abs((l as { T: number }).T), 0),
@@ -142,7 +196,7 @@ export function entwurfsMoment(p: Projekt, el: PassfederElement): { T: number; w
   }
   // ohne Last im Passfederbereich: größtes Torsionsmoment der Welle im Bereich
   const { ergebnis } = loeseEntwurf(e);
-  if (!ergebnis) return undefined;
+  if (!ergebnis || !el) return undefined;
   const T = Math.max(...[el.x0, (el.x0 + el.x1) / 2, el.x1].map((x) => Math.max(Math.abs(ergebnis.spitze.amStelle(x).T), Math.abs(ergebnis.minus.amStelle(x).T))));
   const wechselnd = Math.sign(ergebnis.spitze.amStelle((el.x0 + el.x1) / 2).T) * Math.sign(ergebnis.minus.amStelle((el.x0 + el.x1) / 2).T) < 0;
   return { T, wechselnd, KA: e.KA, stossfaktor: e.stossfaktor, quelle: 'Torsionsmoment der Welle im Passfederbereich' };
@@ -176,9 +230,9 @@ export function rechneVerbindung(p: Projekt, v: PassfederVerbindung, el?: Passfe
   let stoss = v.stossfaktor;
   let wechselnd = v.wechselnd;
   let momentQuelle: string | undefined;
-  if (v.lastQuelle === 'entwurf' && el) {
-    const em = entwurfsMoment(p, el);
-    if (!em) return { fehler: 'Der Entwurf ist unvollständig.' };
+  if (v.lastQuelle === 'entwurf' && (el || v.lastId)) {
+    const em = entwurfsMoment(p, el, v.lastId);
+    if (!em) return { fehler: v.lastId && !momentLasten(p).some((l) => l.id === v.lastId) ? 'Die Last im Entwurf gibt es nicht mehr.' : 'Der Entwurf ist unvollständig.' };
     ({ T: Mtnenn, KA, stossfaktor: stoss, wechselnd } = em);
     momentQuelle = em.quelle;
   }
@@ -234,7 +288,11 @@ export function migriereVerbindungen(raw: any, p: Projekt): PassfederVerbindung[
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return raw.map((v: any) => {
     const b = neueVerbindung(p);
-    return { ...b, ...v, nabe: { ...b.nabe, ...v?.nabe }, feder: { ...b.feder, ...v?.feder } };
+    // Stand vom 2026-12-01: Kennung = Element der Gestaltung
+    const alt = v?.quelle === 'gestaltung' ? { id: uid(), elementId: v.id } : {};
+    const { quelle: _q, ...rest } = v ?? {};
+    void _q;
+    return { ...b, lastQuelle: 'eigen', ...rest, ...alt, nabe: { ...b.nabe, ...v?.nabe }, feder: { ...b.feder, ...v?.feder } };
   });
 }
 
@@ -254,4 +312,79 @@ export function verbindungenStatus(p: Projekt): { n: number; offen: number; ok: 
     for (const t of [r.welle, r.nabe, r.feder]) Smin = Math.min(Smin, t.SFeq, t.SFmax);
   }
   return { n: liste.length, offen, ok, Smin };
+}
+
+/** Kleinste Normlänge nach DIN 6885-1, mit der alle Nachweise erfüllt sind (Verbindung ohne Verknüpfung) */
+export function erforderlicheLaenge(p: Projekt, v: PassfederVerbindung, el?: PassfederElement): number | undefined {
+  const d = el?.d ?? v.d;
+  const m = passfederFuer(d);
+  if (!m) return undefined;
+  // Diagramme für Kλ reichen bis ltr/d = 2
+  const lMax = 2 * d + m.b;
+  for (const l of PASSFEDER_LAENGEN) {
+    if (l <= m.b) continue;
+    if (l > lMax) break;
+    const nabe = v.nabenlaenge > 0 ? Math.max(v.nabenlaenge, l) : 0;
+    const e = rechneVerbindung(p, { ...v, d, l, nabenlaenge: nabe, elementId: undefined, anzahl: el?.anzahl ?? v.anzahl }, undefined);
+    if (!e.r) return undefined;
+    if (e.r.ok) return l;
+  }
+  return undefined;
+}
+
+/**
+ * Überträgt die Passfeder in den Nabensitz der Gestaltung an der Lage der Last (oder ändert das verknüpfte Element)
+ * und verknüpft die Verbindung damit.
+ */
+export function inGestaltung(p: Projekt, v: PassfederVerbindung): { patch?: Partial<Projekt>; fehler?: string; text?: string } {
+  const g = p.gestaltung;
+  if (!g) return { fehler: 'Es gibt noch keine Gestaltung.' };
+  const els = passfederElemente(p);
+  const el = v.elementId ? els.find((e) => e.id === v.elementId) : undefined;
+  let abschnittId: string;
+  let j: number;
+  if (el) {
+    [abschnittId] = el.id.split(':passfeder:');
+    j = Number(el.id.split(':passfeder:')[1]);
+  } else {
+    const last = momentLasten(p).find((l) => l.id === v.lastId);
+    if (!last) return { fehler: 'Die Verbindung hat keine Lage. Sie wird an einer Last des Entwurfs angelegt.' };
+    const a = abschnittBei(g, last.x);
+    if (!a) return { fehler: `An der Stelle x = ${last.x} mm hat die Gestaltung keinen Abschnitt.` };
+    abschnittId = a.id;
+    j = a.elemente.findIndex((e) => e.kind === 'passfeder');
+    if (j >= 0 && els.find((e) => e.id === `${a.id}:passfeder:${j}`) && (p.verbindungen ?? []).some((x) => x.elementId === `${a.id}:passfeder:${j}` && x.id !== v.id))
+      return { fehler: `Die Passfeder in „${a.name}“ gehört schon zu einer anderen Verbindung.` };
+  }
+  const a = g.abschnitte.find((x) => x.id === abschnittId)!;
+  const laenge = Math.min(v.l, a.l);
+  const elemente = [...a.elemente];
+  if (j >= 0 && elemente[j]?.kind === 'passfeder') {
+    const alt = elemente[j] as Extract<(typeof elemente)[number], { kind: 'passfeder' }>;
+    elemente[j] = { ...alt, laenge, anzahl: v.anzahl, xRel: Math.max(0, Math.min(alt.xRel, a.l - laenge)) };
+  } else {
+    elemente.push({ kind: 'passfeder', anzahl: v.anzahl, xRel: Math.max(0, (a.l - laenge) / 2), laenge });
+    j = elemente.length - 1;
+  }
+  const elementId = `${a.id}:passfeder:${j}`;
+  const gestaltung = { ...g, abschnitte: g.abschnitte.map((x) => (x.id === a.id ? { ...x, elemente } : x)) };
+  const neu: PassfederVerbindung = { ...v, elementId, d: a.d, l: laenge, nabenlaenge: v.nabenlaenge > 0 ? v.nabenlaenge : a.l };
+  const verbindungen = (p.verbindungen ?? []).map((x) => (x.id === v.id ? neu : x));
+  const text = `${a.name}: Passfeder ${laenge} mm${laenge < v.l ? ` (gekürzt auf die Abschnittslänge ${a.l} mm)` : ''}`;
+  return { patch: { gestaltung, verbindungen }, text };
+}
+
+/** Verknüpft Verbindungen an Lasten mit den Passfedern einer neu vorgeschlagenen Gestaltung */
+export function verknuepfeMitGestaltung(p: Projekt): PassfederVerbindung[] | undefined {
+  if (!p.verbindungen || !p.gestaltung) return p.verbindungen;
+  const els = passfederElemente(p);
+  return p.verbindungen.map((v) => {
+    const last = momentLasten(p).find((l) => l.id === v.lastId);
+    if (!last) return { ...v, elementId: undefined };
+    const el = els.find((e) => last.x >= e.x0 - 1e-6 && last.x <= e.x1 + 1e-6) ?? els.find((e) => {
+      const a = abschnittBei(p.gestaltung, last.x);
+      return a && e.id.startsWith(`${a.id}:`);
+    });
+    return el ? { ...v, elementId: el.id, d: el.d, l: el.l, anzahl: el.anzahl } : { ...v, elementId: undefined };
+  });
 }

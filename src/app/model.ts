@@ -366,11 +366,19 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
     for (let i = 0; i <= 20; i++) m = Math.max(m, dStrich(x0 + ((x1 - x0) * i) / 20));
     return Math.max(boden, rund(m));
   };
-  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; nut: boolean };
+  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; nut: boolean; feder?: { l: number; anzahl: 1 | 2 } };
+  // Passfedern, die im Modul Verbindungen schon an einer Last ausgelegt sind
+  const feder = (id: string) => {
+    const v = p.verbindungen?.find((x) => x.lastId === id);
+    return v ? { l: v.l, anzahl: v.anzahl } : undefined;
+  };
   const sitze: Sitz[] = [
     { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', nut: false },
     { x: e.xB, w: 20, art: 'lagersitz' as const, name: 'Lagersitz B', nut: false },
-    ...e.lasten.map((q): Sitz => ({ x: q.x, w: 40, art: 'nabensitz', name: `Nabensitz ${q.name}`, nut: true })),
+    ...e.lasten.map((q): Sitz => {
+      const f = feder(q.id);
+      return { x: q.x, w: f ? Math.max(40, f.l + 10) : 40, art: 'nabensitz', name: `Nabensitz ${q.name}`, nut: true, feder: f };
+    }),
   ].sort((u, v) => u.x - v.x);
   // Bereiche ohne Überlappung
   const bereiche = sitze.map((s0, i) => {
@@ -393,7 +401,12 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
     }
     const len = s0.x1 - Math.max(x, s0.x0);
     if (len > 0) {
-      const elemente: Element[] = s0.nut && len > 12 ? [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(len - 10) }] : [];
+      const fl = s0.feder ? Math.min(s0.feder.l, len) : 0;
+      const elemente: Element[] = s0.feder
+        ? [{ kind: 'passfeder', anzahl: s0.feder.anzahl, xRel: Math.round(((len - fl) / 2) * 10) / 10, laenge: fl }]
+        : s0.nut && len > 12
+          ? [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(len - 10) }]
+          : [];
       out.push(ab(s0.art, s0.name, dMin(s0.x0, s0.x1), len, { elemente }));
     }
     x = s0.x1;
@@ -1063,4 +1076,15 @@ export function importiere(text: string): Projekt {
   const data = JSON.parse(text) as ExportDatei;
   if (data?.format !== 'din743-rechner' || !data.projekt) throw new Error('Keine gültige Projektdatei.');
   return { ...migriereProjekt(data.projekt), id: uid(), geaendert: new Date().toISOString() };
+}
+
+/** Richtdurchmesser d'(x) aus dem Entwurf (größter Wert im Lastzyklus) */
+export function dStrichFunktion(p: Projekt): ((x: number) => number) | undefined {
+  const e = p.entwurf;
+  const l = e ? loeseEntwurf(e).ergebnis : undefined;
+  if (!e || !l) return undefined;
+  return (x) => {
+    const a0 = alpha0An(e, l, x);
+    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
+  };
 }

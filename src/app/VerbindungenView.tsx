@@ -8,7 +8,7 @@ import { fmt, fmtS } from './format';
 import { Explain } from './help';
 import { Icon } from './Icons';
 import type { Projekt } from './model';
-import { neueVerbindung, rechneVerbindung, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type VerbindungsErgebnis } from './passfederModel';
+import { erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type VerbindungsErgebnis } from './passfederModel';
 import { Badge, Checkbox, Field, NumberField, SelectField } from './ui';
 
 const LAGE = [
@@ -115,17 +115,35 @@ export function passfederItems(e: VerbindungsErgebnis): Derived[] {
   ];
 }
 
-function VerbindungKarte(props: { p: Projekt; v: PassfederVerbindung; el?: PassfederElement; onChange: (v: PassfederVerbindung) => void; onRemove?: () => void }) {
+function VerbindungKarte(props: {
+  p: Projekt;
+  v: PassfederVerbindung;
+  el?: PassfederElement;
+  onChange: (v: PassfederVerbindung) => void;
+  onPatch: (patch: Partial<Projekt>) => void;
+  onRemove: () => void;
+}) {
   const { p, v, el } = props;
   const set = (patch: Partial<PassfederVerbindung>) => props.onChange({ ...v, ...patch });
   const e = rechneVerbindung(p, v, el);
   const d = el?.d ?? v.d;
   const m = passfederFuer(d);
   const l = el?.l ?? v.l;
-  const ausEntwurf = v.lastQuelle === 'entwurf' && !!el && !!p.entwurf;
+  const anzahl = el?.anzahl ?? v.anzahl;
+  const lasten = momentLasten(p);
+  const last = lasten.find((x) => x.id === v.lastId);
+  const ausEntwurf = v.lastQuelle === 'entwurf' && !!p.entwurf && (!!el || !!last);
+  const lErf = erforderlicheLaenge(p, v, el);
+  // bei Verknüpfung gehen Länge und Anzahl in die Gestaltung
+  const setGestaltung = (patch: Partial<PassfederVerbindung>) => {
+    const r = inGestaltung(p, { ...v, ...patch });
+    if (r.patch) props.onPatch(r.patch);
+  };
+  const setGeo = (patch: Partial<PassfederVerbindung>) => (el ? setGestaltung(patch) : set(patch));
+  const uebernahme = !el && p.gestaltung && last ? inGestaltung(p, v) : undefined;
   const titel: ReactNode = (
     <>
-      {v.name} <span className="muted">d = {fmt(d)} mm{m && <>, Passfeder {v.form} {fmt(m.b)}×{fmt(m.h)}×{fmt(l)}{(el?.anzahl ?? v.anzahl) === 2 ? ', zwei Stück' : ''}</>}</span>
+      {v.name} <span className="muted">d = {fmt(d)} mm{m && <>, Passfeder {v.form} {fmt(m.b)}×{fmt(m.h)}×{fmt(l)}{anzahl === 2 ? ', zwei Stück' : ''}</>}</span>
     </>
   );
   return (
@@ -135,29 +153,45 @@ function VerbindungKarte(props: { p: Projekt; v: PassfederVerbindung; el?: Passf
           <h3>{titel}</h3>
           <div className="actions">
             {e.r && <Badge ok={e.r.ok}>{e.r.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>}
-            {props.onRemove && (
-              <button className="danger" onClick={props.onRemove} title="Verbindung löschen">
-                <Icon name="trash" />
-              </button>
-            )}
+            <button className="danger" onClick={props.onRemove} title="Verbindung löschen">
+              <Icon name="trash" />
+            </button>
           </div>
         </div>
 
         <div className="grid three">
-          {!el && <Field label="Name">{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>}
-          {!el && <NumberField label="Wellendurchmesser d" unit="mm" value={v.d} onChange={(d) => set({ d })} />}
-          {!el && <NumberField label="Passfederlänge l" unit="mm" value={v.l} onChange={(l) => set({ l })} />}
-          {!el && (
+          <Field label="Name">{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>
+          {lasten.length > 0 && (
             <SelectField
-              label="Anzahl"
-              value={v.anzahl}
-              options={[
-                { value: 1, label: 'eine Passfeder' },
-                { value: 2, label: 'zwei Passfedern (180°)' },
-              ]}
-              onChange={(anzahl) => set({ anzahl })}
+              label="Sitz an der Last"
+              value={v.lastId ?? ''}
+              options={[{ value: '', label: 'keine (eigene Lage)' }, ...lasten.map((x) => ({ value: x.id, label: `${x.name} (x = ${fmt(x.x)} mm)` }))]}
+              onChange={(lastId) => set({ lastId: lastId || undefined, lastQuelle: lastId ? v.lastQuelle : 'eigen' })}
+              hint="Die Nabe sitzt an dieser Last des Entwurfs: Von dort kommen Lage und Drehmoment."
             />
           )}
+          {el ? (
+            <Field label="Wellendurchmesser d">{(id) => <input id={id} value={`${fmt(d)} mm (Gestaltung)`} readOnly />}</Field>
+          ) : (
+            <NumberField label="Wellendurchmesser d" unit="mm" value={v.d} onChange={(d) => set({ d })} hint={p.gestaltung ? undefined : 'Ohne Gestaltung aus d′ des Entwurfs an der Last, auf 5 mm aufgerundet.'} />
+          )}
+          <NumberField
+            label="Passfederlänge l"
+            unit="mm"
+            value={l}
+            min={0}
+            onChange={(l) => setGeo({ l })}
+            hint={`Normlängen nach DIN 6885-1. ${el ? 'Änderungen gehen direkt in die Gestaltung.' : ''}`}
+          />
+          <SelectField
+            label="Anzahl"
+            value={anzahl}
+            options={[
+              { value: 1, label: 'eine Passfeder' },
+              { value: 2, label: 'zwei Passfedern (180°)' },
+            ]}
+            onChange={(anzahl) => setGeo({ anzahl })}
+          />
           <SelectField
             label="Passfederform"
             value={v.form}
@@ -195,9 +229,40 @@ function VerbindungKarte(props: { p: Projekt; v: PassfederVerbindung; el?: Passf
           <NumberField label={<>Fase Wellennut s<sub>1</sub></>} unit="mm" value={v.s1} min={0} onChange={(s1) => set({ s1 })} />
           <NumberField label={<>Fase Nabennut s<sub>2</sub></>} unit="mm" value={v.s2} min={0} onChange={(s2) => set({ s2 })} />
         </div>
+        <ul className="notes">
+          {el ? (
+            <li className="info">Verknüpft mit der Passfeder in „{el.name.replace(': Passfeder', '')}“ der Gestaltung; Durchmesser, Länge und Anzahl gelten dort.</li>
+          ) : null}
+          {lErf !== undefined ? (
+            <li className={lErf > l ? 'warn' : 'info'}>
+              Kleinste ausreichende Normlänge: l = {fmt(lErf)} mm{lErf !== l && (
+                <>
+                  {' '}
+                  <button className="link" onClick={() => setGeo({ l: lErf })}>übernehmen</button>
+                </>
+              )}
+            </li>
+          ) : e.r && !e.r.ok ? (
+            <li className="warn">Auch mit einer Länge von 2·d reicht eine Passfeder nicht. Zwei Passfedern, ein größerer Durchmesser oder eine andere Verbindung helfen.</li>
+          ) : null}
+        </ul>
+        {uebernahme && (
+          <div className="actions">
+            {uebernahme.patch ? (
+              <>
+                <button onClick={() => props.onPatch(uebernahme.patch!)}>
+                  <Icon name="gestaltung" /> In die Gestaltung übernehmen
+                </button>
+                <span className="hint">{uebernahme.text}</span>
+              </>
+            ) : (
+              <span className="hint">{uebernahme.fehler}</span>
+            )}
+          </div>
+        )}
 
         <div className="grid three">
-          {el && p.entwurf && (
+          {(el || last) && p.entwurf && (
             <SelectField
               label="Drehmoment"
               value={v.lastQuelle}
@@ -280,27 +345,38 @@ function VerbindungKarte(props: { p: Projekt; v: PassfederVerbindung; el?: Passf
 export function VerbindungenSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
   const liste = verbindungen(p);
   const gespeichert = p.verbindungen ?? [];
-  const speichere = (v: PassfederVerbindung) => {
-    const da = gespeichert.some((x) => x.id === v.id);
-    set({ verbindungen: da ? gespeichert.map((x) => (x.id === v.id ? v : x)) : [...gespeichert, v] });
-  };
+  const speichere = (v: PassfederVerbindung) => set({ verbindungen: gespeichert.map((x) => (x.id === v.id ? v : x)) });
+  const neu = (v: PassfederVerbindung) => set({ verbindungen: [...gespeichert, v] });
+  const lasten = freieLasten(p);
+  const anLast = new Set(lasten.map((x) => passfederAnLast(p, x)?.id));
+  const federn = freiePassfedern(p).filter((x) => !anLast.has(x.id));
   return (
     <>
       <section className="card">
         <div className="card-body">
           <Explain title="Was hier berechnet wird">
             Passfederverbindungen nach DIN 6892, Methode B: Flächenpressung an Wellennut, Nabennut und Passfeder, dauerhaft
-            mit dem äquivalenten Moment KA·Mtnenn und kurzzeitig mit dem Spitzenmoment. Die Passfedern kommen aus den
-            Elementen „Passfeder“ der Gestaltung, Maße nach DIN 6885-1 passend zum Durchmesser, die Momente aus dem Entwurf.
-            Die Kerbwirkung der Nut auf die Welle wird im Nachweis nach DIN 743 bewertet.
+            mit dem äquivalenten Moment KA·Mtnenn und kurzzeitig mit dem Spitzenmoment. Eine Verbindung wird an einer Last des
+            Entwurfs angelegt (Lage und Drehmoment), am besten vor der Gestaltung: Das Modul schlägt die kleinste ausreichende
+            Normlänge vor und überträgt die Passfeder in den Nabensitz. Maße nach DIN 6885-1 passend zum Durchmesser. Die
+            Kerbwirkung der Nut auf die Welle wird im Nachweis nach DIN 743 bewertet.
           </Explain>
-          {!p.gestaltung && <p className="hint">Ohne Gestaltung können nur eigene Verbindungen angelegt werden.</p>}
-          {p.gestaltung && !liste.some((x) => x.el) && <p className="hint">Die Gestaltung enthält noch keine Passfeder. Sie wird dort als Element eines Abschnitts angelegt.</p>}
           <div className="actions">
-            <button onClick={() => speichere(neueVerbindung(p))}>
-              <Icon name="plus" /> Eigene Passfederverbindung
+            {lasten.map((x) => (
+              <button key={x.id} onClick={() => neu(verbindungAnLast(p, x))} title={`Nabe an der Last „${x.name}“ bei x = ${fmt(x.x)} mm`}>
+                <Icon name="plus" /> An {x.name}
+              </button>
+            ))}
+            {federn.map((x) => (
+              <button key={x.id} onClick={() => neu(verbindungAusElement(p, x))} title="Passfeder aus der Gestaltung übernehmen">
+                <Icon name="plus" /> {x.name}
+              </button>
+            ))}
+            <button onClick={() => neu(neueVerbindung(p))}>
+              <Icon name="plus" /> Eigene Verbindung
             </button>
           </div>
+          {!liste.length && <p className="hint">Noch keine Verbindung angelegt.{p.entwurf ? ' Am einfachsten an einer Last mit Drehmoment, z. B. am Zahnrad oder an der Kupplung.' : ''}</p>}
         </div>
       </section>
       {liste.map(({ v, el }) => (
@@ -310,7 +386,8 @@ export function VerbindungenSeite({ p, set }: { p: Projekt; set: (patch: Partial
           v={v}
           el={el}
           onChange={speichere}
-          onRemove={el ? undefined : () => set({ verbindungen: gespeichert.filter((x) => x.id !== v.id) })}
+          onPatch={set}
+          onRemove={() => set({ verbindungen: gespeichert.filter((x) => x.id !== v.id) })}
         />
       ))}
     </>
