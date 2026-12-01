@@ -17,6 +17,9 @@ import { bohrerwinkel, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../co
 import { ANORDNUNG_NAME, BAUART_NAME, KATALOGWERTE, S0_BETRIEB_NAME } from '../core';
 import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
 import { lagerItems } from './LagerView';
+import { PF_GRUPPE_NAME } from '../core';
+import { rechneVerbindung, verbindungen } from './passfederModel';
+import { passfederItems } from './VerbindungenView';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -392,6 +395,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
         ))}
 
         {p.lagerung && <LagerBericht p={p} />}
+        {p.verbindungen && <VerbindungenBericht p={p} />}
 
         <footer className="r-footer">
           Erstellt mit ShaftCheck. Die Berechnung ersetzt keine fachkundige Prüfung.
@@ -688,6 +692,72 @@ function LagerBericht({ p }: { p: Projekt }) {
           </Fragment>
         ))
       )}
+    </section>
+  );
+}
+
+function VerbindungenBericht({ p }: { p: Projekt }) {
+  const liste = verbindungen(p);
+  return (
+    <section className="r-section">
+      <h2 className="r-h2">Passfederverbindungen nach DIN 6892, Methode B</h2>
+      {!liste.length && <p className="r-muted">Keine Passfeder angelegt.</p>}
+      {liste.map(({ v, el }) => {
+        const e = rechneVerbindung(p, v, el);
+        const x = e.eingabe;
+        const r = e.r;
+        return (
+          <Fragment key={v.id}>
+            <h3 className="r-h3">{v.name}</h3>
+            {x && (
+              <table className="r-kv">
+                <tbody>
+                  <tr><td>Passfeder</td><td>DIN 6885-1 Form {v.form}, {n(x.b)} × {n(x.h)} × {n(x.l)}{x.anzahl === 2 ? ', zwei Stück' : ''}; d = {n(x.d)} mm, t<sub>1</sub> = {n(x.t1)} mm</td></tr>
+                  <tr><td>Nabe</td><td>D = {n(x.D)} mm{x.nabenlaenge > 0 && <>, Länge {n(x.nabenlaenge)} mm</>}, a<sub>0</sub>/l<sub>tr</sub> = {n(x.a0Rel)}</td></tr>
+                  <tr>
+                    <td>Werkstoffe</td>
+                    <td>
+                      Welle {x.welle.name} (R<sub>e</sub> = {n(x.welle.R, 0)} N/mm², f<sub>S</sub> = {n(x.welle.fS)}); Nabe {x.nabe.name}, {PF_GRUPPE_NAME[v.nabe.gruppe]} (R<sub>{x.nabe.sproede ? 'm' : 'e'}</sub> = {n(x.nabe.R, 0)} N/mm², f<sub>S</sub> = {n(x.nabe.fS)}); Passfeder {x.feder.name} (R<sub>e</sub> = {n(x.feder.R, 0)} N/mm², f<sub>S</sub> = {n(x.feder.fS)})
+                    </td>
+                  </tr>
+                  <tr><td>Belastung</td><td>M<sub>tnenn</sub> = {n(x.Mtnenn, 1)} Nm, K<sub>A</sub> = {n(x.KA)}, M<sub>tmax</sub> = {n(x.Mtmax, 1)} Nm{x.MtmaxRueck > 0 ? <>, wechselnd, N<sub>W</sub> = {fmtN(x.NW)}</> : ''}, N<sub>L</sub> = {fmtN(x.NL)}{x.MtRmin > 0 && <>, M<sub>tR,min</sub> = {n(x.MtRmin, 1)} Nm</>}</td></tr>
+                </tbody>
+              </table>
+            )}
+            {!r ? (
+              <p className="r-muted">Nicht berechnet: {e.fehler}</p>
+            ) : (
+              <>
+                <table className="r-kv">
+                  <tbody>
+                    {passfederItems(e).map((i) => (
+                      <tr key={i.key}>
+                        <td>{i.sym}</td>
+                        <td>
+                          {i.formel && <>{i.formel} = </>}
+                          {typeof i.wert === 'number' ? n(i.wert, i.digits) : i.wert} {i.einheit}
+                          {i.info && <span className="r-muted"> ({i.info})</span>}
+                          {i.quelle && <span className="r-muted">, {i.quelle}</span>}
+                        </td>
+                      </tr>
+                    ))}
+                    {([['Welle', r.welle], ['Nabe', r.nabe], ['Passfeder', r.feder]] as const).map(([name, t]) => (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td>
+                          p<sub>eq</sub> = {r.ohneEq ? '–' : n(t.p_eq, 0)} ≤ f<sub>W</sub>·p<sub>zul</sub> = {n(t.fW * t.pzul, 0)} N/mm² (S = {fmtS(t.SFeq)}); p<sub>max</sub> = {r.ohneMax ? '–' : n(t.p_max, 0)} ≤ f<sub>L</sub>·p<sub>zul</sub> = {n(t.fL * t.pzul, 0)} N/mm² (S = {fmtS(t.SFmax)})
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className={r.ok ? 'r-fazit ok' : 'r-fazit fail'}>Passfederverbindung {r.ok ? 'tragfähig' : 'nicht tragfähig'}.</p>
+                {r.hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}
+              </>
+            )}
+          </Fragment>
+        );
+      })}
     </section>
   );
 }

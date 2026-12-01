@@ -29,6 +29,7 @@ import {
 } from '../core';
 import { standardKerbe } from './labels';
 import { migriereLagerung, type Lagerauslegung } from './lagerModel';
+import { migriereVerbindungen, type PassfederVerbindung } from './passfederModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
 
 export type BauteilArt = 'welle' | 'achse';
@@ -477,6 +478,8 @@ export interface Projekt {
   betrieb?: Betrieb;
   /** optionale Wälzlagerauslegung (Lagerstellen A und B) */
   lagerung?: Lagerauslegung;
+  /** optionales Modul Verbindungen: Eingaben der Passfederverbindungen (angelegt = vorhanden) */
+  verbindungen?: PassfederVerbindung[];
   /** Betriebsdrehzahl der Welle in 1/min (für Lager und Lastspielzahlen) */
   drehzahl?: number;
   /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
@@ -852,6 +855,7 @@ export function migriereProjekt(raw: any): Projekt {
   const betrieb = raw?.betrieb ? migriereBetrieb(raw.betrieb) : undefined;
   const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte, betrieb, lagerung: undefined };
   if (raw?.lagerung) p.lagerung = migriereLagerung(raw.lagerung, p);
+  p.verbindungen = raw?.verbindungen ? migriereVerbindungen(raw.verbindungen, p) : undefined;
   if (!raw?.standard) p.standard = projektStandardAlt(p);
   // Namen verknüpfter Querschnitte: bisher fest übernommen; selbst geänderte Namen bleiben erhalten
   const ks = gestaltung ? kerbstellen(gestaltung.abschnitte, undefined, gestaltung.bohrungen) : [];
