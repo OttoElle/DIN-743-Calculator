@@ -1,0 +1,113 @@
+/**
+ * Radial-Wellendichtring an einer Dichtungslauffläche der Gestaltung (DIN 3760).
+ */
+import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrDurchmesser, rwdrGroessen, type RwdrEingabe, type RwdrForm, type RwdrWerkstoff } from '../core';
+import { fmt } from './format';
+import { Explain } from './help';
+import { Badge, Checkbox, NumberField, SelectField } from './ui';
+
+export function RwdrPanel(props: {
+  d: number;
+  l: number;
+  rwdr?: RwdrEingabe;
+  drehzahl?: number;
+  onChange: (r: RwdrEingabe) => void;
+  onDrehzahl: (n: number) => void;
+}) {
+  const { d } = props;
+  const r = props.rwdr ?? neueRwdrEingabe(d);
+  const set = (patch: Partial<RwdrEingabe>) => props.onChange({ ...r, ...patch });
+  const groessen = rwdrGroessen(d);
+  const n = props.drehzahl ?? 0;
+
+  if (!groessen.length) {
+    const alle = rwdrDurchmesser();
+    const unten = [...alle].reverse().find((x) => x < d);
+    const oben = alle.find((x) => x > d);
+    return (
+      <div className="element-zeile">
+        <ul className="notes">
+          <li className="warn">
+            Für Ø{fmt(d)} gibt es keinen RWDR nach DIN 3760. Nächste Durchmesser: {[unten, oben].filter((x) => x !== undefined).map((x) => `Ø${x}`).join(', ')}.
+          </li>
+        </ul>
+      </div>
+    );
+  }
+
+  const e = pruefeRwdr(r, d, n, props.l);
+  const w = e.welle;
+  const schluessel = (g: { d2: number; b: number }) => `${g.d2}x${g.b}`;
+  return (
+    <div className="element-zeile">
+      <div className="grid three">
+        <SelectField
+          label="RWDR d₂ × b"
+          value={e.groesse ? schluessel(r) : ''}
+          options={[
+            ...(e.groesse ? [] : [{ value: '', label: '–' }]),
+            ...groessen.map((g) => ({ value: schluessel(g), label: `${g.d2} × ${g.b}${g.alt ? ' (alt)' : ''}` })),
+          ]}
+          onChange={(k) => {
+            const g = groessen.find((x) => schluessel(x) === k);
+            if (g) set({ d2: g.d2, b: g.b });
+          }}
+          hint="DIN 3760, Tabelle 1. „alt“: nicht für Neukonstruktionen."
+        />
+        <SelectField<RwdrForm>
+          label="Form"
+          value={r.form}
+          options={[
+            { value: 'A', label: 'A (ohne Schutzlippe)' },
+            { value: 'AS', label: 'AS (mit Schutzlippe)' },
+          ]}
+          onChange={(form) => set({ form })}
+        />
+        <SelectField<RwdrWerkstoff>
+          label="Werkstoff"
+          value={r.werkstoff}
+          options={[
+            { value: 'NBR', label: 'NBR' },
+            { value: 'FKM', label: 'FKM' },
+          ]}
+          onChange={(werkstoff) => set({ werkstoff })}
+        />
+        <SelectField label="Medium" value={r.medium} options={RWDR_MEDIEN.map((m) => ({ value: m.key, label: m.name }))} onChange={(medium) => set({ medium })} />
+        <NumberField label="Dauertemperatur" unit="°C" value={r.temperatur} onChange={(temperatur) => set({ temperatur })} />
+        <NumberField label="Druckunterschied Δp" unit="bar" value={r.druck} min={0} onChange={(druck) => set({ druck })} hint="0 = drucklos" />
+        {!props.drehzahl && <NumberField label="Drehzahl n" unit="1/min" value={props.drehzahl} min={0} onChange={props.onDrehzahl} hint="gilt für die ganze Welle" />}
+        <div className="field stufe-weg">
+          <Checkbox label="Schmutz oder verschmutztes Medium" checked={r.schmutz} onChange={(schmutz) => set({ schmutz })} />
+        </div>
+      </div>
+
+      <ul className="notes">
+        {e.pruefungen.map((p) => (
+          <li key={p.name} className={p.ok && !p.vorbehalt ? 'info' : 'warn'}>
+            <Badge ok={p.ok}>{p.name}</Badge> {p.text}
+          </li>
+        ))}
+      </ul>
+
+      <p className="muted">
+        {rwdrBezeichnung(r.form, { d1: d, d2: r.d2, b: r.b }, r.werkstoff)} · n<sub>max</sub> ≈ {fmt(e.nmax, 0)} 1/min drucklos
+      </p>
+      <h4>Welle an der Lauffläche</h4>
+      <ul className="rwdr-welle">
+        <li>Ø{fmt(d)} {w.toleranz}, Gehäusebohrung H8</li>
+        <li>{w.rauheit}</li>
+        <li>≥ {w.haerte} HRC, Einhärtetiefe ≥ 0,3 mm</li>
+        {w.lauf && <li>Laufflächenbereich ≥ {fmt(w.lauf.eMin)} mm (Dichtkante bei {fmt(w.lauf.e)} mm)</li>}
+        <li>Einführschräge d₁ − d₃ ≥ {fmt(w.fase)} mm unter 15° … 30° (oder Radius ≥ {fmt(w.fase)} mm)</li>
+        <li>Rundlauf ≤ {fmt(w.rundlauf, 2)} mm{n > 0 ? ` bei ${fmt(n, 0)} 1/min` : ''}</li>
+      </ul>
+
+      <Explain title="Woher die Werte stammen">
+        Größen, Einsatzgrenzen und Anforderungen nach DIN 3760:1996-09. Die zulässige Umfangsgeschwindigkeit bei drucklosem Betrieb
+        stammt aus Bild 3, mit Druck aus Tabelle 4 (dann gelten Δp, n und v gleichzeitig). Die Dauertemperatur je Medium stammt aus
+        Tabelle 5. Die Härte steigt auf 55 HRC bei Schmutz oder v &gt; 4 m/s. Bild 3 und die Rundlauftoleranz (Bild 8) sind aus den
+        Diagrammen abgelesen (Näherung). Werden mehrere Grenzen gleichzeitig ausgenutzt, empfiehlt die Norm Rücksprache mit dem Hersteller.
+      </Explain>
+    </div>
+  );
+}

@@ -11,3 +11,4 @@ export * from './passfeder';
 export * from './iso286';
 export * from './pressverband';
 export * from './profilwelle';
+export * from './rwdr';
