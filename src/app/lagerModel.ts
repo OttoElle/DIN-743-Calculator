@@ -7,7 +7,9 @@ import {
   aequivalenteBelastung,
   axialkraefte,
   istAnstellbar,
+  a1Beiwert,
   kontur,
+  lebensdauerExponent,
   lebensdauer,
   oelViskositaet,
   pruefeLager,
@@ -79,7 +81,7 @@ export function lagersitz(p: Projekt, k: 'A' | 'B') {
   const x = k === 'A' ? p.entwurf?.xA : p.entwurf?.xB;
   if (!g || x === undefined) return undefined;
   const stueck = kontur(g.abschnitte).find((s) => x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6 && s.abschnitt.art === 'lagersitz');
-  return stueck ? { d: stueck.abschnitt.d, l: stueck.abschnitt.l, name: stueck.abschnitt.name, x0: stueck.x0, x1: stueck.x1 } : undefined;
+  return stueck ? { id: stueck.abschnitt.id, d: stueck.abschnitt.d, l: stueck.abschnitt.l, name: stueck.abschnitt.name, x0: stueck.x0, x1: stueck.x1 } : undefined;
 }
 
 export function neueLagerauslegung(p: Projekt): Lagerauslegung {
@@ -333,3 +335,73 @@ function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
   return { ...basis, axial, A, B, ok: A.okLeben && A.okStatisch && B.okLeben && B.okStatisch };
 }
 
+
+/** Vorauswahl einer Lagerstelle ohne Katalogwerte: erforderliche Tragzahlen aus der Radialkraft */
+export interface LagerVorauswahl {
+  /** äquivalente Radialkraft über Zustände und Stufen (inkl. KA) */
+  FrEq: number;
+  /** größte Axialkraft, die die Lagerstelle aufnimmt (grob, ohne innere Axialkräfte) */
+  FaMax: number;
+  /** größte Radialkraft für den statischen Nachweis (Höchstlast) */
+  Fr0: number;
+  L10req: number;
+  a1: number;
+  p: number;
+  Cerf: number;
+  C0erf: number;
+  S0min: number;
+}
+
+/** Erforderliche Tragzahlen beider Lagerstellen für die Katalogauswahl; undefined, wenn Lasten oder Drehzahl fehlen */
+export function lagerVorauswahl(p: Projekt): { A: LagerVorauswahl; B: LagerVorauswahl } | undefined {
+  const l = p.lagerung;
+  const n = p.drehzahl ?? 0;
+  if (!l || !(n > 0)) return undefined;
+  const lz = lastzustaende(p, l);
+  if (lz.fehler || !lz.zustaende.length) return undefined;
+  const festlager = l.lastQuelle === 'entwurf' && p.entwurf ? p.entwurf.festlager : l.festlager;
+  const kol = l.kollektiv && p.betrieb?.art === 'kollektiv' ? p.betrieb.stufen.filter((s) => s.faktor > 0 && s.n > 0) : [];
+  const nGes = kol.reduce((s, x) => s + x.n, 0);
+  const stufenK = kol.length ? kol.map((s) => ({ f: s.faktor, q: s.n / nGes })) : [{ f: 1, q: 1 }];
+  const fMax = Math.max(1, ...stufenK.map((s) => s.f));
+  const L10req = (l.Lh * 60 * n) / 1e6;
+  const a1 = a1Beiwert(l.zuverlaessigkeit);
+  // Lagerstelle, die die äußere Axialkraft aufnimmt
+  const axialBei = (Ka: number): 'A' | 'B' => (l.anordnung === 'festlos' ? festlager : (l.anordnung === 'O') === Ka >= 0 ? 'A' : 'B');
+  const stelle = (k: 'A' | 'B'): LagerVorauswahl => {
+    const pe = lebensdauerExponent(l[k].bauart);
+    let summe = 0;
+    let FaMax = 0;
+    let Fr0 = 0;
+    for (const z of lz.zustaende) {
+      const Fr = k === 'A' ? z.FrA : z.FrB;
+      for (const sk of stufenK) summe += (sk.q / lz.zustaende.length) * (lz.KA * sk.f * Fr) ** pe;
+      if (axialBei(z.Ka) === k) FaMax = Math.max(FaMax, lz.KA * fMax * Math.abs(z.Ka));
+      Fr0 = Math.max(Fr0, lz.stossfaktor * lz.KA * fMax * Fr);
+    }
+    const FrEq = summe ** (1 / pe);
+    const S0min = s0Richtwert(l[k].bauart, l.s0Betrieb);
+    return { FrEq, FaMax, Fr0, L10req, a1, p: pe, Cerf: FrEq * (L10req / a1) ** (1 / pe), C0erf: S0min * Fr0, S0min };
+  };
+  return { A: stelle('A'), B: stelle('B') };
+}
+
+/** Übernimmt Bohrung und Breite der gewählten Lager in die Lagersitze der Gestaltung */
+export function lagerInGestaltung(p: Projekt): { patch?: Partial<Projekt>; geaendert: string[] } {
+  const g = p.gestaltung;
+  const l = p.lagerung;
+  if (!g || !l) return { geaendert: [] };
+  const neu = new Map<string, { d: number; l: number }>();
+  const geaendert: string[] = [];
+  for (const k of ['A', 'B'] as const) {
+    const sitz = lagersitz(p, k);
+    const x = l[k];
+    if (!sitz || !(x.d > 0)) continue;
+    const lNeu = x.B > sitz.l ? x.B : sitz.l;
+    if (Math.abs(sitz.d - x.d) < 1e-9 && lNeu === sitz.l) continue;
+    neu.set(sitz.id, { d: x.d, l: lNeu });
+    geaendert.push(`${sitz.name}: d ${sitz.d} → ${x.d} mm${lNeu !== sitz.l ? `, l ${sitz.l} → ${lNeu} mm` : ''}`);
+  }
+  if (!neu.size) return { geaendert };
+  return { patch: { gestaltung: { ...g, abschnitte: g.abschnitte.map((a) => (neu.has(a.id) ? { ...a, ...neu.get(a.id)! } : a)) } }, geaendert };
+}

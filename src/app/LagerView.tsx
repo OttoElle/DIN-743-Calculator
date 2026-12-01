@@ -19,7 +19,7 @@ import { DerivedBar, type Derived } from './Derived';
 import { fmt, fmtS } from './format';
 import { Explain } from './help';
 import { Icon } from './Icons';
-import { betriebsviskositaet, lagerErgebnis, lagersitz, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
+import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
 import type { Projekt } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
@@ -231,6 +231,8 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           </div>
         )}
 
+        <Vorauswahl p={p} />
+
         <div className="grid two lager-grid">
           {(['A', 'B'] as const).map((k) => (
             <LagerEingabe
@@ -245,6 +247,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             />
           ))}
         </div>
+        {p.gestaltung && <GestaltungUebernahme p={p} set={set} />}
 
         <h3>Anforderungen und Schmierung</h3>
         <div className="grid three">
@@ -374,6 +377,7 @@ function LagerTabelle({ l, r }: { l: Lagerauslegung; r: NonNullable<ReturnType<t
           {zeile(<>F<sub>r</sub> / F<sub>a</sub> in N</>, (s) => `${fmt(s.Fr, 0)} / ${fmt(s.Fa, 0)}`)}
           {zeile('X / Y', (s) => `${fmt(s.aequivalent.X, 2)} / ${fmt(s.aequivalent.Y, 2)}`)}
           {zeile(<>P<sub>eq</sub> in N</>, (s) => fmt(s.leben?.Peq, 0))}
+          {zeile(<>C / C<sub>erf</sub> in kN</>, (s) => (s.leben ? `${fmt(s.lager.C / 1000, 1)} / ${fmt((s.leben.Peq * ((l.Lh * 60 * r.n) / 1e6 / s.leben.a1) ** (1 / s.leben.p)) / 1000, 1)}` : '–'))}
           {zeile(<>L<sub>10h</sub> in h</>, (s) => fmt(s.leben?.L10h, 0))}
           {zeile(<>L<sub>nmh</sub> in h</>, (s) => (s.leben?.Lnmh !== undefined ? fmt(s.leben.Lnmh, 0) : '–'))}
           {zeile(
@@ -443,4 +447,64 @@ export function lagerItems(s: LagerstellenErgebnis, n: number): Derived[] {
     quelle: 'DIN ISO 76, Gl. (5), (6), (13), (19); Tabellen 4 und 5',
   });
   return items;
+}
+
+/** Erforderliche Tragzahlen für die Auswahl im Katalog, bevor Lagerdaten eingegeben sind */
+function Vorauswahl({ p }: { p: Projekt }) {
+  const v = lagerVorauswahl(p);
+  if (!v) return null;
+  const zeile = (label: ReactNode, f: (k: 'A' | 'B') => ReactNode) => (
+    <tr>
+      <th scope="row">{label}</th>
+      <td className="num">{f('A')}</td>
+      <td className="num">{f('B')}</td>
+    </tr>
+  );
+  return (
+    <>
+      <h3>Vorauswahl aus dem Katalog</h3>
+      <div className="table-wrap">
+        <table className="values lager-tabelle">
+          <thead>
+            <tr>
+              <th />
+              <th>Lager A</th>
+              <th>Lager B</th>
+            </tr>
+          </thead>
+          <tbody>
+            {zeile(<>F<sub>r,eq</sub> / F<sub>a,max</sub> in N</>, (k) => `${fmt(v[k].FrEq, 0)} / ${fmt(v[k].FaMax, 0)}`)}
+            {zeile(<>C<sub>erf</sub> in kN</>, (k) => fmt(v[k].Cerf / 1000, 1))}
+            {zeile(<>C<sub>0,erf</sub> in kN</>, (k) => fmt(v[k].C0erf / 1000, 1))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="notes">
+        <li className="info">
+          Im Katalog das kleinste Lager der gewählten Bauart mit passender Bohrung, C ≥ C<sub>erf</sub> und C<sub>0</sub> ≥ C<sub>0,erf</sub> suchen und unten eintragen.
+          C<sub>erf</sub> = F<sub>r,eq</sub>·(L<sub>req</sub>/a<sub>1</sub>)<sup>1/p</sup> mit L<sub>req</sub> = 60·n·L<sub>h</sub>/10⁶ = {fmt(v.A.L10req, 1)}·10⁶ Umdrehungen, C<sub>0,erf</sub> = S<sub>0</sub>·F<sub>r</sub> mit der Höchstlast.
+          Nur aus der Radialkraft und ohne a<sub>ISO</sub>: Bei Axialkraft ist P größer, dann ein Lager mit Reserve wählen. Der genaue Nachweis folgt unten mit den Katalogwerten.
+        </li>
+      </ul>
+    </>
+  );
+}
+
+/** Überträgt Bohrung und Breite der Lager auf die Lagersitze der Gestaltung */
+function GestaltungUebernahme({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+  const { patch, geaendert } = lagerInGestaltung(p);
+  const sitze = (['A', 'B'] as const).filter((k) => lagersitz(p, k));
+  if (!sitze.length) return <p className="hint">Die Gestaltung hat an den Lagerstellen keinen Abschnitt „Lagersitz“.</p>;
+  if (!patch) return null;
+  return (
+    <div className="actions">
+      <button
+        onClick={() => set(patch)}
+        title={`Ändert in der Gestaltung: ${geaendert.join('; ')}. Lagersitze werden nur verlängert, nie gekürzt.`}
+      >
+        <Icon name="gestaltung" /> Maße in die Gestaltung übernehmen
+      </button>
+      <span className="hint">{geaendert.join('; ')}</span>
+    </div>
+  );
 }
