@@ -10,9 +10,10 @@ import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
-import { Badge, Checkbox, NumberField, SelectField } from './ui';
+import { Badge, Checkbox, NumberField, SelectField, StandardTag } from './ui';
+import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
@@ -21,6 +22,8 @@ type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
 /** Allgemeine Daten der Welle: Bauteil, Werkstoff, Wärmebehandlung, Oberfläche */
 export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
   const w = werkstoff(p);
+  const std = markierer(p.standard, (standard) => set({ standard }));
+  const ew = p.eigenerWerkstoff;
   return (
     <section className="card">
             <h3>Bauteil</h3>
@@ -37,6 +40,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               { value: 'achse', label: 'Achse (keine Torsion)' },
             ]}
             onChange={(art) => set({ art })}
+            standard={std('art', p.art)}
           />
           <NumberField
             label={<>Innendurchmesser d<sub>i</sub></>}
@@ -44,6 +48,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.di}
             min={0}
             onChange={(di) => set({ di })}
+            standard={std('di', p.di)}
             hint="0 für Vollwelle."
           />
           <NumberField
@@ -51,13 +56,17 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.Smin}
             min={1}
             onChange={(Smin) => set({ Smin })}
+            standard={std('Smin', p.Smin)}
             hint="Die Norm fordert mindestens 1,2. Höhere Werte sind zu vereinbaren."
           />
         </div>
             <h3>Werkstoff und Wärmebehandlung</h3>
         <div className="grid">
-          <div className="field">
-            <label htmlFor="wst">Werkstoff</label>
+          <div className={std('werkstoffName', p.werkstoffName).aktiv ? 'field std' : 'field'}>
+            <div className="field-label">
+              <label htmlFor="wst">Werkstoff</label>
+              <StandardTag marke={std('werkstoffName', p.werkstoffName)} />
+            </div>
             <select id="wst" value={p.werkstoffName} onChange={(e) => set({ werkstoffName: e.target.value })}>
               {GRUPPEN.map((g) => (
                 <optgroup key={g} label={MATERIAL_GROUP_LABELS[g]}>
@@ -81,6 +90,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.deff}
             min={0}
             onChange={(deff) => set({ deff, deffQuelle: 'eigen' })}
+            standard={p.deffQuelle === 'gestaltung' ? undefined : std('deff', p.deff)}
             hint={
               <>
                 {p.deffQuelle === 'gestaltung' && <>Aus der Gestaltung übernommen (größter Durchmesser). Eine Eingabe hier hebt die Verknüpfung auf. </>}
@@ -117,10 +127,11 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               value={p.eigenerWerkstoff.group}
               options={GRUPPEN.map((g) => ({ value: g, label: MATERIAL_GROUP_LABELS[g] }))}
               onChange={(group) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, group } })}
+              standard={std('eigenerWerkstoff.group', ew.group)}
               hint="Bestimmt die Gleichung für K1(deff)."
             />
-            <NumberField label={<>Zugfestigkeit σ<sub>B</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaB} min={0} onChange={(sigmaB) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaB } })} />
-            <NumberField label={<>Streckgrenze σ<sub>S</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaS} min={0} onChange={(sigmaS) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaS } })} />
+            <NumberField label={<>Zugfestigkeit σ<sub>B</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaB} min={0} onChange={(sigmaB) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaB } })} standard={std('eigenerWerkstoff.sigmaB', ew.sigmaB)} />
+            <NumberField label={<>Streckgrenze σ<sub>S</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaS} min={0} onChange={(sigmaS) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaS } })} standard={std('eigenerWerkstoff.sigmaS', ew.sigmaS)} />
           </div>
         )}
         <div className="grid">
@@ -129,12 +140,13 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.KV}
             min={1}
             onChange={(KV) => set({ KV })}
+            standard={std('KV', p.KV)}
             tabelle={KV_TABELLE}
             hint="1 ohne Verfestigung. Richtwerte für Nitrieren, Einsatzhärten, Rollen usw. in DIN 743-2, Tabelle 4."
           />
           <div className="field">
             <span className="label">Randschicht</span>
-            <Checkbox label="harte Randschicht (einsatzgehärtet, nitriert, induktiv-/flammgehärtet)" checked={p.hardLayer} onChange={(hardLayer) => set({ hardLayer })} />
+            <Checkbox label="harte Randschicht (einsatzgehärtet, nitriert, induktiv-/flammgehärtet)" checked={p.hardLayer} onChange={(hardLayer) => set({ hardLayer })} standard={std('hardLayer', p.hardLayer)} />
             {p.hardLayer && (
               <NumberField
                 label={<>Randschichtfestigkeit σ<sub>B,Rand</sub></>}
@@ -174,7 +186,8 @@ export function NachweisSeite(props: {
 
   const addQuerschnitt = () => {
     const last = p.querschnitte[p.querschnitte.length - 1];
-    const q = { ...neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40), ...(p.entwurf ? { lastQuelle: 'entwurf' as const } : {}) };
+    const q0 = { ...neuerQuerschnitt(p.querschnitte.length + 1, last?.d ?? 40), ...(p.entwurf ? { lastQuelle: 'entwurf' as const } : {}) };
+    const q = { ...q0, standard: querschnittStandard(q0) };
     set({ querschnitte: [...p.querschnitte, q] });
     zeige(q.id, 'bearbeiten', true);
     scrollZu(q.id);

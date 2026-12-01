@@ -27,6 +27,8 @@ import {
   type Material,
   type Notch,
 } from '../core';
+import { standardKerbe } from './labels';
+import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
 
 export type BauteilArt = 'welle' | 'achse';
 
@@ -72,6 +74,8 @@ export interface Querschnitt {
   bestaetigt?: boolean;
   /** Index des höchsten Schritts, über den der Nutzer bereits hinausgegangen ist (−1: keiner) */
   fortschritt?: number;
+  /** noch nicht geänderte Standardwerte (Pfad → vorbelegter Wert), siehe standard.ts */
+  standard?: Standardwerte;
 }
 
 // ---------- Entwurf ----------
@@ -474,6 +478,8 @@ export interface Projekt {
   deffQuelle?: 'gestaltung' | 'eigen';
   querschnitte: Querschnitt[];
   geaendert: string;
+  /** noch nicht geänderte Standardwerte der Welle, des Entwurfs und der Ermüdung (Pfad → vorbelegter Wert), siehe standard.ts */
+  standard?: Standardwerte;
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -481,7 +487,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 const keineLast = (): LastEingabe => ({ verlauf: 'keine', wert: 0, mittel: 0, amplitude: 0 });
 
 export function neuerQuerschnitt(nr: number, d = 40): Querschnitt {
-  return {
+  const q: Querschnitt = {
     id: uid(),
     name: `Querschnitt ${nr}`,
     d,
@@ -497,10 +503,11 @@ export function neuerQuerschnitt(nr: number, d = 40): Querschnitt {
     lastQuelle: 'eigen',
     geoQuelle: 'eigen',
   };
+  return { ...q, standard: querschnittStandard(q) };
 }
 
 export function neuesProjekt(name = 'Neue Welle'): Projekt {
-  return {
+  const p: Projekt = {
     id: uid(),
     name,
     art: 'welle',
@@ -514,6 +521,7 @@ export function neuesProjekt(name = 'Neue Welle'): Projekt {
     querschnitte: [],
     geaendert: new Date().toISOString(),
   };
+  return { ...p, standard: { ...eintraege(p, PROJEKT_STD), ...eintraege(neuerBetrieb(), BETRIEB_STD, undefined, 'betrieb.') } };
 }
 
 /** übliche Rautiefe Rz in µm je Art des Abschnitts (Vorschlag für neue Querschnitte) */
@@ -551,14 +559,14 @@ export function beispielProjekt(): Projekt {
       ],
     },
   };
-  const p: Projekt = { ...p0, gestaltung: neueGestaltung(p0) };
+  const p: Projekt = { ...p0, gestaltung: neueGestaltung(p0), standard: { ...p0.standard, ...entwurfStandard(p0.entwurf!) } };
   const mb = mbFunktion(p);
   const ks = kerbstellen(p.gestaltung!.abschnitte, mb, p.gestaltung!.bohrungen);
   // Querschnitt an der Kerbstelle mit dem größten Biegemoment
   const k = ks.reduce<(typeof ks)[number] | undefined>((m, x) => (!m || (mb ? mb(x.x) / x.d ** 3 > mb(m.x) / m.d ** 3 : false) ? x : m), undefined);
   if (!k) return p;
   const q: Querschnitt = { ...neuerQuerschnitt(1, k.d), name: k.name, x: k.x, geoQuelle: 'gestaltung', kerbstelle: k.id, lastQuelle: 'entwurf', oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) }, eigenerName: false };
-  return { ...p, querschnitte: [q] };
+  return { ...p, querschnitte: [{ ...q, standard: querschnittStandard(q) }] };
 }
 
 /** Mittelwert und Amplitude aus dem gewählten Lastverlauf */
@@ -666,7 +674,7 @@ export function querschnittKennungen(p: Projekt): Map<string, string> {
 
 /** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
 export function querschnittAusKerbstelle(p: Projekt, k: Kerbstelle, nr: number): Querschnitt {
-  return {
+  const q: Querschnitt = {
     ...neuerQuerschnitt(nr, k.d),
     name: k.name,
     d: k.d,
@@ -678,6 +686,7 @@ export function querschnittAusKerbstelle(p: Projekt, k: Kerbstelle, nr: number):
     oberflaeche: { Rz: rauheitFuer(p.gestaltung?.abschnitte ?? [], k) },
     eigenerName: false,
   };
+  return { ...q, standard: querschnittStandard(q) };
 }
 
 export type KerbStatus = 'angelegt' | 'kritisch' | 'offen';
@@ -821,6 +830,8 @@ export function migriereProjekt(raw: any): Projekt {
         if (neu.x === undefined && typeof position === 'number') neu.x = position;
         if (neu.lastQuelle !== 'entwurf') neu.lastQuelle = 'eigen';
         if (neu.geoQuelle !== 'gestaltung') neu.geoQuelle = 'eigen';
+        // ältere Stände: Standardwerte aus dem Vergleich mit den Vorgaben ermitteln
+        if (!rest.standard) neu.standard = querschnittStandard(neu, true);
         return neu;
       })
     : [];
@@ -835,6 +846,7 @@ export function migriereProjekt(raw: any): Projekt {
   }
   const betrieb = raw?.betrieb ? migriereBetrieb(raw.betrieb) : undefined;
   const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte, betrieb };
+  if (!raw?.standard) p.standard = projektStandardAlt(p);
   // Namen verknüpfter Querschnitte: bisher fest übernommen; selbst geänderte Namen bleiben erhalten
   const ks = gestaltung ? kerbstellen(gestaltung.abschnitte, undefined, gestaltung.bohrungen) : [];
   for (const q of querschnitte) {
@@ -907,6 +919,98 @@ function migriereEntwurf(raw: any): Entwurf {
     e.lasten = e.lasten.map((l) => (l.zeit || l.art === 'kraft' ? l : { ...l, zeit: mtVerlauf }));
   }
   return e;
+}
+
+// ---------- Standardwerte ----------
+
+/** Felder der Welle mit Vorgabewert */
+const PROJEKT_STD = ['art', 'werkstoffName', 'deff', 'di', 'KV', 'hardLayer', 'Smin', 'eigenerWerkstoff.group', 'eigenerWerkstoff.sigmaB', 'eigenerWerkstoff.sigmaS'];
+const BETRIEB_STD = ['NL', 'stufen', ...Object.keys(WOEHLER_STANDARD).map((k) => `parameter.${k}`)];
+const ENTWURF_STD = ['xA', 'xB', 'festlager', 'KA', 'stossfaktor', 'umlaufend', 'SD'];
+
+/** Felder einer Entwurfslast mit Vorgabewert; Kräfte einer Einzelkraft nicht, denn 0 ist dort eine übliche Eingabe */
+const LAST_STD: Record<EntwurfLast['art'], string[]> = {
+  zahnrad: ['x', 'd', 'T', 'beta', 'alphaN', 'flanke', 'phi', 'zeit'],
+  kraft: ['x', 'zeit'],
+  moment: ['x', 'T', 'zeit'],
+};
+
+/** Vorgabewerte einer neuen Entwurfslast (ohne Lage x) */
+export const LAST_VORGABE = {
+  zahnrad: { d: 100, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: 0, zeit: 'statisch' },
+  kraft: { zeit: 'statisch' },
+  moment: { T: 0, zeit: 'statisch' },
+} as const;
+
+export const Q_GEO_STD = ['d', 'notch.kind', 'notch.D', 'notch.r', 'notch.m', 'notch.dL', 'notch.anzahl', 'notch.profil', 'notch.umlaufend',
+  ...['alpha', 'G', 'beta'].flatMap((g) => ['zd', 'b', 't'].map((l) => `notch.${g}.${l}`))];
+export const Q_OFL_STD = ['oberflaeche.Rz'];
+export const Q_LAST_STD = ['lasten.Mb.verlauf', 'lasten.Mb.wert', 'lasten.Mt.verlauf', 'lasten.Mt.wert', 'lasten.F.verlauf', 'lasten.F.wert', 'stossfaktor'];
+
+/** Einträge für die Standardwerte des Entwurfs (ohne Lasten; die werden beim Hinzufügen eingetragen) */
+export function entwurfStandard(e: Entwurf): Standardwerte {
+  return eintraege(e, ENTWURF_STD, undefined, 'entwurf.');
+}
+
+/** Einträge für eine Entwurfslast; mit `vergleich` nur die Felder, die noch den Vorgabewert haben (ohne Lage x) */
+export function lastStandard(l: EntwurfLast, vergleich = false): Standardwerte {
+  const mitZeit = { ...l, zeit: l.zeit ?? 'statisch' };
+  const pfade = LAST_STD[l.art].filter((k) => !vergleich || k !== 'x');
+  return eintraege(mitZeit, pfade, vergleich ? LAST_VORGABE[l.art] : undefined, `entwurf.lasten#${l.id}.`);
+}
+
+/**
+ * Standardwerte eines Querschnitts. Übernommene Werte zählen nicht: Geometrie aus der Gestaltung, Rauheit nach Art des
+ * Abschnitts, Lasten aus dem Entwurf. Mit `vergleich` (ältere Stände) nur Felder, die noch den Vorgabewert haben.
+ */
+export function querschnittStandard(q: Querschnitt, vergleich = false): Standardwerte {
+  const pfade = [
+    ...(q.geoQuelle === 'eigen' ? Q_GEO_STD : []),
+    ...(q.geoQuelle === 'eigen' && !q.kerbstelle ? Q_OFL_STD : []),
+    ...(q.lastQuelle === 'eigen' ? Q_LAST_STD : []),
+    'lastfall',
+  ];
+  if (!vergleich) return eintraege(q, pfade);
+  const basis = { ...neuerQuerschnitt(1), standard: undefined };
+  const vorgabe = { ...basis, notch: standardKerbe(q.notch.kind, basis.d, { kind: 'none' }) };
+  return eintraege(q, pfade, vorgabe);
+}
+
+/** Standardwerte eines älteren Projekts durch Vergleich mit den Vorgabewerten */
+function projektStandardAlt(p: Projekt): Standardwerte {
+  const e = p.entwurf;
+  return {
+    ...eintraege(p, PROJEKT_STD.filter((k) => k !== 'deff' || p.deffQuelle !== 'gestaltung'), neuesProjekt()),
+    ...eintraege(p.betrieb ?? neuerBetrieb(), BETRIEB_STD, neuerBetrieb(), 'betrieb.'),
+    ...(e ? eintraege(e, ENTWURF_STD, neuerEntwurf(), 'entwurf.') : {}),
+    ...(e ? e.lasten.reduce((s, l) => ({ ...s, ...lastStandard(l, true) }), {}) : {}),
+  };
+}
+
+/** Patch zum Anlegen des Entwurfs */
+export function entwurfAnlegen(p: Projekt): Partial<Projekt> {
+  const entwurf = neuerEntwurf();
+  return { entwurf, standard: { ...p.standard, ...entwurfStandard(entwurf) } };
+}
+
+/** Nach einer Änderung: Standardwerte entfernen, deren Wert sich geändert hat */
+export function pflegeStandard(alt: Projekt, neu: Projekt): Projekt {
+  const standard = bereinigeStandard(alt.standard, neu.standard, alt, neu);
+  let qGeaendert = false;
+  const querschnitte = neu.querschnitte.map((q) => {
+    const a = alt.querschnitte.find((x) => x.id === q.id);
+    const s = a ? bereinigeStandard(a.standard, q.standard, a, q) : q.standard;
+    if (s === q.standard) return q;
+    qGeaendert = true;
+    return { ...q, standard: s };
+  });
+  if (standard === neu.standard && !qGeaendert) return neu;
+  return { ...neu, standard, querschnitte };
+}
+
+/** Patch für den Querschnitt, wenn Werte aus einem anderen Schritt als eigene Werte übernommen werden */
+export function ohneStandard(q: Querschnitt, pfade: string[]): Standardwerte {
+  return ohne(q.standard, pfade);
 }
 
 export function laden(): Projekt[] {

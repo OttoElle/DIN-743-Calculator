@@ -15,7 +15,7 @@ import {
   exportiere,
   gestaltungKerbstellen,
   loeseEntwurf,
-  neuerEntwurf,
+  entwurfAnlegen,
   werkstoff,
   querschnittListe,
   type Projekt,
@@ -192,7 +192,7 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
               <Icon name="oeffnen" /> Öffnen
             </a>
           ) : m.key === 'entwurf' ? (
-            <button onClick={() => anlegen({ entwurf: neuerEntwurf() })}>
+            <button onClick={() => anlegen(entwurfAnlegen(p))}>
               <Icon name="plus" /> Anlegen
             </button>
           ) : (

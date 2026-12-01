@@ -439,3 +439,16 @@ sub, sup { line-height: 0; }
 .skizze-klick:hover .marker-tag, .skizze-klick:focus .marker-tag { stroke-width: 2; }
 .nachweis-skizze { margin-bottom: 0.8rem; }
 .abschnitt-notes { margin: 0.5rem 0 0.3rem; }
+
+/* Standardwerte: vorbelegt und noch nicht geprüft */
+.std-tag { font-size: 0.7rem; padding: 0 0.4rem; line-height: 1.4; border-radius: 3px; color: var(--warn); background: var(--warn-soft); border-color: #e6c675; margin-left: auto; text-transform: uppercase; letter-spacing: 0.04em; flex: none; }
+.std-tag:hover:not(:disabled) { border-color: var(--warn); }
+.std-tag:hover::after { content: ' ✓'; }
+.field.std input:not([type='checkbox']):not([type='radio']), .field.std select, select.std { background: var(--warn-soft); border-color: #e6c675; }
+.checkbox-row { display: flex; align-items: flex-start; gap: 0.5rem; }
+.checkbox-row .std-tag { margin: 0.3rem 0 0; }
+.std-head { display: flex; align-items: center; gap: 0.5rem; }
+.std-head .std-tag { margin-left: 0; }
+.std-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #d9a62e; margin-left: auto; flex: none; }
+.std-summe { color: var(--warn); font-size: 0.83rem; margin: 0 0 0.5rem; display: flex; align-items: center; gap: 0.4rem; }
+table.std input { background: var(--warn-soft); border-color: #e6c675; }

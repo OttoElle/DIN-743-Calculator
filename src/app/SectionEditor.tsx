@@ -7,10 +7,11 @@ import { NotchSketch } from './Sketch';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
-import { Checkbox, NumberField, SelectField } from './ui';
+import { Checkbox, NumberField, SelectField, StandardTag } from './ui';
+import { eintraege, gleich, istStandard, lies, markierer, ohne, type StandardMarke } from './standard';
 
 export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
 
@@ -22,6 +23,25 @@ export function schrittStatus(p: Projekt, q: Querschnitt): boolean[] {
   const last = !!result && !fehler;
   const weiter = q.bestaetigt ? 3 : (q.fortschritt ?? -1);
   return [geo && weiter >= 0, ofl && weiter >= 1, last && weiter >= 2, !!q.bestaetigt && geo && ofl && last];
+}
+
+/** Anzahl der ungeprüften Standardwerte je Schritt (nur sichtbare Eingaben) */
+export function offeneStandards(p: Projekt, q: Querschnitt): number[] {
+  const offen = (k: string) => istStandard(q.standard, k, lies(q, k));
+  const geoEigen = !p.gestaltung || q.geoQuelle === 'eigen';
+  const lastEigen = !(p.entwurf && q.lastQuelle === 'entwurf');
+  const sichtbar = (k: string) => {
+    const [, art, feld] = k.split('.');
+    if (art === 'Mt' && p.art === 'achse') return false;
+    const v = q.lasten[art as keyof Querschnitt['lasten']]?.verlauf;
+    return feld !== 'wert' || (v !== 'keine' && v !== 'allgemein');
+  };
+  return [
+    geoEigen ? Q_GEO_STD.filter(offen).length : 0,
+    Q_OFL_STD.filter(offen).length,
+    [...(lastEigen ? Q_LAST_STD.filter((k) => k === 'stossfaktor' || sichtbar(k)) : []), 'lastfall'].filter(offen).length,
+    0,
+  ];
 }
 
 /** Eingabe eines Querschnitts in vier Schritten mit Schrittleiste links */
@@ -40,6 +60,9 @@ export function SectionWizard(props: {
     setSchrittRaw(i);
   };
   const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
+  const std = markierer(q.standard, (standard) => set({ standard }));
+  const offen = offeneStandards(p, q);
+  const offenSumme = offen.reduce((a, b) => a + b, 0);
   const { result, fehler } = berechne(p, q);
   const fertig = status.filter(Boolean).length;
   // wirksame Werte (Geometrie aus der Gestaltung, Lasten aus dem Entwurf) für die Anzeige
@@ -58,6 +81,7 @@ export function SectionWizard(props: {
               <button className={[i === schritt ? 'active' : '', status[i] ? 'done' : ''].join(' ')} onClick={() => setSchritt(i)}>
                 <span className="step-nr">{status[i] ? '✓' : i + 1}</span>
                 <span>{s}</span>
+                {offen[i] > 0 && <span className="std-dot" title={`${offen[i]} ungeprüfte Standardwerte`} />}
               </button>
             </li>
           ))}
@@ -75,11 +99,11 @@ export function SectionWizard(props: {
                 onChange={(e) => props.onChange({ ...q, name: e.target.value, eigenerName: e.target.value.trim() !== '' })}
               />
             </div>
-            <GeometrieSchritt p={p} q={q} qw={qw} set={set} />
+            <GeometrieSchritt p={p} q={q} qw={qw} set={set} std={std} />
           </>
         )}
-        {schritt === 1 && <OberflaecheSchritt p={p} q={qw} set={set} />}
-        {schritt === 2 && <BelastungSchritt p={p} q={qw} set={set} />}
+        {schritt === 1 && <OberflaecheSchritt p={p} q={qw} set={set} std={std} />}
+        {schritt === 2 && <BelastungSchritt p={p} q={qw} set={set} std={std} />}
         {schritt === 3 &&
           (result && !fehler ? (
             <>
@@ -101,6 +125,11 @@ export function SectionWizard(props: {
             <p className="muted">{fehler}</p>
           ))}
 
+        {schritt === SCHRITTE.length - 1 && offenSumme > 0 && (
+          <p className="std-summe">
+            <span className="std-dot" /> {offenSumme === 1 ? 'Ein Standardwert ist' : `${offenSumme} Standardwerte sind`} noch ungeprüft.
+          </p>
+        )}
         <div className="step-nav">
           <button disabled={schritt === 0} onClick={() => setSchritt(schritt - 1)}>
             <Icon name="left" /> Zurück
@@ -128,14 +157,15 @@ export function SectionWizard(props: {
 }
 
 type SetQ = (patch: Partial<Querschnitt>) => void;
+type Std = (key: string, wert: unknown) => StandardMarke;
 
 function festigkeiten(p: Projekt) {
   const w = werkstoff(p);
   return { sigmaBd: K1(p.deff, w.group, 'B') * w.sigmaB, sigmaSd: K1(p.deff, w.group, 'S') * w.sigmaS };
 }
 
-function GeometrieSchritt({ p, q, qw, set }: { p: Projekt; q: Querschnitt; qw: Querschnitt; set: SetQ }) {
-  if (!p.gestaltung) return <GeometrieEigen p={p} q={q} set={set} />;
+function GeometrieSchritt({ p, q, qw, set, std }: { p: Projekt; q: Querschnitt; qw: Querschnitt; set: SetQ; std: Std }) {
+  if (!p.gestaltung) return <GeometrieEigen p={p} q={q} set={set} std={std} />;
   const ks = gestaltungKerbstellen(p);
   const naechste = () => {
     if (!ks.length) return undefined;
@@ -154,13 +184,13 @@ function GeometrieSchritt({ p, q, qw, set }: { p: Projekt; q: Querschnitt; qw: Q
         onChange={(geoQuelle) =>
           set(
             geoQuelle === 'eigen'
-              ? { geoQuelle, d: qw.d, notch: qw.notch, x: qw.x }
+              ? { geoQuelle, d: qw.d, notch: qw.notch, x: qw.x, standard: ohne(q.standard, Q_GEO_STD) }
               : { geoQuelle, kerbstelle: q.kerbstelle && ks.some((k) => k.id === q.kerbstelle) ? q.kerbstelle : naechste() },
           )
         }
         hint="Aus der Gestaltung: Durchmesser, Kerbform und Lage x kommen aus der gewählten Kerbstelle und ändern sich mit, wenn du die Gestaltung änderst. Eigene Werte: Eingabe von Hand, ausgehend von den zuletzt übernommenen Werten."
       />
-      {q.geoQuelle === 'gestaltung' ? <GeometrieAusGestaltung p={p} q={q} qw={qw} set={set} /> : <GeometrieEigen p={p} q={q} set={set} />}
+      {q.geoQuelle === 'gestaltung' ? <GeometrieAusGestaltung p={p} q={q} qw={qw} set={set} /> : <GeometrieEigen p={p} q={q} set={set} std={std} />}
     </>
   );
 }
@@ -222,7 +252,7 @@ function GeometrieAusGestaltung({ p, q, qw, set }: { p: Projekt; q: Querschnitt;
   );
 }
 
-function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
+function GeometrieEigen({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: SetQ; std: Std }) {
   const n = q.notch;
   const info = KERBEN.find((k) => k.kind === n.kind)!;
   const setN = (patch: Partial<Notch>) => set({ notch: { ...n, ...patch } as Notch });
@@ -231,7 +261,7 @@ function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }
 
   return (
     <>
-      <h3>Kerbform</h3>
+      <h3 className="std-head">Kerbform <StandardTag marke={std('notch.kind', n.kind)} /></h3>
       <div className="kerb-grid" role="radiogroup" aria-label="Kerbform">
         {KERBEN.map((k) => (
           <button
@@ -239,7 +269,13 @@ function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }
             role="radio"
             aria-checked={k.kind === n.kind}
             className={k.kind === n.kind ? 'kerb active' : 'kerb'}
-            onClick={() => set({ notch: standardKerbe(k.kind, q.d, n) })}
+            onClick={() => {
+              if (k.kind === n.kind) return;
+              // Werte, die beim Wechsel neu vorbelegt werden, sind Standardwerte; übernommene behalten ihren Stand
+              const neu = standardKerbe(k.kind, q.d, n);
+              const pfade = Q_GEO_STD.filter((pf) => pf.startsWith('notch.') && pf !== 'notch.kind' && !gleich(lies({ notch: n }, pf), lies({ notch: neu }, pf)));
+              set({ notch: neu, standard: { ...ohne(q.standard, ['notch.kind']), ...eintraege({ notch: neu }, pfade) } });
+            }}
           >
             {k.label}
           </button>
@@ -252,13 +288,13 @@ function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }
       <h3>Abmessungen</h3>
       <div className="geo-layout">
       <div className="grid">
-        <NumberField label={dLabel} unit="mm" value={q.d} min={0} onChange={(d) => set({ d })} hint="Durchmesser im Nachweisquerschnitt; auf ihn beziehen sich die Nennspannungen." />
-        {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} hint={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm`} />}
-        {'r' in n && <NumberField label={n.kind === 'rechtecknut' ? 'Radius im Nutgrund r' : 'Kerbradius r'} unit="mm" value={n.r} min={0} onChange={(r) => setN({ r })} />}
-        {n.kind === 'rechtecknut' && <NumberField label="Nutbreite m" unit="mm" value={n.m} min={0} onChange={(m) => setN({ m })} />}
-        {n.kind === 'querbohrung' && <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} />}
+        <NumberField label={dLabel} unit="mm" value={q.d} min={0} onChange={(d) => set({ d })} standard={std('d', q.d)} hint="Durchmesser im Nachweisquerschnitt; auf ihn beziehen sich die Nennspannungen." />
+        {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} standard={std('notch.D', n.D)} hint={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm`} />}
+        {'r' in n && <NumberField label={n.kind === 'rechtecknut' ? 'Radius im Nutgrund r' : 'Kerbradius r'} unit="mm" value={n.r} min={0} onChange={(r) => setN({ r })} standard={std('notch.r', n.r)} />}
+        {n.kind === 'rechtecknut' && <NumberField label="Nutbreite m" unit="mm" value={n.m} min={0} onChange={(m) => setN({ m })} standard={std('notch.m', n.m)} />}
+        {n.kind === 'querbohrung' && <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} standard={std('notch.dL', n.dL)} />}
         {n.kind === 'passfeder' && (
-          <SelectField label="Anzahl Passfedern" value={n.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => setN({ anzahl })} />
+          <SelectField label="Anzahl Passfedern" value={n.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => setN({ anzahl })} standard={std('notch.anzahl', n.anzahl)} />
         )}
         {n.kind === 'keilwelle' && (
           <SelectField
@@ -270,13 +306,14 @@ function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }
               { value: 'zahnwelle', label: 'Zahnwelle (Evolvente)' },
             ]}
             onChange={(profil) => setN({ profil })}
+            standard={std('notch.profil', n.profil)}
           />
         )}
         <NumberField label="Lage x auf der Welle (optional, ab linkem Wellenende)" unit="mm" value={q.x} onChange={(x) => set({ x })} />
       </div>
       <NotchSketch notch={n} d={q.d} />
       </div>
-      {(n.kind === 'formzahl' || n.kind === 'kerbwirkungszahl') && <EigeneWerte q={q} set={set} />}
+      {(n.kind === 'formzahl' || n.kind === 'kerbwirkungszahl') && <EigeneWerte q={q} set={set} std={std} />}
       {q.d > 0 && (
         <Collapsible summary="Diagramme zu Kerbe und Größeneinfluss">
           <div className="chart-grid">
@@ -290,7 +327,7 @@ function GeometrieEigen({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }
   );
 }
 
-function EigeneWerte({ q, set }: { q: Querschnitt; set: SetQ }) {
+function EigeneWerte({ q, set, std }: { q: Querschnitt; set: SetQ; std: Std }) {
   const n = q.notch;
   const loads: LoadType[] = ['zd', 'b', 't'];
   if (n.kind === 'formzahl') {
@@ -298,13 +335,13 @@ function EigeneWerte({ q, set }: { q: Querschnitt; set: SetQ }) {
       <>
         <div className="grid three">
           {loads.map((l) => (
-            <NumberField key={'a' + l} label={`α ${BEANSPRUCHUNG[l]}`} value={n.alpha[l]} min={1} onChange={(v) => set({ notch: { ...n, alpha: { ...n.alpha, [l]: v } } })} />
+            <NumberField key={'a' + l} label={`α ${BEANSPRUCHUNG[l]}`} value={n.alpha[l]} min={1} standard={std(`notch.alpha.${l}`, n.alpha[l])} onChange={(v) => set({ notch: { ...n, alpha: { ...n.alpha, [l]: v } } })} />
           ))}
           {loads.map((l) => (
-            <NumberField key={'g' + l} label={`G′ ${BEANSPRUCHUNG[l]}`} unit="1/mm" value={n.G[l]} min={0} onChange={(v) => set({ notch: { ...n, G: { ...n.G, [l]: v } } })} />
+            <NumberField key={'g' + l} label={`G′ ${BEANSPRUCHUNG[l]}`} unit="1/mm" value={n.G[l]} min={0} standard={std(`notch.G.${l}`, n.G[l])} onChange={(v) => set({ notch: { ...n, G: { ...n.G, [l]: v } } })} />
           ))}
         </div>
-        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
+        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} standard={std('notch.umlaufend', n.umlaufend)} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
       </>
     );
   }
@@ -313,10 +350,10 @@ function EigeneWerte({ q, set }: { q: Querschnitt; set: SetQ }) {
       <>
         <div className="grid three">
           {loads.map((l) => (
-            <NumberField key={l} label={`β ${BEANSPRUCHUNG[l]}`} value={n.beta[l]} min={1} onChange={(v) => set({ notch: { ...n, beta: { ...n.beta, [l]: v } } })} />
+            <NumberField key={l} label={`β ${BEANSPRUCHUNG[l]}`} value={n.beta[l]} min={1} standard={std(`notch.beta.${l}`, n.beta[l])} onChange={(v) => set({ notch: { ...n, beta: { ...n.beta, [l]: v } } })} />
           ))}
         </div>
-        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
+        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} standard={std('notch.umlaufend', n.umlaufend)} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
       </>
     );
   }
@@ -331,7 +368,7 @@ const RZ_TYPISCH = [
   { label: 'Walzhaut', Rz: 200 },
 ];
 
-function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
+function OberflaecheSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: SetQ; std: Std }) {
   const exp = ['passfeder', 'pressverband', 'keilwelle'].includes(q.notch.kind);
   // Vorschlag aus der Art des Abschnitts, wenn der Querschnitt mit einer Kerbstelle der Gestaltung verknüpft ist
   const k = q.geoQuelle === 'gestaltung' && q.kerbstelle ? gestaltungKerbstellen(p).find((x) => x.id === q.kerbstelle) : undefined;
@@ -341,7 +378,7 @@ function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: Se
     <>
       <h3>Oberflächenrauheit im Kerbgrund</h3>
       <div className="grid">
-        <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} />
+        <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} />
       </div>
       <div className="chips">
         {RZ_TYPISCH.map((t) => (
@@ -376,7 +413,7 @@ function OberflaecheSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: Se
   );
 }
 
-function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; onChange: (l: LastEingabe) => void; verlaeufe: typeof VERLAEUFE }) {
+function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; onChange: (l: LastEingabe) => void; verlaeufe: typeof VERLAEUFE; std: (feld: string, wert: unknown) => StandardMarke }) {
   const l = props.last;
   const hilfe = VERLAEUFE.find((v) => v.v === l.verlauf)?.hilfe;
   const { m, a } = mittelAmplitude(l);
@@ -384,14 +421,14 @@ function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; o
     <div className="last">
       <h4>{props.titel}</h4>
       <div className="grid">
-        <SelectField label="Verlauf" value={l.verlauf} options={props.verlaeufe.map((v) => ({ value: v.v, label: v.label }))} onChange={(verlauf) => props.onChange({ ...l, verlauf })} hint={hilfe} />
+        <SelectField label="Verlauf" value={l.verlauf} options={props.verlaeufe.map((v) => ({ value: v.v, label: v.label }))} onChange={(verlauf) => props.onChange({ ...l, verlauf })} hint={hilfe} standard={props.std('verlauf', l.verlauf)} />
         {l.verlauf === 'allgemein' ? (
           <>
             <NumberField label="Mittelwert" unit={props.einheit} value={l.mittel} onChange={(mittel) => props.onChange({ ...l, mittel })} />
             <NumberField label="Amplitude" unit={props.einheit} value={l.amplitude} min={0} onChange={(amplitude) => props.onChange({ ...l, amplitude })} />
           </>
         ) : l.verlauf !== 'keine' ? (
-          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} />
+          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} standard={props.std('wert', l.wert)} />
         ) : null}
       </div>
       {l.verlauf !== 'keine' && (
@@ -403,7 +440,8 @@ function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; o
   );
 }
 
-function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ }) {
+function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: SetQ; std: Std }) {
+  const stdL = (k: string) => (feld: string, wert: unknown) => std(`lasten.${k}.${feld}`, wert);
   const setL = (k: keyof Querschnitt['lasten']) => (l: LastEingabe) => set({ lasten: { ...q.lasten, [k]: l } });
   const ohneUmlauf = VERLAEUFE.filter((v) => v.v !== 'umlaufend');
   return (
@@ -423,7 +461,7 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
           ]}
           onChange={(lastQuelle) =>
             // beim Wechsel auf eigene Werte die aktuellen Entwurfswerte als Startwerte übernehmen
-            set(lastQuelle === 'eigen' ? { lastQuelle, lasten: wirksam(p, q).lasten, stossfaktor: wirksam(p, q).stossfaktor } : { lastQuelle })
+            set(lastQuelle === 'eigen' ? { lastQuelle, lasten: wirksam(p, q).lasten, stossfaktor: wirksam(p, q).stossfaktor, standard: ohne(q.standard, Q_LAST_STD) } : { lastQuelle })
           }
           hint="Aus dem Entwurf: Mb, Mt und F werden an der Lage x des Querschnitts abgelesen, mit KA multipliziert und ändern sich mit, wenn du den Entwurf änderst. Eigene Werte: Eingabe von Hand, ausgehend von den zuletzt übernommenen Werten."
         />
@@ -435,13 +473,13 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
         <EntwurfsLastenAnzeige p={p} q={q} />
       ) : (
         <>
-          <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} />
+          <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} std={stdL('Mb')} />
           {p.art === 'welle' ? (
-            <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} />
+            <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} std={stdL('Mt')} />
           ) : (
             <p className="hint">Achse: Torsion wird nicht berücksichtigt.</p>
           )}
-          <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} />
+          <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} std={stdL('F')} />
         </>
       )}
 
@@ -456,6 +494,7 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
           value={q.stossfaktor}
           min={1}
           onChange={(stossfaktor) => set({ stossfaktor })}
+          standard={std('stossfaktor', q.stossfaktor)}
           hint="Maximalwert = Faktor · (|Mittelwert| + Amplitude), z. B. Anfahr- oder Stoßfaktor. Er geht in den Nachweis gegen bleibende Verformung ein."
         />}
         <SelectField
@@ -466,6 +505,7 @@ function BelastungSchritt({ p, q, set }: { p: Projekt; q: Querschnitt; set: SetQ
             { value: 1, label: 'Fall 1: Mittelspannung konstant' },
           ]}
           onChange={(lastfall) => set({ lastfall })}
+          standard={std('lastfall', q.lastfall)}
           hint="Fall 2 gilt, wenn alle Lasten bei Überlast gemeinsam steigen, was bei Getriebewellen üblich ist. Im Zweifel ist Fall 2 bei nicht negativer Mittelspannung zulässig (DIN 743-1, 4.3)."
         />
       </div>

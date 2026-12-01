@@ -11,6 +11,7 @@ import { DerivedBar, type Derived } from './Derived';
 import {
   alpha0An,
   entwurfBereich,
+  lastStandard,
   loeseEntwurf,
   richtdurchmesser,
   sigmaZulEntwurf,
@@ -25,6 +26,7 @@ import {
 } from './model';
 import { KA_TABELLE } from './tabellen';
 import { Checkbox, NumberField, SelectField } from './ui';
+import { markierer, type StandardMarke } from './standard';
 
 const LAST_ART: Record<EntwurfLast['art'], string> = {
   zahnrad: 'Zahnrad',
@@ -100,6 +102,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
   const e = p.entwurf!;
   const setE = (patch: Partial<Entwurf>) => set({ entwurf: { ...e, ...patch } });
   const { ergebnis, fehler } = loeseEntwurf(e);
+  const std = markierer(p.standard, (standard) => set({ standard }));
   const kw = ergebnis ? entwurfKennwerte(p, e, ergebnis) : undefined;
 
   return (
@@ -115,8 +118,8 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
 
           <h3>Lagerung</h3>
           <div className="grid three">
-            <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} />
-            <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} />
+            <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('entwurf.xA', e.xA)} />
+            <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} standard={std('entwurf.xB', e.xB)} />
             <SelectField
               label="Festlager"
               value={e.festlager}
@@ -125,6 +128,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 { value: 'B', label: 'Lager B (A ist Loslager)' },
               ]}
               onChange={(festlager) => setE({ festlager })}
+              standard={std('entwurf.festlager', e.festlager)}
               hint="Das Festlager nimmt die gesamte Axialkraft auf. Das bestimmt, in welchem Bereich die Welle eine Längskraft trägt."
             />
           </div>
@@ -142,13 +146,20 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             <LastZeile
               key={l.id}
               last={l}
+              std={(k, v) => std(`entwurf.lasten#${l.id}.${k}`, v)}
               onChange={(neu) => setE({ lasten: e.lasten.map((x) => (x.id === l.id ? neu : x)) })}
               onRemove={() => setE({ lasten: e.lasten.filter((x) => x.id !== l.id) })}
             />
           ))}
           <div className="actions">
             {(['zahnrad', 'kraft', 'moment'] as const).map((art) => (
-              <button key={art} onClick={() => setE({ lasten: [...e.lasten, neueLast(art, (e.xA + e.xB) / 2, e.lasten)] })}>
+              <button
+                key={art}
+                onClick={() => {
+                  const neu = neueLast(art, (e.xA + e.xB) / 2, e.lasten);
+                  set({ entwurf: { ...e, lasten: [...e.lasten, neu] }, standard: { ...p.standard, ...lastStandard(neu) } });
+                }}
+              >
                 <Icon name="plus" /> {LAST_ART[art]}
               </button>
             ))}
@@ -161,6 +172,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.KA}
               min={1}
               onChange={(KA) => setE({ KA })}
+              standard={std('entwurf.KA', e.KA)}
               tabelle={KA_TABELLE}
               hint="Die Verläufe zeigen Nennwerte. Für den Richtdurchmesser und den Nachweis werden sie mit KA multipliziert (äquivalente Last)."
             />
@@ -169,6 +181,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.stossfaktor}
               min={1}
               onChange={(stossfaktor) => setE({ stossfaktor })}
+              standard={std('entwurf.stossfaktor', e.stossfaktor)}
               hint="Verhältnis von seltener Höchstlast (z. B. Anfahren) zur KA-fachen Last, also Höchstlast = Faktor · KA · Nennlast. Wird an verknüpfte Querschnitte für den statischen Nachweis übergeben."
             />
             <NumberField
@@ -176,6 +189,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.SD}
               min={1}
               onChange={(SD) => setE({ SD })}
+              standard={std('entwurf.SD', e.SD)}
               hint="Roloff/Matek verwendet für die überschlägige Auslegung SD = 4, weil Kerben und Oberfläche noch unbekannt sind."
             />
             <div className="field">
@@ -184,6 +198,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 label="Umlaufbiegung (Welle dreht, Kräfte stehen)"
                 checked={e.umlaufend}
                 onChange={(umlaufend) => setE({ umlaufend })}
+                standard={std('entwurf.umlaufend', e.umlaufend)}
               />
             </div>
           </div>
@@ -245,7 +260,7 @@ export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: Retu
   ];
 }
 
-function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChange: (l: EntwurfLast) => void; onRemove: () => void }) {
+function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; std: (k: string, v: unknown) => StandardMarke; onChange: (l: EntwurfLast) => void; onRemove: () => void }) {
   const set = (patch: Partial<EntwurfLast>) => onChange({ ...l, ...patch } as EntwurfLast);
   const zeit = l.zeit ?? 'statisch';
   let felder: ReactNode;
@@ -254,10 +269,10 @@ function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChang
     const z = zahnkraefte(l);
     felder = (
       <>
-        <NumberField label="Teilkreis-Ø d" unit="mm" value={l.d} min={0} onChange={(d) => set({ d })} />
-        <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} hint="Höchstwert. Eingeleitet positiv (treibendes Rad), abgegeben negativ (getriebenes Rad nimmt Moment ab)." />
-        <NumberField label="Schrägungswinkel β" unit="°" value={l.beta} onChange={(beta) => set({ beta })} hint="0 für Geradverzahnung." />
-        <NumberField label="Eingriffswinkel αn" unit="°" value={l.alphaN} onChange={(alphaN) => set({ alphaN })} hint="Genormter Eingriffswinkel ist 20°." />
+        <NumberField label="Teilkreis-Ø d" unit="mm" value={l.d} min={0} onChange={(d) => set({ d })} standard={std('d', l.d)} />
+        <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint="Höchstwert. Eingeleitet positiv (treibendes Rad), abgegeben negativ (getriebenes Rad nimmt Moment ab)." />
+        <NumberField label="Schrägungswinkel β" unit="°" value={l.beta} onChange={(beta) => set({ beta })} standard={std('beta', l.beta)} hint="0 für Geradverzahnung." />
+        <NumberField label="Eingriffswinkel αn" unit="°" value={l.alphaN} onChange={(alphaN) => set({ alphaN })} standard={std('alphaN', l.alphaN)} hint="Genormter Eingriffswinkel ist 20°." />
         <SelectField
           label="Flankenrichtung"
           value={l.flanke}
@@ -266,9 +281,10 @@ function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChang
             { value: 'links', label: 'linkssteigend' },
           ]}
           onChange={(flanke) => set({ flanke })}
+          standard={std('flanke', l.flanke)}
           hint="Flankenrichtung dieses Rades. Bestimmt zusammen mit der Drehmomentrichtung die Richtung der Axialkraft."
         />
-        <NumberField label="Lage des Eingriffs φ" unit="°" value={l.phi} onChange={(phi) => set({ phi })} hint="Wo das Gegenrad eingreift: 0° oben (+y), 90° rechts (+z), 180° unten, 270° links." />
+        <NumberField label="Lage des Eingriffs φ" unit="°" value={l.phi} onChange={(phi) => set({ phi })} standard={std('phi', l.phi)} hint="Wo das Gegenrad eingreift: 0° oben (+y), 90° rechts (+z), 180° unten, 270° links." />
       </>
     );
     info = (
@@ -287,7 +303,7 @@ function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChang
       </>
     );
   } else {
-    felder = <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} hint="Höchstwert. Eingeleitet positiv, abgegeben negativ." />;
+    felder = <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint="Höchstwert. Eingeleitet positiv, abgegeben negativ." />;
   }
   return (
     <div className="entwurf-last">
@@ -302,13 +318,14 @@ function LastZeile({ last: l, onChange, onRemove }: { last: EntwurfLast; onChang
         </button>
       </div>
       <div className="grid three">
-        <NumberField label="Lage x" unit="mm" value={l.x} onChange={(x) => set({ x })} />
+        <NumberField label="Lage x" unit="mm" value={l.x} onChange={(x) => set({ x })} standard={std('x', l.x)} />
         {felder}
         <SelectField
           label="Zeitlicher Verlauf"
           value={zeit}
           options={(Object.keys(ZEIT_LABEL) as Zeitverlauf[]).map((v) => ({ value: v, label: ZEIT_LABEL[v] }))}
           onChange={(z) => set({ zeit: z })}
+          standard={std('zeit', zeit)}
           hint="Wie sich diese Last über eine Periode ändert. Die eingegebenen Werte sind Höchstwerte."
         />
       </div>

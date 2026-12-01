@@ -3,7 +3,7 @@ import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
 import { Geltungsbereich } from './app/Geltungsbereich';
-import { beispielProjekt, importiere, laden, neuesProjekt, speichern, type Projekt } from './app/model';
+import { beispielProjekt, importiere, laden, neuesProjekt, pflegeStandard, speichern, type Projekt } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
 import { GestaltungSeite } from './app/GestaltungView';
@@ -49,7 +49,7 @@ export default function App() {
   const projekt = projekte.find((p) => p.id === route.pid);
 
   const update = (p: Projekt) =>
-    setProjekte((list) => list.map((x) => (x.id === p.id ? { ...p, geaendert: new Date().toISOString() } : x)));
+    setProjekte((list) => list.map((x) => (x.id === p.id ? { ...pflegeStandard(x, p), geaendert: new Date().toISOString() } : x)));
   const neu = () => {
     const p = neuesProjekt(`Welle ${projekte.length + 1}`);
     setProjekte([...projekte, p]);

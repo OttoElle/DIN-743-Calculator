@@ -20,7 +20,8 @@ import { Collapsible, Explain } from './help';
 import { Icon } from './Icons';
 import { betriebFehler, neuerBetrieb, type Projekt } from './model';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
-import { NumberField, SelectField } from './ui';
+import { NumberField, SelectField, StandardTag } from './ui';
+import { markierer, type StandardMarke } from './standard';
 
 const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
@@ -47,6 +48,7 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
   const setP = (patch: Partial<Woehlerparameter>) => setB({ parameter: { ...b.parameter, ...patch } });
   const fehler = betriebFehler({ ...p, betrieb: b });
   const KA = p.entwurf?.KA ?? 1;
+  const std = markierer(p.standard, (standard) => set({ standard }));
   return (
     <>
       <h3>Ermüdung</h3>
@@ -70,21 +72,22 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
             value={b.NL}
             min={0}
             onChange={(NL) => setB({ NL })}
+            standard={std('betrieb.NL', b.NL)}
             hint={<>Bei umlaufender Biegung ein Lastwechsel je Umdrehung. Eingabe z. B. als 2·10^5. Ab N<sub>L</sub> ≥ N<sub>D</sub> gilt die Dauerfestigkeit.</>}
           />
         )}
       </div>
       {b.art === 'zeit' && <LastspielRechner onUebernehmen={(NL) => setB({ NL })} />}
-      {b.art === 'kollektiv' && <KollektivTabelle stufen={b.stufen} ND={b.parameter.ND} onChange={(stufen) => setB({ stufen })} />}
+      {b.art === 'kollektiv' && <KollektivTabelle stufen={b.stufen} ND={b.parameter.ND} onChange={(stufen) => setB({ stufen })} standard={std('betrieb.stufen', b.stufen)} />}
       {b.art !== 'dauer' && (
         <>
           <div className="grid three">
-            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={b.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} hint="Wöhlerlinienexponent; 5 für gekerbte Rundstäbe (DIN 743-4, 4.2.1.3)." />
-            <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={b.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} hint="Wöhlerlinienexponent; 8 für gekerbte Rundstäbe." />
-            <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={b.parameter.ND} min={0} onChange={(ND) => setP({ ND })} hint="Übergang Zeit- zu Dauerfestigkeit; Normwert 10^6." />
-            <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={b.parameter.NS} min={0} onChange={(NS) => setP({ NS })} hint="Übergang quasistatisch zu Zeitfestigkeit; Normwert 10^3. Darunter gilt Teil 4 nicht." />
+            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={b.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('betrieb.parameter.qSigma', b.parameter.qSigma)} hint="Wöhlerlinienexponent; 5 für gekerbte Rundstäbe (DIN 743-4, 4.2.1.3)." />
+            <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={b.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} standard={std('betrieb.parameter.qTau', b.parameter.qTau)} hint="Wöhlerlinienexponent; 8 für gekerbte Rundstäbe." />
+            <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={b.parameter.ND} min={0} onChange={(ND) => setP({ ND })} standard={std('betrieb.parameter.ND', b.parameter.ND)} hint="Übergang Zeit- zu Dauerfestigkeit; Normwert 10^6." />
+            <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={b.parameter.NS} min={0} onChange={(NS) => setP({ NS })} standard={std('betrieb.parameter.NS', b.parameter.NS)} hint="Übergang quasistatisch zu Zeitfestigkeit; Normwert 10^3. Darunter gilt Teil 4 nicht." />
             {b.art === 'kollektiv' && (
-              <NumberField label={<>Minersumme D<sub>M</sub></>} value={b.parameter.DM} min={0} onChange={(DM) => setP({ DM })} hint="Empfohlen 0,3; mit eigener Erfahrung bis 1 (DIN 743-4, Gl. (8))." />
+              <NumberField label={<>Minersumme D<sub>M</sub></>} value={b.parameter.DM} min={0} onChange={(DM) => setP({ DM })} standard={std('betrieb.parameter.DM', b.parameter.DM)} hint="Empfohlen 0,3; mit eigener Erfahrung bis 1 (DIN 743-4, Gl. (8))." />
             )}
           </div>
           <Abweichungen p={b.parameter} art={b.art} />
@@ -167,7 +170,7 @@ function ZellZahl({ value, onChange, label }: { value: number; onChange: (v: num
   );
 }
 
-function KollektivTabelle({ stufen, ND, onChange }: { stufen: Kollektivstufe[]; ND: number; onChange: (s: Kollektivstufe[]) => void }) {
+function KollektivTabelle({ stufen, ND, onChange, standard }: { stufen: Kollektivstufe[]; ND: number; onChange: (s: Kollektivstufe[]) => void; standard?: StandardMarke }) {
   const a = werteKollektivAus(stufen, ND);
   const setS = (i: number, patch: Partial<Kollektivstufe>) => onChange(stufen.map((s, k) => (k === i ? { ...s, ...patch } : s)));
   /** berücksichtigte Lastspielzahl je eingegebener Stufe */
@@ -179,8 +182,13 @@ function KollektivTabelle({ stufen, ND, onChange }: { stufen: Kollektivstufe[]; 
         sind; die größte Stufe hat in der Regel den Faktor 1. Alle Lasten der Welle (Biegung, Torsion, Längskraft) ändern sich mit
         demselben Faktor. Stufen, die über N<sub>D</sub> hinausgehen, werden dort abgeschnitten (Methode „Miner – erweitert“).
       </Explain>
+      {standard?.aktiv && (
+        <p className="std-summe">
+          <StandardTag marke={standard} /> Beispielkollektiv
+        </p>
+      )}
       <div className="table-wrap">
-        <table className="values kollektiv">
+        <table className={standard?.aktiv ? 'values kollektiv std' : 'values kollektiv'}>
           <thead>
             <tr>
               <th>Stufe</th>

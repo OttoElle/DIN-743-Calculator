@@ -2,6 +2,17 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt } from './format';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
 import { InfoButton, useInfo } from './help';
+import type { StandardMarke } from './standard';
+
+/** Kennzeichnung eines noch nicht geprüften Standardwerts; ein Klick übernimmt den Wert bewusst */
+export function StandardTag({ marke }: { marke?: StandardMarke }) {
+  if (!marke?.aktiv) return null;
+  return (
+    <button type="button" className="std-tag" title="Standardwert, noch nicht geprüft. Klicken, um ihn zu übernehmen." onClick={marke.ok}>
+      Standard
+    </button>
+  );
+}
 
 export function Field(props: {
   label: ReactNode;
@@ -9,6 +20,8 @@ export function Field(props: {
   hint?: ReactNode;
   /** Tabelle zum Auswählen des Werts; wird über eine kleine Schaltfläche aufgeklappt */
   tabelle?: (schliessen: () => void) => ReactNode;
+  /** Markierung, solange der Wert ein ungeprüfter Standardwert ist */
+  standard?: StandardMarke;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
@@ -16,7 +29,7 @@ export function Field(props: {
   const [tabOffen, setTabOffen] = useState(false);
   const showHint = props.hint && open;
   return (
-    <div className={tabOffen ? 'field field-wide' : 'field'} ref={ref}>
+    <div className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
         <label htmlFor={id}>{props.label}</label>
         {props.hint && <InfoButton open={open} onClick={toggle} />}
@@ -25,6 +38,7 @@ export function Field(props: {
             Tabelle
           </button>
         )}
+        <StandardTag marke={props.standard} />
       </div>
       <div className="field-input">
         {props.children(id)}
@@ -109,6 +123,7 @@ export function NumberField(props: {
   min?: number;
   /** Auswahltabelle für den Wert */
   tabelle?: Wertetabelle;
+  standard?: StandardMarke;
 }) {
   const zeige = (v: number | undefined) => (v === undefined ? '' : fmt(v, 6));
   const [text, setText] = useState(zeige(props.value));
@@ -125,6 +140,7 @@ export function NumberField(props: {
       label={props.label}
       unit={props.unit}
       hint={props.hint}
+      standard={props.standard}
       tabelle={
         props.tabelle
           ? (schliessen) => (
@@ -176,9 +192,10 @@ export function SelectField<T extends string | number>(props: {
   options: { value: T; label: string }[];
   onChange: (v: T) => void;
   hint?: ReactNode;
+  standard?: StandardMarke;
 }) {
   return (
-    <Field label={props.label} hint={props.hint}>
+    <Field label={props.label} hint={props.hint} standard={props.standard}>
       {(id) => (
         <select
           id={id}
@@ -199,12 +216,15 @@ export function SelectField<T extends string | number>(props: {
   );
 }
 
-export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void }) {
+export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; standard?: StandardMarke }) {
   return (
-    <label className="checkbox">
-      <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
-      {props.label}
-    </label>
+    <span className={props.standard?.aktiv ? 'checkbox-row std' : 'checkbox-row'}>
+      <label className="checkbox">
+        <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+        {props.label}
+      </label>
+      <StandardTag marke={props.standard} />
+    </span>
   );
 }
 
