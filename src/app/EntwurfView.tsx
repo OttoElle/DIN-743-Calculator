@@ -5,7 +5,7 @@ import { type ReactNode } from 'react';
 import { verlaufsPunkte, zahnkraefte, type Balkenergebnis, type Schnittgroessen } from '../core';
 import { AchsTitel, FARBEN, platziere, randpunkt, ticks, type Rect } from './Chart';
 import { fmt } from './format';
-import { Explain } from './help';
+import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { DerivedBar, type Derived } from './Derived';
 import {
@@ -118,8 +118,8 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
 
           <h3>Lagerung</h3>
           <div className="grid three">
-            <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('entwurf.xA', e.xA)} />
-            <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} standard={std('entwurf.xB', e.xB)} />
+            <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('entwurf.xA', e.xA)} hint={HILFE_LAGER} />
+            <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} standard={std('entwurf.xB', e.xB)} hint={HILFE_LAGER} />
             <SelectField
               label="Festlager"
               value={e.festlager}
@@ -129,7 +129,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               ]}
               onChange={(festlager) => setE({ festlager })}
               standard={std('entwurf.festlager', e.festlager)}
-              hint="Das Festlager nimmt die gesamte Axialkraft auf. Das bestimmt, in welchem Bereich die Welle eine Längskraft trägt."
+              hint={<Hilfe was="Das Lager, das die Welle in Längsrichtung führt; das andere ist Loslager." woher="Lagerungskonzept der Konstruktion." wofuer="Das Festlager nimmt die gesamte Axialkraft auf. Davon hängt ab, wo die Welle eine Längskraft trägt." />}
             />
           </div>
 
@@ -174,7 +174,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               onChange={(KA) => setE({ KA })}
               standard={std('entwurf.KA', e.KA)}
               tabelle={KA_TABELLE}
-              hint="Die Verläufe zeigen Nennwerte. Für den Richtdurchmesser und den Nachweis werden sie mit KA multipliziert (äquivalente Last)."
+              hint={<Hilfe was="Faktor für Stöße und Ungleichförmigkeit von Antrieb und Arbeitsmaschine." woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Die Verläufe zeigen Nennwerte. Für d′, Lager, Verbindungen und Nachweis werden die Lasten mit K<sub>A</sub> multipliziert.</>} />}
             />
             <NumberField
               label="Faktor für Maximalbelastung"
@@ -182,15 +182,15 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               min={1}
               onChange={(stossfaktor) => setE({ stossfaktor })}
               standard={std('entwurf.stossfaktor', e.stossfaktor)}
-              hint="Verhältnis von seltener Höchstlast (z. B. Anfahren) zur KA-fachen Last, also Höchstlast = Faktor · KA · Nennlast. Wird an verknüpfte Querschnitte für den statischen Nachweis übergeben."
+              hint={<Hilfe was={<>Seltene Höchstlast (z. B. Anfahren, Blockieren) geteilt durch die K<sub>A</sub>-fache Last.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment aus dem Motorkatalog (oft 2 bis 3)." wofuer="Nachweis gegen bleibende Verformung und statische Lagersicherheit." />}
             />
             <NumberField
-              label={<>Sicherheit für Richtdurchmesser S<sub>D</sub></>}
+              label="Sicherheit für d′"
               value={e.SD}
               min={1}
               onChange={(SD) => setE({ SD })}
               standard={std('entwurf.SD', e.SD)}
-              hint="Roloff/Matek verwendet für die überschlägige Auslegung SD = 4, weil Kerben und Oberfläche noch unbekannt sind."
+              hint={<Hilfe was="Sicherheit der überschlägigen Auslegung." woher="Roloff/Matek empfiehlt 4, weil Kerben und Oberfläche noch unbekannt sind." wofuer="Nur für den Richtdurchmesser d′, nicht für den Nachweis nach DIN 743." />}
             />
             <div className="field">
               <span className="label">Drehung</span>
@@ -199,6 +199,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 checked={e.umlaufend}
                 onChange={(umlaufend) => setE({ umlaufend })}
                 standard={std('entwurf.umlaufend', e.umlaufend)}
+                hint={<Hilfe was="Die Welle dreht sich unter raumfesten Querkräften." woher="Fast immer zutreffend. Nicht bei stehender Achse oder mitdrehender Last (Unwucht)." wofuer="Die Biegung wird im Nachweis zur reinen Wechselbiegung." />}
               />
             </div>
           </div>
@@ -244,7 +245,7 @@ export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: Retu
       wert: sigmaZul,
       digits: 1,
       einheit: 'N/mm²',
-      formel: <>σ<sub>bW</sub>/S<sub>D</sub> = {fmt(sigmaBW, 0)}/{fmt(e.SD)}</>,
+      formel: <>σ<sub>bW</sub>/S = {fmt(sigmaBW, 0)}/{fmt(e.SD)} (Sicherheit für d′)</>,
       quelle: 'Roloff/Matek Gl. 11.8',
     },
     {
@@ -260,6 +261,22 @@ export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: Retu
   ];
 }
 
+const HILFE_LAGER = (
+  <Hilfe
+    was="Lagermitte, ab dem linken Wellenende."
+    woher="Getriebeskizze oder Vorentwurf. Bei Schrägkugel- und Kegelrollenlagern der Druckmittelpunkt (Katalogmaß a)."
+    wofuer="Auflager des Balkenmodells; daraus folgen Lagerkräfte und Biegemomente."
+  />
+);
+
+const hilfeMoment = (vorzeichen: string) => (
+  <Hilfe
+    was={`Höchstwert des Drehmoments. ${vorzeichen}`}
+    woher={<>Aufgabenstellung oder aus der Leistung: T = 9550·P/n (P in kW, n in 1/min). Der Ausdruck lässt sich direkt eintippen, z. B. 9550*7,5/500.</>}
+    wofuer="Torsion der Welle zwischen den Momentenstellen. Die Summe aller Momente muss null sein."
+  />
+);
+
 function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; std: (k: string, v: unknown) => StandardMarke; onChange: (l: EntwurfLast) => void; onRemove: () => void }) {
   const set = (patch: Partial<EntwurfLast>) => onChange({ ...l, ...patch } as EntwurfLast);
   const zeit = l.zeit ?? 'statisch';
@@ -269,10 +286,10 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
     const z = zahnkraefte(l);
     felder = (
       <>
-        <NumberField label="Teilkreis-Ø d" unit="mm" value={l.d} min={0} onChange={(d) => set({ d })} standard={std('d', l.d)} />
-        <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint="Höchstwert. Eingeleitet positiv (treibendes Rad), abgegeben negativ (getriebenes Rad nimmt Moment ab)." />
-        <NumberField label="Schrägungswinkel β" unit="°" value={l.beta} onChange={(beta) => set({ beta })} standard={std('beta', l.beta)} hint="0 für Geradverzahnung." />
-        <NumberField label="Eingriffswinkel αn" unit="°" value={l.alphaN} onChange={(alphaN) => set({ alphaN })} standard={std('alphaN', l.alphaN)} hint="Genormter Eingriffswinkel ist 20°." />
+        <NumberField label="Teilkreis-Ø d" unit="mm" value={l.d} min={0} onChange={(d) => set({ d })} standard={std('d', l.d)} hint={<Hilfe was="Teilkreisdurchmesser des Rades auf dieser Welle." woher={<>Verzahnungsauslegung: d = m<sub>n</sub>·z/cos β.</>} wofuer={<>Zahnkräfte, z. B. F<sub>t</sub> = 2T/d.</>} />} />
+        <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint={hilfeMoment('Treibendes Rad positiv, getriebenes Rad negativ.')} />
+        <NumberField label="Schrägungswinkel β" unit="°" value={l.beta} onChange={(beta) => set({ beta })} standard={std('beta', l.beta)} hint={<Hilfe woher="Verzahnungsauslegung; 0 bei Geradverzahnung." wofuer={<>Axialkraft F<sub>a</sub> = F<sub>t</sub>·tan β.</>} />} />
+        <NumberField label="Eingriffswinkel αn" unit="°" value={l.alphaN} onChange={(alphaN) => set({ alphaN })} standard={std('alphaN', l.alphaN)} hint={<Hilfe woher="Genormt sind 20°." wofuer={<>Radialkraft F<sub>r</sub> = F<sub>t</sub>·tan α<sub>n</sub>/cos β.</>} />} />
         <SelectField
           label="Flankenrichtung"
           value={l.flanke}
@@ -282,9 +299,9 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
           ]}
           onChange={(flanke) => set({ flanke })}
           standard={std('flanke', l.flanke)}
-          hint="Flankenrichtung dieses Rades. Bestimmt zusammen mit der Drehmomentrichtung die Richtung der Axialkraft."
+          hint={<Hilfe woher="Verzahnungsauslegung. Ritzel und Rad haben entgegengesetzte Flankenrichtung." wofuer="Mit der Drehmomentrichtung die Richtung der Axialkraft." />}
         />
-        <NumberField label="Lage des Eingriffs φ" unit="°" value={l.phi} onChange={(phi) => set({ phi })} standard={std('phi', l.phi)} hint="Wo das Gegenrad eingreift: 0° oben (+y), 90° rechts (+z), 180° unten, 270° links." />
+        <NumberField label="Lage des Eingriffs φ" unit="°" value={l.phi} onChange={(phi) => set({ phi })} standard={std('phi', l.phi)} hint={<Hilfe was="Wo das Gegenrad eingreift, von links auf die Welle gesehen: 0° oben (+y), 90° rechts (+z), 180° unten, 270° links." woher="Lage der Wellen zueinander in der Getriebeskizze." wofuer="Richtung der Zahnkräfte und damit ihre Aufteilung auf die Ebenen x-y und x-z." />} />
       </>
     );
     info = (
@@ -295,15 +312,15 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
   } else if (l.art === 'kraft') {
     felder = (
       <>
-        <NumberField label={<>F<sub>y</sub></>} unit="N" value={l.Fy} onChange={(Fy) => set({ Fy })} hint="Querkraft in y-Richtung (nach oben), Höchstwert." />
-        <NumberField label={<>F<sub>z</sub></>} unit="N" value={l.Fz} onChange={(Fz) => set({ Fz })} hint="Querkraft in z-Richtung (von links gesehen nach rechts), Höchstwert." />
-        <NumberField label={<>F<sub>a</sub></>} unit="N" value={l.Fa} onChange={(Fa) => set({ Fa })} hint="Axialkraft, positiv in +x-Richtung." />
-        <NumberField label="Hebelarm von Fa" unit="mm" value={l.r} min={0} onChange={(r) => set({ r })} hint="Abstand des Angriffspunkts von der Achse, z. B. halber Scheibendurchmesser. 0, wenn Fa in der Achse wirkt." />
+        <NumberField label={<>F<sub>y</sub></>} unit="N" value={l.Fy} onChange={(Fy) => set({ Fy })} hint={<Hilfe was="Querkraft nach oben (+y), Höchstwert." woher="Zum Beispiel Riemen-, Ketten- oder Gewichtskraft." />} />
+        <NumberField label={<>F<sub>z</sub></>} unit="N" value={l.Fz} onChange={(Fz) => set({ Fz })} hint={<Hilfe was="Querkraft nach rechts (+z), von links auf die Welle gesehen, Höchstwert." />} />
+        <NumberField label={<>F<sub>a</sub></>} unit="N" value={l.Fa} onChange={(Fa) => set({ Fa })} hint={<Hilfe was="Axialkraft, positiv in +x-Richtung." />} />
+        <NumberField label="Hebelarm von Fa" unit="mm" value={l.r} min={0} onChange={(r) => set({ r })} hint={<Hilfe was={<>Abstand des Angriffspunkts von F<sub>a</sub> zur Achse, z. B. halber Scheibendurchmesser; 0 in der Achse.</>} wofuer={<>F<sub>a</sub>·r erzeugt ein Biegemoment.</>} />} />
         {l.r > 0 && <NumberField label="Lage des Angriffs φ" unit="°" value={l.phi} onChange={(phi) => set({ phi })} />}
       </>
     );
   } else {
-    felder = <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint="Höchstwert. Eingeleitet positiv, abgegeben negativ." />;
+    felder = <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint={hilfeMoment('Eingeleitet positiv (Antrieb), abgegeben negativ (Abtrieb).')} />;
   }
   return (
     <div className="entwurf-last">
@@ -318,7 +335,7 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
         </button>
       </div>
       <div className="grid three">
-        <NumberField label="Lage x" unit="mm" value={l.x} onChange={(x) => set({ x })} standard={std('x', l.x)} />
+        <NumberField label="Lage x" unit="mm" value={l.x} onChange={(x) => set({ x })} standard={std('x', l.x)} hint={<Hilfe was={l.art === 'zahnrad' ? 'Mitte der Zahnbreite, ab dem linken Wellenende.' : l.art === 'moment' ? 'Mitte der Nabe, die das Moment ein- oder ableitet (Kupplung, Riemenscheibe), ab dem linken Wellenende.' : 'Angriffspunkt der Kraft, ab dem linken Wellenende.'} woher="Getriebeskizze oder Vorentwurf." />} />
         {felder}
         <SelectField
           label="Zeitlicher Verlauf"
@@ -326,7 +343,7 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
           options={(Object.keys(ZEIT_LABEL) as Zeitverlauf[]).map((v) => ({ value: v, label: ZEIT_LABEL[v] }))}
           onChange={(z) => set({ zeit: z })}
           standard={std('zeit', zeit)}
-          hint="Wie sich diese Last über eine Periode ändert. Die eingegebenen Werte sind Höchstwerte."
+          hint={<Hilfe was="Wie sich die Last über eine Periode ändert; eingegeben wird immer der Höchstwert." woher="Betriebsweise der Maschine, zum Beispiel wechselndes Moment an einer Kurbel." wofuer="Mittel- und Ausschlagspannung im Nachweis." />}
         />
       </div>
       {info}

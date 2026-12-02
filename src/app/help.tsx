@@ -16,16 +16,25 @@ export function InfoButton({ open, onClick }: { open: boolean; onClick: () => vo
 /** Auf/zu-Zustand eines ⓘ: schließt sich, sobald außerhalb des Bereichs (ref) geklickt wird */
 export function useInfo<T extends HTMLElement = HTMLDivElement>() {
   const [open, setOpen] = useState(false);
+  const [rechts, setRechts] = useState(false);
   const ref = useRef<T>(null);
   useEffect(() => {
     if (!open) return;
-    const zu = (ev: PointerEvent) => {
+    // Hinweis als Einblendung: am rechten Rand rechtsbündig, damit er nicht aus dem Fenster ragt
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setRechts(r.left + 380 > window.innerWidth - 16);
+    const zu = (ev: MouseEvent) => {
       if (ref.current && !ref.current.contains(ev.target as Node)) setOpen(false);
     };
-    document.addEventListener('pointerdown', zu);
-    return () => document.removeEventListener('pointerdown', zu);
+    const esc = (ev: KeyboardEvent) => ev.key === 'Escape' && setOpen(false);
+    document.addEventListener('click', zu);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('click', zu);
+      document.removeEventListener('keydown', esc);
+    };
   }, [open]);
-  return { open, toggle: () => setOpen((o) => !o), ref };
+  return { open, rechts, toggle: () => setOpen((o) => !o), ref };
 }
 
 /** Erklärtext hinter einem ⓘ */
@@ -47,5 +56,34 @@ export function Collapsible({ summary, children }: { summary: ReactNode; childre
       <summary>{summary}</summary>
       <div className="collapsible-body">{children}</div>
     </details>
+  );
+}
+
+/**
+ * Einheitliche Erklärung eines Eingabewerts hinter dem ⓘ: was gemeint ist, woher man den Wert bekommt und wofür das Tool
+ * ihn braucht. Jede Zeile ist optional und soll ein kurzer Satz bleiben.
+ */
+export function Hilfe(props: { was?: ReactNode; woher?: ReactNode; wofuer?: ReactNode }) {
+  return (
+    <dl className="hilfe">
+      {props.was && (
+        <>
+          <dt>Was</dt>
+          <dd>{props.was}</dd>
+        </>
+      )}
+      {props.woher && (
+        <>
+          <dt>Woher</dt>
+          <dd>{props.woher}</dd>
+        </>
+      )}
+      {props.wofuer && (
+        <>
+          <dt>Wofür</dt>
+          <dd>{props.wofuer}</dd>
+        </>
+      )}
+    </dl>
   );
 }

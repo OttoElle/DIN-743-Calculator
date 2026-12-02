@@ -175,7 +175,7 @@ function modulDetails(p: Projekt, m: Modul): [ReactNode, ReactNode][] {
     const rows: [ReactNode, ReactNode][] = [
       ['Lager', `A bei ${fmt(e.xA)} mm, B bei ${fmt(e.xB)} mm, Festlager ${e.festlager}`],
       ['Lasten', e.lasten.length ? e.lasten.map((l) => `${l.name} (x = ${fmt(l.x)}, ${ZEIT_LABEL[l.zeit ?? 'statisch'].split(' ')[0]})`).join(', ') : 'keine'],
-      ['Faktoren', <>K<sub>A</sub> = {fmt(e.KA)}, S<sub>D</sub> = {fmt(e.SD)}{e.umlaufend ? ', Umlaufbiegung' : ''}</>],
+      ['Faktoren', <>K<sub>A</sub> = {fmt(e.KA)}, S für d′ = {fmt(e.SD)}{e.umlaufend ? ', Umlaufbiegung' : ''}</>],
     ];
     if (ergebnis) {
       const A = lagerMax(ergebnis, 'A');

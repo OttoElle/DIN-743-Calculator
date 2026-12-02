@@ -25,7 +25,7 @@ export function Field(props: {
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
-  const { open, toggle, ref } = useInfo();
+  const { open, rechts, toggle, ref } = useInfo();
   const [tabOffen, setTabOffen] = useState(false);
   const showHint = props.hint && open;
   return (
@@ -44,7 +44,7 @@ export function Field(props: {
         {props.children(id)}
         {props.unit && <span className="unit">{props.unit}</span>}
       </div>
-      {showHint && <p className="hint">{props.hint}</p>}
+      {showHint && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
       {tabOffen && props.tabelle && <div className="table-pick">{props.tabelle(() => setTabOffen(false))}</div>}
     </div>
   );
@@ -227,7 +227,7 @@ export function BildWahl<T extends string>(props: {
   /** über die ganze Zeile des Rasters */
   breit?: boolean;
 }) {
-  const { open, toggle, ref } = useInfo();
+  const { open, rechts, toggle, ref } = useInfo();
   return (
     <div className={['field', props.breit ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
@@ -251,19 +251,22 @@ export function BildWahl<T extends string>(props: {
           </button>
         ))}
       </div>
-      {props.hint && open && <p className="hint">{props.hint}</p>}
+      {props.hint && open && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
     </div>
   );
 }
 
-export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; standard?: StandardMarke }) {
+export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: (v: boolean) => void; standard?: StandardMarke; hint?: ReactNode }) {
+  const { open, rechts, toggle, ref } = useInfo<HTMLSpanElement>();
   return (
-    <span className={props.standard?.aktiv ? 'checkbox-row std' : 'checkbox-row'}>
+    <span className={props.standard?.aktiv ? 'checkbox-row std' : 'checkbox-row'} ref={ref}>
       <label className="checkbox">
         <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
         {props.label}
       </label>
+      {props.hint && <InfoButton open={open} onClick={toggle} />}
       <StandardTag marke={props.standard} />
+      {props.hint && open && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
     </span>
   );
 }
