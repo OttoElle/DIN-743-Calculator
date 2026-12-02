@@ -547,3 +547,19 @@ div.hint { margin: 0.35rem 0 0; }
 .stellschrauben { margin: 0.4rem 0 0.9rem; padding: 0.5rem 0.8rem; background: var(--fail-soft); border-left: 3px solid var(--fail); border-radius: 0 3px 3px 0; font-size: 0.86rem; }
 .stellschrauben-titel { font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fail); margin-bottom: 0.2rem; }
 .stellschrauben ul { margin: 0; padding-left: 1.1rem; }
+
+/* Eingabefelder einer Rasterzeile auf gleicher Höhe: der Standard-Hinweis sitzt auf dem Rahmen des Felds statt in der
+   Beschriftungszeile, mehrzeilige Beschriftungen wachsen nach oben */
+.field-input .eingabe { position: relative; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.field-input .eingabe > .std-tag { position: absolute; top: -0.45rem; right: 0.4rem; margin: 0; font-size: 0.6rem; line-height: 1.3; padding: 0 0.3rem; z-index: 1; }
+.grid > .field:not(.field-wide) { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0.25rem; align-content: start; }
+.grid > .field:not(.field-wide) > :first-child { margin-bottom: 0; align-self: end; }
+.grid > .field:not(.field-wide) > .field-input { align-self: start; align-items: flex-start; }
+.grid > .field:not(.field-wide) > .field-input .unit { align-self: center; }
+.chart .hover-etikett rect { fill: var(--text); }
+.chart .hover-etikett text { fill: var(--surface); font-size: 11px; font-weight: 600; }
+.chart .kerb-tag { cursor: default; }
+.chart .kerb-tag.aktiv line { stroke-dasharray: none; stroke-width: 1.6; }
+.chart .kerb-tag.gedimmt { opacity: 0.35; }
+.std-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; font-size: 0.82rem; color: var(--warn); background: var(--warn-soft); border: 1px solid #e6c675; border-radius: 3px; padding: 0.3rem 0.6rem; margin: 0 0 0.75rem; }
+.std-leiste .link-btn { font-size: 0.82rem; }

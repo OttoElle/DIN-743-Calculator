@@ -24,7 +24,7 @@ import { Icon } from './Icons';
 import type { Projekt } from './model';
 import { markierer, type StandardMarke } from './standard';
 import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { KA_TABELLE } from './tabellen';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
@@ -191,6 +191,15 @@ function VerbindungKarte(props: {
           </div>
         </div>
 
+        <StandardLeiste std={p.standard} obj={p} passt={(k) => {
+            if (!k.startsWith(`verbindungen#${v.id}.`)) return false;
+            const pfad = k.slice(`verbindungen#${v.id}.`.length);
+            if (pfad.startsWith('pv.')) return v.art === 'pressverband';
+            if (pfad.startsWith('pw.')) return v.art === 'profil';
+            if (pfad === 'nabe.R') return v.art !== 'pressverband';
+            if (pfad.startsWith('feder.') || ['a0Rel', 'NL', 'fSWelle', 'nabe.fS'].includes(pfad)) return v.art === 'passfeder';
+            return true;
+          }} setze={(standard) => props.onPatch({ standard })} />
         <BildWahl
           label="Art"
           value={v.art}

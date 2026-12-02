@@ -34,6 +34,7 @@ export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { verknuepfeMitGestaltung } from './passfederModel';
 import { RwdrPanel } from './RwdrPanel';
+import { HoverEtikett, tagReihen } from './skizzeTags';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -797,7 +798,12 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
   const X = (x: number) => RAND + (x - lo) * s;
   const dmax = Math.max(1, ...g.abschnitte.map((a) => a.d));
   const lb = p.entwurf ? lastBeschriftung(p.entwurf.lasten, X) : [];
-  const oben = 100 + 18 * Math.max(0, ...lb.map((t) => t.r));
+  // Kerbstellen-Tags in so vielen Reihen wie nötig, damit sich keine überdecken
+  const reihe = tagReihen(ks.map((kk) => X(kk.x)));
+  const extra = 20 * Math.max(0, Math.max(0, ...reihe) + 1 - 2);
+  const basis = 60 + 18 * Math.max(0, ...lb.map((t) => t.r));
+  const oben = basis + 40 + extra;
+  const [hk, setHk] = useState<number | null>(null);
   // Halbschnitt: nur die obere Hälfte der Welle, die Mittellinie ist die Unterkante
   const yM = oben + (dmax / 2) * s + 8;
   // Maßketten unter der Mittellinie: Einzellängen und Gesamtlänge
@@ -837,11 +843,16 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
     const xm = kandidaten.find((px) => abstand(px) >= 22) ?? kandidaten.reduce((b, px) => (abstand(px) > abstand(b) ? px : b));
     return { id: a.id, xm, a, txt };
   });
-  // Kerbstellen-Tags bei engem Abstand auf zwei Reihen verteilen
-  const reihe: number[] = [];
-  ks.forEach((kk, i) => {
-    const vor = i > 0 && X(kk.x) - X(ks[i - 1].x) < 30 && reihe[i - 1] === 0;
-    reihe.push(vor ? 1 : 0);
+  // Radienbeschriftung: bei Überdeckung auf die andere Seite des Absatzes, sonst nach oben ausweichen
+  const rBelegt: { x: number; y: number; w: number; h: number }[] = [];
+  const deckt = (a: { x: number; y: number; w: number; h: number }) => rBelegt.some((b) => a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h && b.y < a.y + a.h);
+  const rTexte = radien(k).map((r) => {
+    const txt = `R${fmt(r.r)}`;
+    const w = txt.length * 6.1 + 4;
+    const lage = (links: boolean, hoch: number) => ({ x: X(r.x) + (links ? -6 - w : 6), y: Y(r.y) - 16 - hoch * 14, w, h: 13 });
+    const wahl = [lage(r.links, 0), lage(!r.links, 0), lage(r.links, 1), lage(!r.links, 1), lage(r.links, 2)].find((c) => !deckt(c)) ?? lage(r.links, 0);
+    rBelegt.push(wahl);
+    return { id: r.id, txt, ...wahl };
   });
 
   return (
@@ -967,10 +978,10 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
             })}
             {lb.map(({ l, cx, w, r }) => (
               <g key={l.id}>
-                <line x1={X(l.x)} x2={X(l.x)} y1={oben - 83} y2={oben - 62} stroke="var(--accent)" strokeWidth={1.4} />
-                <path d={`M${X(l.x)} ${oben - 58} l-4 -7 h8 z`} fill="var(--accent)" />
-                <rect x={cx - w / 2} y={oben - 98 - r * 18} width={w} height={15} rx={2} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1} />
-                <text x={cx} y={oben - 87 - r * 18} textAnchor="middle" className="verlauf-last">{l.name}</text>
+                <line x1={X(l.x)} x2={X(l.x)} y1={basis - 43} y2={basis - 22} stroke="var(--accent)" strokeWidth={1.4} />
+                <path d={`M${X(l.x)} ${basis - 18} l-4 -7 h8 z`} fill="var(--accent)" />
+                <rect x={cx - w / 2} y={basis - 58 - r * 18} width={w} height={15} rx={2} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1} />
+                <text x={cx} y={basis - 47 - r * 18} textAnchor="middle" className="verlauf-last">{l.name}</text>
               </g>
             ))}
           </>
@@ -979,7 +990,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
         {ks.map((kk, i) => {
           const y = oben - 18 - reihe[i] * 20;
           return (
-            <g key={kk.id}>
+            <g key={kk.id} className={hk === null ? 'kerb-tag' : hk === i ? 'kerb-tag aktiv' : 'kerb-tag gedimmt'} onMouseEnter={() => setHk(i)} onMouseLeave={() => setHk(null)}>
               <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={yM} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
               <rect className={`marker-tag ${kStatus[i]?.status ?? ''}`} x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
               <text className="marker-label" x={X(kk.x)} y={y + 11} textAnchor="middle">K{i + 1}</text>
@@ -1000,13 +1011,9 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
             </g>
           );
         })}
-        {radien(k).map((r) => {
-          const txt = `R${fmt(r.r)}`;
-          const w = txt.length * 6.1 + 4;
-          const x = X(r.x) + (r.links ? -6 - w : 6);
-          const y = Y(r.y) - 16;
+        {rTexte.map(({ id, txt, x, y, w }) => {
           return (
-            <g key={r.id}>
+            <g key={id}>
               <rect x={x} y={y} width={w} height={13} rx={2} className="skizze-text-grund" />
               <text x={x + w / 2} y={y + 10} textAnchor="middle" className="skizze-radius">
                 {txt}
@@ -1014,6 +1021,14 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
             </g>
           );
         })}
+        {/* Kerbstelle unter dem Mauszeiger: Tag obenauf und ausgeschrieben */}
+        {hk !== null && ks[hk] && (
+          <g pointerEvents="none">
+            <rect className={`marker-tag ${kStatus[hk]?.status ?? ''}`} x={X(ks[hk].x) - 13} y={oben - 18 - reihe[hk] * 20} width={26} height={15} rx={3} />
+            <text className="marker-label" x={X(ks[hk].x)} y={oben - 7 - reihe[hk] * 20} textAnchor="middle">K{hk + 1}</text>
+            <HoverEtikett x={X(ks[hk].x)} y={oben - 42 - reihe[hk] * 20} text={`K${hk + 1} · ${ks[hk].name}`} vb={VB} />
+          </g>
+        )}
         {/* Querschnitte (Nummern unten) */}
         {qsTags.map(({ id, px, nr }) => (
           <g key={id}>

@@ -23,7 +23,7 @@ import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lager
 import type { Projekt } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
-import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { ANORDNUNG_BILD, LAGER_BILD } from './Bilder';
 
 /** Verunreinigungsbeiwert eC als Auswahltabelle */
@@ -160,6 +160,13 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           Gestaltung. Tragzahlen und Kennwerte stehen im Wälzlagerkatalog des Herstellers.
         </Explain>
 
+        <StandardLeiste std={p.standard} obj={p} passt={(k) => {
+            if (!k.startsWith('lagerung.') || k === 'lagerung.schmierung.sauberkeit') return false;
+            const f0 = /^lagerung\.([AB])\.f0$/.exec(k);
+            if (f0) return KATALOGWERTE[l[f0[1] as 'A' | 'B'].bauart].includes('f0');
+            if (k === 'lagerung.schmierung.vg' || k === 'lagerung.schmierung.t') return sm.eingabe === 'vg';
+            return true;
+          }} setze={(standard) => set({ standard })} />
         <h3>Lagerung und Lasten</h3>
         <div className="grid three">
           <BildWahl

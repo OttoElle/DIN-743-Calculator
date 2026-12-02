@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { istAusdruck, rechne } from './rechnen';
+import { zeigeZahl } from './ui';
 
 describe('Rechenausdrücke', () => {
   it('rechnet einfache Terme', () => {
@@ -26,5 +27,16 @@ describe('Rechenausdrücke', () => {
     expect(istAusdruck('-5')).toBe(false);
     expect(istAusdruck('12,5')).toBe(false);
     expect(istAusdruck('10-2')).toBe(true);
+  });
+});
+
+describe('zeigeZahl', () => {
+  it('zeigt große runde Zahlen als Zehnerpotenz, die wieder eingebbar ist', () => {
+    for (const [v, t] of [[1e8, '10⁸'], [2.5e6, '2,5·10⁶'], [123456789, '123456789'], [500, '500'], [-1e7, '-10⁷']] as const) {
+      expect(zeigeZahl(v)).toBe(t);
+      expect(rechne(zeigeZahl(v))).toBe(v);
+    }
+    expect(rechne('10^8')).toBe(1e8);
+    expect(rechne('2·10⁻³')).toBeCloseTo(0.002);
   });
 });

@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { kontur } from '../core';
+import { HoverEtikett, tagReihen } from './skizzeTags';
 import { fmtS } from './format';
 import { Explain } from './help';
 import { entwurfBereich, kerbstellenStatus, querschnittListe, type Projekt } from './model';
@@ -12,6 +14,7 @@ const RAND = 24;
  */
 export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => void; onAnlegen: (kid: string) => void }) {
   const { p } = props;
+  const [hk, setHk] = useState<string | null>(null);
   const g = p.gestaltung;
   const k = g ? kontur(g.abschnitte) : [];
   const laenge = k.length ? k[k.length - 1].x1 : 0;
@@ -29,8 +32,8 @@ export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => 
     hi = Math.max(hi, w.x!);
   }
   const dmax = Math.max(1, ...(g?.abschnitte.map((a) => a.d) ?? [1]));
-  // maßstäblich: gleicher Maßstab für Längen und Durchmesser, die Wellenhöhe ist auf 90 Einheiten begrenzt
-  const s = Math.min((VB - 2 * RAND) / (hi - lo), 90 / dmax);
+  // maßstäblich, nur die obere Hälfte bis zur Mittellinie; der größte Radius ist auf 100 Einheiten begrenzt
+  const s = Math.min((VB - 2 * RAND) / (hi - lo), 200 / dmax);
   const x0 = (VB - (hi - lo) * s) / 2;
   const X = (x: number) => x0 + (x - lo) * s;
   const status = kerbstellenStatus(p);
@@ -39,38 +42,34 @@ export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => 
     else props.onAnlegen(kid);
   };
   // Tags bei engem Abstand in höhere Reihen
-  const reihen: number[] = [];
-  const tags = status.map((st) => {
-    const px = X(st.k.x);
-    let r = reihen.findIndex((rechts) => rechts < px - 15);
-    if (r < 0) r = reihen.length;
-    reihen[r] = px + 15;
-    return { ...st, px, r };
-  });
-  const nReihen = Math.max(1, reihen.length);
-  const hWelle = dmax * s;
-  const top = 10 + nReihen * 20 + 8;
-  const yM = top + hWelle / 2;
+  const rh = tagReihen(status.map((st) => X(st.k.x)));
+  const tags = status.map((st, i) => ({ ...st, px: X(st.k.x), r: rh[i] }));
+  const nReihen = Math.max(1, ...rh.map((r) => r + 1));
+  const hWelle = (dmax / 2) * s;
+  const top = 30 + nReihen * 20 + 8;
+  const yM = top + hWelle;
   const R = (d: number) => (d / 2) * s;
-  const unten = top + hWelle + 8;
+  const unten = yM + 6;
   const hoehe = unten + (frei.length ? 26 : 4);
 
   return (
     <figure className="verlaeufe nachweis-skizze">
       <svg className="chart" viewBox={`0 0 ${VB} ${hoehe}`} role="img" aria-label="Lage der Querschnitte">
         {k.map(({ abschnitt: a, x0, x1 }) => (
-          <rect key={a.id} x={X(x0)} y={yM - R(a.d)} width={(x1 - x0) * s} height={2 * R(a.d)} fill="var(--surface-2)" stroke="var(--text)" strokeWidth={1} />
+          <rect key={a.id} x={X(x0)} y={yM - R(a.d)} width={(x1 - x0) * s} height={R(a.d)} fill="var(--surface-2)" stroke="var(--text)" strokeWidth={1} />
         ))}
-        <line x1={X(lo)} x2={X(hi)} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={0.8} />
+        <line x1={X(lo) - 6} x2={X(hi) + 6} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={1} />
         {tags.map(({ k: kk, nr, status: st, s: sv, q, px, r }) => {
-          const y = 10 + (nReihen - 1 - r) * 20;
+          const y = 30 + (nReihen - 1 - r) * 20;
           const titel = `K${nr} · ${kk.name}${st === 'angelegt' ? ' (öffnen)' : sv !== undefined ? ` · S vorab ${fmtS(sv)}${st === 'kritisch' ? ', kritisch' : ''} (anlegen)` : ' (anlegen)'}`;
           return (
             <g
               key={kk.id}
-              className="skizze-klick"
+              className={hk === null ? 'skizze-klick kerb-tag' : hk === kk.id ? 'skizze-klick kerb-tag aktiv' : 'skizze-klick kerb-tag gedimmt'}
               role="button"
               tabIndex={0}
+              onMouseEnter={() => setHk(kk.id)}
+              onMouseLeave={() => setHk(null)}
               onClick={() => klick(q?.id, kk.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') klick(q?.id, kk.id);
@@ -85,6 +84,11 @@ export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => 
             </g>
           );
         })}
+        {tags
+          .filter((t) => t.k.id === hk)
+          .map(({ k: kk, nr, px, r }) => (
+            <HoverEtikett key="hover" x={px} y={30 + (nReihen - 1 - r) * 20 - 22} text={`K${nr} · ${kk.name}`} vb={VB} />
+          ))}
         {frei.map(({ q, w, kennung }) => (
           <g key={q.id} className="skizze-klick" role="button" tabIndex={0} onClick={() => props.onOeffnen(q.id)} onKeyDown={(e) => e.key === 'Enter' && props.onOeffnen(q.id)}>
             <title>{`${kennung} · ${w.name} (öffnen)`}</title>

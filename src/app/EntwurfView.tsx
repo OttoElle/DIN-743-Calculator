@@ -16,7 +16,6 @@ import {
   richtdurchmesser,
   sigmaZulEntwurf,
   uid,
-  querschnittListe,
   ZEITANTEILE,
   type Entwurf,
   type EntwurfLast,
@@ -25,7 +24,7 @@ import {
   type Zeitverlauf,
 } from './model';
 import { KA_TABELLE } from './tabellen';
-import { Checkbox, NumberField, SelectField } from './ui';
+import { Checkbox, NumberField, SelectField, StandardLeiste } from './ui';
 import { markierer, type StandardMarke } from './standard';
 
 const LAST_ART: Record<EntwurfLast['art'], string> = {
@@ -36,8 +35,8 @@ const LAST_ART: Record<EntwurfLast['art'], string> = {
 
 export const ZEIT_LABEL: Record<Zeitverlauf, string> = {
   statisch: 'statisch',
-  schwellend: 'schwellend (0 … max)',
-  wechselnd: 'wechselnd (−max … +max)',
+  schwellend: 'schwellend 0 … max',
+  wechselnd: 'wechselnd ±max',
 };
 
 function neueLast(art: EntwurfLast['art'], x: number, vorhanden: EntwurfLast[]): EntwurfLast {
@@ -116,6 +115,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             vernachlässigt.
           </Explain>
 
+          <StandardLeiste std={p.standard} obj={p} passt={(k) => k.startsWith('entwurf.')} setze={(standard) => set({ standard })} />
           <h3>Lagerung</h3>
           <div className="grid three">
             <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('entwurf.xA', e.xA)} hint={HILFE_LAGER} />
@@ -433,7 +433,6 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
   const yAchse = S + zeilen.length * (ZEILE + LUECKE);
   const hoehe = yAchse + XACHSE;
   const xt = ticks(lo, hi, 8);
-  const querschnitte = querschnittListe(p).map(({ w, kennung }) => ({ q: w, nr: kennung })).filter(({ q }) => q.x !== undefined && q.x >= lo && q.x <= hi);
 
   return (
     <figure className="verlaeufe">
@@ -449,7 +448,7 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
         ))}
         <Skizze e={e} X={X} y0={8} />
         {zeilen.map((z, i) => (
-          <Diagrammzeile key={z.titel} zeile={z} pts={pts} pts2={z.linie ? undefined : pts2} X={X} y0={S + i * (ZEILE + LUECKE)} senkrechte={querschnitte.map(({ q }) => X(q.x!))} />
+          <Diagrammzeile key={z.titel} zeile={z} pts={pts} pts2={z.linie ? undefined : pts2} X={X} y0={S + i * (ZEILE + LUECKE)} />
         ))}
         {/* x-Achse */}
         <line className="axis-line" x1={PL} x2={VB - PR} y1={yAchse - LUECKE} y2={yAchse - LUECKE} />
@@ -459,16 +458,6 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
           </text>
         ))}
         <AchsTitel x={(PL + VB - PR) / 2} y={hoehe - 6} text="x in mm" pfeil="url(#verlauf-pfeil)" />
-        {/* Querschnitte als senkrechte Hilfslinien mit Nummer */}
-        {querschnitte.map(({ q, nr }) => (
-          <g key={q.id}>
-            <line x1={X(q.x!)} x2={X(q.x!)} y1={S - 6} y2={yAchse - LUECKE} stroke="#b42318" strokeDasharray="3 4" strokeWidth={1} />
-            <rect className="marker-tag" x={X(q.x!) - 13} y={S - 22} width={26} height={16} rx={3} />
-            <text className="marker-label" x={X(q.x!)} y={S - 10} textAnchor="middle">
-              {nr}
-            </text>
-          </g>
-        ))}
       </svg>
       <figcaption>
         {dyn && (
@@ -481,8 +470,7 @@ export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesu
           Nennwerte ohne K<sub>A</sub>; der Richtdurchmesser enthält K<sub>A</sub>. Bei zeitlich veränderlichen Lasten treten die
           Extremwerte in einer der beiden Lagen auf: alle wechselnden Lasten mit dem eingegebenen Vorzeichen (Lage 1) oder umgekehrt
           (Lage 2, schwellende Lasten dann null). Beide Lagen werden ausgewertet, die Eingabe in der einen oder anderen Lage liefert
-          dasselbe Ergebnis. Die Tags zeigen den größten Betrag und die Lage, in der er auftritt. Rot gestrichelt mit Nummer:
-          Querschnitte mit angegebener Lage x.
+          dasselbe Ergebnis. Die Tags zeigen den größten Betrag und die Lage, in der er auftritt.
         </Explain>
       </figcaption>
     </figure>
@@ -579,7 +567,7 @@ function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number
   );
 }
 
-function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroessen }[]; pts2?: { x: number; s: Schnittgroessen }[]; X: (x: number) => number; y0: number; senkrechte: number[] }) {
+function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroessen }[]; pts2?: { x: number; s: Schnittgroessen }[]; X: (x: number) => number; y0: number }) {
   const { zeile, pts, X, y0 } = props;
   const vals = pts.map((pt) => ({ x: pt.x, v: zeile.wert(pt.s, pt.x), lage: 1 })).filter((p) => Number.isFinite(p.v));
   const vals2 = (props.pts2 ?? []).map((pt) => ({ x: pt.x, v: zeile.wert(pt.s, pt.x), lage: 2 })).filter((p) => Number.isFinite(p.v));
@@ -606,12 +594,8 @@ function Diagrammzeile(props: { zeile: Zeile; pts: { x: number; s: Schnittgroess
   const schwelle = spanne * 1e-6;
   if (pmax.v > schwelle) extreme.push(pmax);
   if (pmin.v < -schwelle) extreme.push(pmin);
-  // Kurve und Querschnittslinien sollen nicht verdeckt werden
-  const kurve = [
-    vals.map((p) => [X(p.x), Y(p.v)] as [number, number]),
-    vals2.map((p) => [X(p.x), Y(p.v)] as [number, number]),
-    ...props.senkrechte.map((sx) => [[sx, y0], [sx, y0 + ZEILE]] as [number, number][]),
-  ];
+  // die Kurven sollen nicht verdeckt werden
+  const kurve = [vals.map((p) => [X(p.x), Y(p.v)] as [number, number]), vals2.map((p) => [X(p.x), Y(p.v)] as [number, number])];
   const belegt: Rect[] = extreme.map((p) => ({ x: X(p.x) - 5, y: Y(p.v) - 5, w: 10, h: 10 }));
   const tags = extreme.map((p) => {
     // gleich großer Extremwert in beiden Lagen (z. B. Torsion bei wechselndem Moment)

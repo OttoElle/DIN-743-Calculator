@@ -12,12 +12,23 @@ import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
 import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
-import { Badge, Checkbox, Field, NumberField, SelectField } from './ui';
+import { Badge, Checkbox, Field, NumberField, SelectField, StandardLeiste } from './ui';
 import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 
 type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
+
+/** true, wenn der Standardwert auf der Wellenseite gerade als Eingabe zu sehen ist */
+function welleSichtbar(p: Projekt, k: string): boolean {
+  if (/^(entwurf|lagerung|verbindungen|gestaltung)\b/.test(k)) return false;
+  if (k.startsWith('eigenerWerkstoff.')) return p.werkstoffName === 'eigener';
+  const art = p.betrieb?.art ?? 'dauer';
+  if (k === 'betrieb.NL') return art === 'zeit';
+  if (k === 'betrieb.stufen' || k === 'betrieb.parameter.DM') return art === 'kollektiv';
+  if (k.startsWith('betrieb.')) return art !== 'dauer';
+  return true;
+}
 
 /** Allgemeine Daten der Welle: Bauteil, Werkstoff, Wärmebehandlung, Oberfläche */
 export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
@@ -26,6 +37,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
   const ew = p.eigenerWerkstoff;
   return (
     <section className="card">
+            <StandardLeiste std={p.standard} obj={p} passt={(k) => welleSichtbar(p, k)} setze={(standard) => set({ standard })} />
             <h3>Bauteil</h3>
             <div className="grid">
               <div className="field">

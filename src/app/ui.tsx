@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt } from './format';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
 import { InfoButton, useInfo } from './help';
-import type { StandardMarke } from './standard';
+import { offeneStandardKeys, ohne, type StandardMarke, type Standardwerte } from './standard';
 
 /** Kennzeichnung eines noch nicht geprüften Standardwerts; ein Klick übernimmt den Wert bewusst */
 export function StandardTag({ marke }: { marke?: StandardMarke }) {
@@ -11,6 +11,22 @@ export function StandardTag({ marke }: { marke?: StandardMarke }) {
     <button type="button" className="std-tag" title="Standardwert, noch nicht geprüft. Klicken, um ihn zu übernehmen." onClick={marke.ok}>
       Standard
     </button>
+  );
+}
+
+/** Hinweis über einem Abschnitt mit ungeprüften Standardwerten; übernimmt auf Wunsch alle auf einmal */
+export function StandardLeiste(props: { std: Standardwerte | undefined; obj: unknown; passt?: (key: string) => boolean; setze: (std: Standardwerte) => void }) {
+  const offen = offeneStandardKeys(props.std, props.obj, props.passt);
+  if (!offen.length) return null;
+  return (
+    <div className="std-leiste">
+      <span>
+        {offen.length === 1 ? 'Ein Standardwert' : `${offen.length} Standardwerte`} (gelb umrandet) noch nicht geprüft.
+      </span>
+      <button type="button" className="link-btn" title="Alle Standardwerte in diesem Abschnitt als geprüft übernehmen" onClick={() => props.setze(ohne(props.std, offen))}>
+        Alle übernehmen
+      </button>
+    </div>
   );
 }
 
@@ -38,10 +54,12 @@ export function Field(props: {
             Tabelle
           </button>
         )}
-        <StandardTag marke={props.standard} />
       </div>
       <div className="field-input">
-        {props.children(id)}
+        <span className="eingabe">
+          {props.children(id)}
+          <StandardTag marke={props.standard} />
+        </span>
         {props.unit && <span className="unit">{props.unit}</span>}
       </div>
       {showHint && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
@@ -113,6 +131,18 @@ function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; 
   );
 }
 
+/** Große runde Zahlen als Zehnerpotenz (10⁸, 2,5·10⁶), sonst mit Dezimalkomma; die Darstellung ist wieder eingebbar */
+export function zeigeZahl(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 1e6 && Number.isFinite(a)) {
+    const k = Math.floor(Math.log10(a));
+    const m = +(v / 10 ** k).toPrecision(3);
+    const hoch = String(k).replace(/\d/g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)]);
+    if (Math.abs(m * 10 ** k - v) <= a * 1e-12) return Math.abs(m) === 1 ? `${m < 0 ? '-' : ''}10${hoch}` : `${fmt(m, 2)}·10${hoch}`;
+  }
+  return fmt(v, 6);
+}
+
 /** Zahleneingabe mit deutschem Dezimalkomma */
 export function NumberField(props: {
   label: ReactNode;
@@ -125,7 +155,7 @@ export function NumberField(props: {
   tabelle?: Wertetabelle;
   standard?: StandardMarke;
 }) {
-  const zeige = (v: number | undefined) => (v === undefined ? '' : fmt(v, 6));
+  const zeige = (v: number | undefined) => (v === undefined ? '' : zeigeZahl(v));
   const [text, setText] = useState(zeige(props.value));
   const [fokus, setFokus] = useState(false);
   useEffect(() => {

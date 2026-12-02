@@ -3,8 +3,14 @@
  * Erlaubt sind + − * / ^, Klammern und Dezimalkomma; Leerzeichen werden ignoriert (auch als Tausendertrenner).
  * Liefert NaN, wenn der Text kein gültiger Ausdruck ist.
  */
+const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+/** Hochgestellte Exponenten (10⁸, 10⁻³) als ^(…) schreiben */
+function hochzahlen(t: string): string {
+  return t.replace(/[⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => `^(${m.replace('⁻', '-').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, (c) => String(HOCH.indexOf(c)))})`);
+}
+
 export function rechne(eingabe: string): number {
-  const s = eingabe.replace(/\s/g, '').replace(/,/g, '.').replace(/[·×]/g, '*').replace(/[−–]/g, '-').replace(/÷/g, '/');
+  const s = hochzahlen(eingabe).replace(/\s/g, '').replace(/,/g, '.').replace(/[·×]/g, '*').replace(/[−–]/g, '-').replace(/÷/g, '/');
   if (!s) return NaN;
   let i = 0;
   const zahl = (): number => {
@@ -63,7 +69,7 @@ export function rechne(eingabe: string): number {
 
 /** true, wenn der Text mehr als eine einfache Zahl ist */
 export function istAusdruck(eingabe: string): boolean {
-  return /[+*/^()·×÷]|\d\s*[-−–]/.test(eingabe.trim().replace(/^[-−–]/, ''));
+  return /[+*/^()·×÷⁰¹²³⁴⁵⁶⁷⁸⁹]|\d\s*[-−–]/.test(eingabe.trim().replace(/^[-−–]/, ''));
 }
 
 // Zuletzt eingegebene Terme je Ergebnis, damit beim erneuten Bearbeiten wieder der Term erscheint

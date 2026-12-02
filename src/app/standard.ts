@@ -82,3 +82,8 @@ export function markierer(std: Standardwerte | undefined, setze: (std: Standardw
     ok: () => setze(ohne(std, [key])),
   });
 }
+
+/** Schlüssel der noch ungeprüften Standardwerte, deren Pfad zum Filter passt */
+export function offeneStandardKeys(std: Standardwerte | undefined, obj: unknown, passt: (key: string) => boolean = () => true): string[] {
+  return Object.keys(std ?? {}).filter((k) => passt(k) && istStandard(std, k, lies(obj, k)));
+}

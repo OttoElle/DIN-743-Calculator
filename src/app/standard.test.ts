@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beispielProjekt, entwurfAnlegen, lastStandard, migriereProjekt, neuerQuerschnitt, neuesProjekt, pflegeStandard, querschnittAusKerbstelle, gestaltungKerbstellen, type Projekt } from './model';
-import { bereinigeStandard, istStandard, lies } from './standard';
+import { bereinigeStandard, istStandard, lies, offeneStandardKeys } from './standard';
 
 describe('Standardwerte', () => {
   it('liest Pfade mit Listenkennung', () => {
@@ -81,5 +81,14 @@ describe('Standardwerte', () => {
     const neu = { n: { r: 0.2 } };
     expect(bereinigeStandard({ 'n.r': 2 }, { 'n.r': 0.2 }, alt, neu)).toEqual({ 'n.r': 0.2 });
     expect(bereinigeStandard({ 'n.r': 2 }, { 'n.r': 2 }, alt, neu)).toEqual({});
+  });
+});
+
+describe('offeneStandardKeys', () => {
+  it('liefert nur Standardwerte, die noch gleich dem vorbelegten Wert sind und zum Filter passen', () => {
+    const obj = { a: 1, b: { c: 2 }, l: [{ id: 'x', w: 3 }] };
+    const std = { a: 1, 'b.c': 5, 'l#x.w': 3 };
+    expect(offeneStandardKeys(std, obj)).toEqual(['a', 'l#x.w']);
+    expect(offeneStandardKeys(std, obj, (k) => k.startsWith('l#'))).toEqual(['l#x.w']);
   });
 });

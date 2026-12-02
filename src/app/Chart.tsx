@@ -47,7 +47,7 @@ export function platziere(label: string, cx: number, cy: number, linien: [number
       const r = { x: mx - w / 2, y: my - TAG_H / 2, w, h: TAG_H };
       if (r.x < feld.x || r.y < feld.y || r.x + r.w > feld.x + feld.w || r.y + r.h > feld.y + feld.h) continue;
       let score = kurvenTreffer(r, linien) * 100 + dist;
-      for (const b of belegt) if (ueberlappt(r, b)) score += 1000;
+      for (const b of belegt) if (ueberlappt(r, b)) score += 1e6;
       for (const sxv of senkrechte) if (sxv > r.x - 2 && sxv < r.x + r.w + 2 && r.y > cy) score += 300;
       if (my > cy) score += 5;
       if (score < bestScore) {

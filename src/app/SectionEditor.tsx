@@ -11,7 +11,7 @@ import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './
 import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
-import { Checkbox, NumberField, SelectField, StandardTag } from './ui';
+import { Checkbox, NumberField, SelectField, StandardLeiste, StandardTag } from './ui';
 import { eintraege, gleich, istStandard, lies, markierer, ohne, type StandardMarke } from './standard';
 
 export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
@@ -28,6 +28,11 @@ export function schrittStatus(p: Projekt, q: Querschnitt): boolean[] {
 
 /** Anzahl der ungeprüften Standardwerte je Schritt (nur sichtbare Eingaben) */
 export function offeneStandards(p: Projekt, q: Querschnitt): number[] {
+  return offeneStandardFelder(p, q).map((f) => f.length);
+}
+
+/** Ungeprüfte Standardwerte je Schritt (nur sichtbare Eingaben) */
+function offeneStandardFelder(p: Projekt, q: Querschnitt): string[][] {
   const offen = (k: string) => istStandard(q.standard, k, lies(q, k));
   const geoEigen = !p.gestaltung || q.geoQuelle === 'eigen';
   const lastEigen = !(p.entwurf && q.lastQuelle === 'entwurf');
@@ -38,10 +43,10 @@ export function offeneStandards(p: Projekt, q: Querschnitt): number[] {
     return feld !== 'wert' || (v !== 'keine' && v !== 'allgemein');
   };
   return [
-    geoEigen ? Q_GEO_STD.filter(offen).length : 0,
-    Q_OFL_STD.filter(offen).length,
-    [...(lastEigen ? Q_LAST_STD.filter((k) => k === 'stossfaktor' || sichtbar(k)) : []), 'lastfall'].filter(offen).length,
-    0,
+    geoEigen ? Q_GEO_STD.filter(offen) : [],
+    Q_OFL_STD.filter(offen),
+    [...(lastEigen ? Q_LAST_STD.filter((k) => k === 'stossfaktor' || sichtbar(k)) : []), 'lastfall'].filter(offen),
+    [],
   ];
 }
 
@@ -62,7 +67,8 @@ export function SectionWizard(props: {
   };
   const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
   const std = markierer(q.standard, (standard) => set({ standard }));
-  const offen = offeneStandards(p, q);
+  const offenFelder = offeneStandardFelder(p, q);
+  const offen = offenFelder.map((f) => f.length);
   const offenSumme = offen.reduce((a, b) => a + b, 0);
   const { result, fehler } = berechne(p, q);
   const fertig = status.filter(Boolean).length;
@@ -100,9 +106,11 @@ export function SectionWizard(props: {
                 onChange={(e) => props.onChange({ ...q, name: e.target.value, eigenerName: e.target.value.trim() !== '' })}
               />
             </div>
+            <StandardLeiste std={q.standard} obj={q} passt={(k) => offenFelder[0].includes(k)} setze={(standard) => set({ standard })} />
             <GeometrieSchritt p={p} q={q} qw={qw} set={set} std={std} />
           </>
         )}
+        {(schritt === 1 || schritt === 2) && <StandardLeiste std={q.standard} obj={q} passt={(k) => offenFelder[schritt].includes(k)} setze={(standard) => set({ standard })} />}
         {schritt === 1 && <OberflaecheSchritt p={p} q={qw} set={set} std={std} />}
         {schritt === 2 && <BelastungSchritt p={p} q={qw} set={set} std={std} />}
         {schritt === 3 &&
