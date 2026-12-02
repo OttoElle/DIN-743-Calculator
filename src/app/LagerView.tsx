@@ -25,7 +25,7 @@ import type { Projekt } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
 import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
-import { ANORDNUNG_BILD, LAGER_BILD } from './Bilder';
+import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
 import { Befunde } from './befund';
 import { Bereiche, Kopf } from './bereiche';
 import { lagerBefunde } from './lagerBefund';
@@ -72,6 +72,7 @@ function LagerEingabe(props: {
   onChange: (l: LagerDaten) => void;
   std: (key: string, wert: unknown) => ReturnType<ReturnType<typeof markierer>>;
   rolle: string;
+  erweitert: boolean;
   onKopie?: () => void;
 }) {
   const { lager: l, onChange } = props;
@@ -93,7 +94,7 @@ function LagerEingabe(props: {
       <BildWahl
         label="Bauart"
         value={l.bauart}
-        options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b], bild: LAGER_BILD[b] }))}
+        options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b], bild: LAGER_BILD[b], gruppe: LAGER_GRUPPE[b] }))}
         onChange={(bauart) => set({ bauart, ...(bauart === 'schraegkugel' && l.alpha === undefined ? { alpha: 40 } : {}) })}
       />
       <Field label="Kurzzeichen" optional hint={<Hilfe was="Lagerbezeichnung, z. B. 6208, 7208 B, NU 208, 30208, 22208 E." woher="Katalog des Herstellers (z. B. SKF, Schaeffler); unter dieser Bezeichnung stehen alle Werte darunter." wofuer="Nur zur Dokumentation im Bericht." />}>
@@ -113,14 +114,21 @@ function LagerEingabe(props: {
       <div className="grid three">
         <NumberField label="dyn. Tragzahl C" unit="kN" value={l.C ? kN(l.C) : undefined} onChange={(v) => set({ C: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer="Lebensdauer: L10 = (C/P)^p." />} />
         <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer={<>Statische Tragsicherheit S<sub>0</sub> = C<sub>0</sub>/P<sub>0</sub>.</>} />} />
-        <NumberField
-          label={<>Ermüdungsgrenzbel. C<sub>u</sub></>}
-          optional
-          unit="kN"
-          value={l.Cu ? kN(l.Cu) : undefined}
-          onChange={(v) => set({ Cu: v * 1000 })}
-          hint={<Hilfe woher={<>Katalog, meist als P<sub>u</sub> angegeben. Leer lassen, wenn unbekannt.</>} wofuer={<>Erweiterte Lebensdauer L<sub>nmh</sub>; ohne C<sub>u</sub> nur L<sub>10h</sub>.</>} />}
-        />
+        {props.erweitert && (
+          <NumberField
+            label={<>Ermüdungsgrenzbel. C<sub>u</sub> (P<sub>u</sub>)</>}
+            unit="kN"
+            value={l.Cu ? kN(l.Cu) : undefined}
+            onChange={(v) => set({ Cu: v * 1000 })}
+            hint={
+              <Hilfe
+                was="Last, unterhalb der die Laufbahn nicht mehr ermüdet."
+                woher={<>Katalog. DIN ISO 281 nennt sie C<sub>u</sub>, die Hersteller (SKF, Schaeffler) meist P<sub>u</sub>; es ist derselbe Wert.</>}
+                wofuer={<>Beiwert a<sub>ISO</sub> der erweiterten Lebensdauer L<sub>nmh</sub>.</>}
+              />
+            }
+          />
+        )}
       </div>
       {KATALOGWERTE[l.bauart].length > 0 && (
         <div className="grid three">
@@ -154,14 +162,15 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
   const sm = l.schmierung;
   const setS = (patch: Partial<Lagerauslegung['schmierung']>) => setL({ schmierung: { ...sm, ...patch } });
   const kollektivDa = p.betrieb?.art === 'kollektiv';
+  const erweitert = l.rechnung === 'erweitert';
 
   return (
     <section className="card">
       <div className="card-body">
         <Bereiche schluessel="lagerung">
         <Explain title="Was hier berechnet wird">
-          Für die beiden Lagerstellen A und B werden die äquivalente Belastung, die nominelle Lebensdauer L10h und, mit der
-          Ermüdungsgrenzbelastung Cu, die erweiterte Lebensdauer Lnmh nach DIN ISO 281 berechnet, dazu die statische
+          Für die beiden Lagerstellen A und B werden die äquivalente Belastung, die nominelle Lebensdauer L10h und auf Wunsch,
+          mit Schmierung und Ermüdungsgrenzbelastung Cu, die erweiterte Lebensdauer Lnmh nach DIN ISO 281 berechnet, dazu die statische
           Tragsicherheit S0 nach DIN ISO 76. Die Lagerkräfte kommen aus dem Entwurf, die Bohrungen aus den Lagersitzen der
           Gestaltung. Tragzahlen und Kennwerte stehen im Wälzlagerkatalog des Herstellers.
         </Explain>
@@ -170,6 +179,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             if (!k.startsWith('lagerung.') || k === 'lagerung.schmierung.sauberkeit') return false;
             const f0 = /^lagerung\.([AB])\.f0$/.exec(k);
             if (f0) return KATALOGWERTE[l[f0[1] as 'A' | 'B'].bauart].includes('f0');
+            if (k.startsWith('lagerung.schmierung.') && !erweitert) return false;
             if (k === 'lagerung.schmierung.vg' || k === 'lagerung.schmierung.t') return sm.eingabe === 'vg';
             return true;
           }} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
@@ -259,6 +269,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               p={p}
               lager={l[k]}
               rolle={rolle(k)}
+              erweitert={l.rechnung === 'erweitert'}
               std={std}
               onChange={(neu) => setL({ [k]: neu })}
               onKopie={k === 'B' ? () => setL({ B: { ...l.A, d: l.B.d, bezeichnung: l.A.bezeichnung } }) : undefined}
@@ -267,8 +278,25 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
         </div>
         {p.gestaltung && <GestaltungUebernahme p={p} set={set} />}
 
-        <Kopf titel="Anforderungen und Schmierung" info={`Lh ${fmt(l.Lh, 0)} h · ${l.zuverlaessigkeit} %`} />
+        <Kopf titel={erweitert ? 'Anforderungen und Schmierung' : 'Anforderungen'} info={`${erweitert ? 'Lnmh' : 'L10h'} ≥ ${fmt(l.Lh, 0)} h · ${l.zuverlaessigkeit} %`} />
         <div className="grid three">
+          <SelectField
+            label="Lebensdauer"
+            value={l.rechnung}
+            options={[
+              { value: 'nominell', label: 'nominell L10h' },
+              { value: 'erweitert', label: 'erweitert Lnmh, mit Schmierung' },
+            ]}
+            onChange={(rechnung) => setL({ rechnung })}
+            standard={std('lagerung.rechnung', l.rechnung)}
+            hint={
+              <Hilfe
+                was="Nominell: nur aus Tragzahl und Last. Erweitert: zusätzlich Schmierfilm (Viskosität), Sauberkeit und Ermüdungsgrenzbelastung Cu."
+                woher="Aufgabenstellung. In Übungen reicht oft L10h; die erweiterte Rechnung braucht Ölsorte, Temperatur und Cu aus dem Katalog."
+                wofuer="Welche Lebensdauer mit der geforderten verglichen wird (DIN ISO 281)."
+              />
+            }
+          />
           <NumberField
             label={<>geforderte Lebensdauer L<sub>h</sub></>}
             unit="h"
@@ -295,6 +323,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             hint={<Hilfe woher="Anforderung an den Lauf; bei Getrieben meist „normaler Lauf“." wofuer={<>Geforderte statische Tragsicherheit S<sub>0</sub> (DIN ISO 76).</>} />}
           />
         </div>
+        {erweitert && (
         <div className="grid three">
           <SelectField
             label="Viskosität"
@@ -330,11 +359,12 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             hint={<Hilfe was="Einfluss von Partikeln im Schmierstoff." woher="Tabelle (Knopf TABELLE); normale Sauberkeit mit Feinfilter oder gefettet mit Deckscheiben: 0,5 bis 0,6." wofuer={<>Beiwert a<sub>ISO</sub> der erweiterten Lebensdauer.</>} />}
           />
         </div>
+        )}
         <div className="lager-optionen">
-          <Checkbox label="Schmierstoff mit wirksamen EP-Zusätzen" checked={sm.ep} onChange={(ep) => setS({ ep })} hint={<Hilfe woher="Datenblatt des Öls; Getriebeöle der Klasse CLP haben sie meist." wofuer={<>Darf bei geringer Viskosität a<sub>ISO</sub> verbessern (DIN ISO 281).</>} />} />
+          {erweitert && <Checkbox label="Schmierstoff mit wirksamen EP-Zusätzen" checked={sm.ep} onChange={(ep) => setS({ ep })} hint={<Hilfe woher="Datenblatt des Öls; Getriebeöle der Klasse CLP haben sie meist." wofuer={<>Darf bei geringer Viskosität a<sub>ISO</sub> verbessern (DIN ISO 281).</>} />} />}
           {kollektivDa && <Checkbox label="Lastkollektiv aus „Ermüdung“ verwenden" checked={l.kollektiv} onChange={(kollektiv) => setL({ kollektiv })} />}
         </div>
-        {sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}
+        {erweitert && sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}
 
         <Kopf titel="Ergebnis" info={r && !r.fehler ? (r.ok ? 'erfüllt' : 'nicht erfüllt') : undefined} />
         {!r ? null : r.fehler ? (
@@ -471,7 +501,7 @@ function Vorauswahl({ p }: { p: Projekt }) {
   // κ vorab mit geschätztem Teilkreis d_m ≈ 1,45·d (Mittel aus Bohrung und Außendurchmesser üblicher Reihen)
   const n = p.drehzahl ?? 0;
   const nu = betriebsviskositaet(p.lagerung!.schmierung);
-  const kappaSchaetzung = (['A', 'B'] as const)
+  const kappaSchaetzung = p.lagerung!.rechnung !== 'erweitert' ? [] : (['A', 'B'] as const)
     .map((k) => {
       const d = lagersitz(p, k)?.d ?? p.lagerung![k].d;
       const dm = 1.45 * d;
@@ -545,12 +575,12 @@ function GestaltungUebernahme({ p, set }: { p: Projekt; set: (patch: Partial<Pro
  */
 function FehlendeLagerwerte({ p, r }: { p: Projekt; r: NonNullable<ReturnType<typeof lagerErgebnis>> }) {
   const l = p.lagerung!;
-  const leer = (k: 'A' | 'B') => [!(l[k].C > 0) && 'C', !(l[k].C0 > 0) && 'C0', !(l[k].D > 0) && 'D'].filter(Boolean) as string[];
+  const leer = (k: 'A' | 'B') => [!(l[k].C > 0) && 'C', !(l[k].C0 > 0) && 'C0', !(l[k].D > 0) && 'D', l.rechnung === 'erweitert' && !(l[k].Cu > 0) && 'Cu'].filter(Boolean) as string[];
   const fehlt: string[] = [];
   if (!(p.drehzahl! > 0)) fehlt.push('Drehzahl n');
   for (const k of ['A', 'B'] as const) if (leer(k).length) fehlt.push(`Lager ${k}: ${leer(k).join(', ')}`);
   const istLeer = (k: 'A' | 'B', f: string) =>
-    (f.includes('Tragzahl C ') && !(l[k].C > 0)) || (f.includes('Tragzahl C0') && !(l[k].C0 > 0)) || (f.includes('Außendurchmesser') && !(l[k].D > 0));
+    (f.includes('Tragzahl C ') && !(l[k].C > 0)) || (f.includes('Tragzahl C0') && !(l[k].C0 > 0)) || (f.includes('Außendurchmesser') && !(l[k].D > 0)) || f.includes('Cu fehlt');
   const rest = [
     ...(r.fehler !== 'Die Lagerdaten sind unvollständig.' && r.fehler !== 'Die Drehzahl n fehlt.' ? [r.fehler!] : []),
     ...r.A.fehler.filter((f) => !istLeer('A', f)).map((f) => `Lager A: ${f}`),

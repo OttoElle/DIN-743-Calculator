@@ -15,6 +15,7 @@ export function beispielWelle(): Projekt {
     ...lp,
     lagerung: {
       ...l,
+      rechnung: 'erweitert',
       A: { ...l.A, bezeichnung: '6207', D: 72, B: 17, C: 27000, C0: 15300, Cu: 655 },
       B: { ...l.B, bauart: 'zylinderrollen', bezeichnung: 'NU 205', D: 52, B: 15, C: 28600, C0: 27000, Cu: 3350 },
     },

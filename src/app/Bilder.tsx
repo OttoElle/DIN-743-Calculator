@@ -17,67 +17,95 @@ function Bild({ children, w = 64, h = 40 }: { children: ReactNode; w?: number; h
 
 const Achse = ({ y = 38, x0 = 4, x1 = 60 }: { y?: number; x0?: number; x1?: number }) => <line className="bild-achse" x1={x0} y1={y} x2={x1} y2={y} />;
 
-/* ---------- Wälzlager: Halbschnitt oberhalb der Achse ---------- */
+/* ---------- Wälzlager: Halbschnitt oberhalb der Achse, Ringe geschnitten (schraffiert) wie im Katalog ---------- */
 
-function LagerRinge({ aussen, innen }: { aussen: string; innen: string }) {
+/** Schraffur für geschnittene Ringe; die id darf mehrfach vorkommen, alle Definitionen sind gleich */
+const Schraffur = () => (
+  <defs>
+    <pattern id="bild-schraffur" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="3" height="3" className="bild-schraffur-grund" />
+      <line x1="0" y1="0" x2="0" y2="3" className="bild-schraffur-linie" />
+    </pattern>
+  </defs>
+);
+
+/** Ring als Pfad; Außenring oben (y 3…13), Innenring unten (y 26…36), Breite x 16…48, Kanten gerundet */
+function Ringe({ aussen, innen }: { aussen: string; innen: string }) {
   return (
     <>
-      <path className="bild-teil" d={aussen} />
-      <path className="bild-teil" d={innen} />
+      <Schraffur />
+      <path className="bild-ring" d={aussen} />
+      <path className="bild-ring" d={innen} />
     </>
   );
 }
 
-/** Ringe mit gerader Laufbahn: Außenring oben, Innenring unten, Breite x 18…46 */
-const RING_I = 'M18 27H46V35H18Z';
+/** Kanten: oben links/rechts gerundet, unten mit Laufbahn `lauf` (von rechts nach links) */
+const aussenRing = (lauf: string, links = 13, rechts = 13) => `M16 4.5A1.5 1.5 0 0 1 17.5 3H46.5A1.5 1.5 0 0 1 48 4.5V${rechts - 1.2}Q48 ${rechts} 46.8 ${rechts}${lauf}H17.2Q16 ${links} 16 ${links - 1.2}Z`;
+const innenRing = (lauf: string, links = 26, rechts = 26) => `M16 34.5A1.5 1.5 0 0 0 17.5 36H46.5A1.5 1.5 0 0 0 48 34.5V${rechts + 1.2}Q48 ${rechts} 46.8 ${rechts}${lauf}H17.2Q16 ${links} 16 ${links + 1.2}Z`;
 
 export const LAGER_BILD: Record<LagerBauart, ReactNode> = {
   rillenkugel: (
     <Bild>
-      <LagerRinge aussen="M18 3H46V11H37A5 4 0 0 0 27 11H18Z" innen="M18 35H46V27H37A5 4 0 0 1 27 27H18Z" />
-      <circle className="bild-wk" cx={32} cy={19} r={7} />
-      <Achse />
+      <Ringe aussen={aussenRing('H37.2A8.3 8.3 0 0 0 26.8 13')} innen={innenRing('H37.2A8.3 8.3 0 0 1 26.8 26')} />
+      <circle className="bild-wk" cx={32} cy={19.5} r={8} />
+      <Achse y={39} />
     </Bild>
   ),
   schraegkugel: (
     <Bild>
-      <LagerRinge aussen="M18 3H46V11H39L34 13A7 7 0 0 0 27 11H18Z" innen="M18 35H46V27H37A7 7 0 0 1 30 25L25 27H18Z" />
-      <circle className="bild-wk" cx={32} cy={19} r={7} />
-      <line className="bild-linie" x1={26} y1={7} x2={38} y2={31} />
-      <Achse />
+      {/* Außenring rechts, Innenring links mit niedriger Schulter: Kraft unter dem Druckwinkel */}
+      <Ringe aussen={aussenRing('H38.6A8.3 8.3 0 0 0 26.8 13', 13, 10.5)} innen={innenRing('H37.2A8.3 8.3 0 0 1 25.4 26', 28.5, 26)} />
+      <circle className="bild-wk" cx={32} cy={19.5} r={8} />
+      <line className="bild-linie" x1={27.5} y1={8.5} x2={36.5} y2={30.5} />
+      <Achse y={39} />
     </Bild>
   ),
   pendelkugel: (
     <Bild>
-      <LagerRinge aussen="M18 3H46V12A22 22 0 0 0 18 12Z" innen="M18 35H46V27H43A4 3 0 0 1 36 27H28A4 3 0 0 1 21 27H18Z" />
-      <circle className="bild-wk" cx={25.5} cy={20} r={5.5} />
-      <circle className="bild-wk" cx={38.5} cy={20} r={5.5} />
-      <Achse />
+      {/* Außenring mit hohlkugeliger Laufbahn, Innenring mit zwei Rillen */}
+      <Ringe aussen={aussenRing('A24 24 0 0 0 17.2 13')} innen={innenRing('H44.3A5.6 5.6 0 0 1 35.3 26H28.7A5.6 5.6 0 0 1 19.7 26')} />
+      <circle className="bild-wk" cx={24.2} cy={20.6} r={5.4} />
+      <circle className="bild-wk" cx={39.8} cy={20.6} r={5.4} />
+      <Achse y={39} />
     </Bild>
   ),
   zylinderrollen: (
     <Bild>
-      <LagerRinge aussen="M18 3H46V13H43V11H21V13H18Z" innen={RING_I} />
-      <rect className="bild-wk" x={23} y={11} width={18} height={16} rx={1} />
-      <Achse />
+      {/* Bauform NU: Borde am Außenring, Innenring bordlos */}
+      <Ringe aussen={aussenRing('H44V13H20V16.5', 16.5, 16.5)} innen={innenRing('')} />
+      <rect className="bild-wk" x={21} y={13} width={22} height={13} rx={1.2} />
+      <Achse y={39} />
     </Bild>
   ),
   kegelrollen: (
     <Bild>
-      <LagerRinge aussen="M18 3H46V8.7L18 13.3Z" innen="M18 35H46V23H42L22 27V21H18Z" />
-      <path className="bild-wk" d="M23 12.5L41 9.5L41 23.2L23 26.8Z" />
-      <line className="bild-linie" x1={29} y1={3} x2={37} y2={33} />
-      <Achse />
+      {/* Außenring mit kegeliger Laufbahn, Innenring (Kegel) mit Bord am großen Rollenende */}
+      <Ringe aussen={aussenRing('L17.2 15.5', 15.5, 9.5)} innen={innenRing('H44.5V24.4L21 28.5', 28.5, 22)} />
+      <path className="bild-wk" d="M22.2 16.4L43.6 10.9Q44.6 10.7 44.3 11.8L43.7 23.6Q43.6 24.6 42.6 24.8L23.1 28.2Q22.1 28.4 22 27.4L21.4 17.4Q21.4 16.6 22.2 16.4Z" />
+      <line className="bild-linie" x1={29} y1={3} x2={36} y2={35} />
+      <Achse y={39} />
     </Bild>
   ),
   pendelrollen: (
     <Bild>
-      <LagerRinge aussen="M18 3H46V12A22 22 0 0 0 18 12Z" innen="M18 35H46V27H44L38 26L33 27H31L26 26L20 27H18Z" />
-      <ellipse className="bild-wk" cx={25.5} cy={19.5} rx={5} ry={7.5} transform="rotate(-18 25.5 19.5)" />
-      <ellipse className="bild-wk" cx={38.5} cy={19.5} rx={5} ry={7.5} transform="rotate(18 38.5 19.5)" />
-      <Achse />
+      {/* Außenring hohlkugelig, zwei tonnenförmige Rollenreihen, Innenring mit Mittelbord */}
+      <Ringe aussen={aussenRing('A24 24 0 0 0 17.2 13')} innen={innenRing('H45L33.5 27V22.5H30.5V27L19 26', 26, 26)} />
+      <ellipse className="bild-wk" cx={24.6} cy={19.5} rx={5} ry={7.6} transform="rotate(-16 24.6 19.5)" />
+      <ellipse className="bild-wk" cx={39.4} cy={19.5} rx={5} ry={7.6} transform="rotate(16 39.4 19.5)" />
+      <Achse y={39} />
     </Bild>
   ),
+};
+
+/** Gruppen für die Auswahl der Bauart */
+export const LAGER_GRUPPE: Record<LagerBauart, string> = {
+  rillenkugel: 'Kugellager',
+  schraegkugel: 'Kugellager',
+  pendelkugel: 'Kugellager',
+  zylinderrollen: 'Rollenlager',
+  kegelrollen: 'Rollenlager',
+  pendelrollen: 'Rollenlager',
 };
 
 /* ---------- Lageranordnung: Welle mit zwei Lagern, ganzer Schnitt ---------- */

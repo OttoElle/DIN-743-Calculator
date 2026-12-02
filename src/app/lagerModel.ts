@@ -65,6 +65,8 @@ export interface Lagerauslegung {
   Lh: number;
   /** Zuverlässigkeit in % (90 = L10) */
   zuverlaessigkeit: number;
+  /** nominell: nur L10h; erweitert: Lnmh mit Schmierung und Cu (DIN ISO 281) */
+  rechnung: 'nominell' | 'erweitert';
   schmierung: LagerSchmierung;
   s0Betrieb: S0Betrieb;
   /** Lastkollektiv aus „Ermüdung“ (DIN 743-4) auch für die Lager verwenden */
@@ -98,6 +100,7 @@ export function neueLagerauslegung(p: Projekt): Lagerauslegung {
     stossfaktor: 1,
     Lh: 10000,
     zuverlaessigkeit: 90,
+    rechnung: 'nominell',
     schmierung: { eingabe: 'vg', vg: 220, t: 70, nu: 50, sauberkeit: 'normal', eC: 0.5, ep: false },
     s0Betrieb: 'normal',
     kollektiv: true,
@@ -113,6 +116,7 @@ const STANDARD_PFADE = [
   'stossfaktor',
   'Lh',
   'zuverlaessigkeit',
+  'rechnung',
   'schmierung.vg',
   'schmierung.t',
   'schmierung.sauberkeit',
@@ -235,9 +239,10 @@ function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
   const stufenK = kol.length ? kol.map((s) => ({ f: s.faktor, q: s.n / nGes })) : [{ f: 1, q: 1 }];
   const fMax = Math.max(1, ...stufenK.map((s) => s.f));
 
+  const erweitert = l.rechnung === 'erweitert';
   const leer = (lager: LagerDaten): LagerstellenErgebnis => ({
     lager,
-    fehler: pruefeLager(lager),
+    fehler: [...pruefeLager(lager), ...(erweitert && !(lager.Cu > 0) ? ['Die Ermüdungsgrenzbelastung Cu fehlt.'] : [])],
     Fr: 0,
     Fa: 0,
     aequivalent: { X: 1, Y: 0, e: 0, P: 0 },
@@ -301,9 +306,8 @@ function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
   const stelle = (k: 'A' | 'B'): LagerstellenErgebnis => {
     const lager = l[k];
     const hinweise: string[] = [];
-    const leben = lebensdauer(lager, stufen[k], n, l.zuverlaessigkeit, lager.Cu > 0 ? { nu, eC: l.schmierung.eC, ep: l.schmierung.ep } : undefined);
+    const leben = lebensdauer(lager, stufen[k], n, l.zuverlaessigkeit, erweitert ? { nu, eC: l.schmierung.eC, ep: l.schmierung.ep } : undefined);
     hinweise.push(...leben.hinweise);
-    if (!(lager.Cu > 0)) hinweise.push('Ohne Ermüdungsgrenzbelastung Cu wird nur die nominelle Lebensdauer L10h berechnet.');
     if (lager.bauart === 'zylinderrollen' && mass[k].Fa > 1e-6)
       hinweise.push('Zylinderrollenlager: Die Axialkraft ist in P nicht berücksichtigt. Ob die Bauform (z. B. NUP, NJ) sie aufnehmen kann, ist nach Herstellerangaben zu prüfen.');
     if (l.anordnung !== 'festlos' && !istAnstellbar(lager.bauart))
@@ -326,7 +330,7 @@ function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
       statisch: { ...stat[k].s, Fr: stat[k].Fr, Fa: stat[k].Fa, S0, S0min },
       Lh,
       // κ < 0,1: a_ISO ist nicht bestimmbar, die Lebensdauer also nicht nachgewiesen (DIN ISO 281, 9.3.3.4)
-      okLeben: Lh >= l.Lh && !(lager.Cu > 0 && leben.kappaRechnung < 0.1),
+      okLeben: Lh >= l.Lh && !(erweitert && leben.kappaRechnung < 0.1),
       okStatisch: S0 >= S0min,
       hinweise,
     };

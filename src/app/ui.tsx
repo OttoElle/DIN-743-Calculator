@@ -307,7 +307,8 @@ export function SelectField<T extends string | number>(props: {
 export function BildWahl<T extends string>(props: {
   label: ReactNode;
   value: T;
-  options: { value: T; label: string; bild: ReactNode; title?: string }[];
+  /** gruppe: Kacheln mit gleicher Gruppe stehen unter einer gemeinsamen Überschrift */
+  options: { value: T; label: string; bild: ReactNode; title?: string; gruppe?: string }[];
   onChange: (v: T) => void;
   hint?: ReactNode;
   standard?: StandardMarke;
@@ -324,7 +325,12 @@ export function BildWahl<T extends string>(props: {
         <StandardTag marke={props.standard} />
       </div>
       <div className="bild-wahl" role="radiogroup">
-        {props.options.map((o) => (
+        {props.options.map((o, i) => [
+          o.gruppe && o.gruppe !== props.options[i - 1]?.gruppe && (
+            <span key={`g:${o.gruppe}`} className="bild-gruppe">
+              {o.gruppe}
+            </span>
+          ),
           <button
             key={o.value}
             type="button"
@@ -336,8 +342,8 @@ export function BildWahl<T extends string>(props: {
           >
             {o.bild}
             <span>{o.label}</span>
-          </button>
-        ))}
+          </button>,
+        ])}
       </div>
       {props.hint && open && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
     </div>

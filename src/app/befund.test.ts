@@ -40,3 +40,19 @@ describe('Befunde RWDR', () => {
     expect(v.hilfen.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('Lagerung: nominell oder erweitert', () => {
+  it('nominell rechnet nur L10h, auch wenn Cu angegeben ist', () => {
+    const b = beispielWelle();
+    const r = lagerErgebnis({ ...b, lagerung: { ...b.lagerung!, rechnung: 'nominell' } })!;
+    expect(r.fehler).toBeUndefined();
+    expect(r.A.leben?.Lnmh).toBeUndefined();
+    expect(r.A.Lh).toBe(r.A.leben!.L10h);
+  });
+  it('erweitert ohne Cu: Eingabe fehlt', () => {
+    const b = beispielWelle();
+    const r = lagerErgebnis({ ...b, lagerung: { ...b.lagerung!, A: { ...b.lagerung!.A, Cu: 0 } } })!;
+    expect(r.fehler).toBe('Die Lagerdaten sind unvollständig.');
+    expect(r.A.fehler).toContain('Die Ermüdungsgrenzbelastung Cu fehlt.');
+  });
+});

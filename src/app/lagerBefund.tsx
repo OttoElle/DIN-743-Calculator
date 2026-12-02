@@ -23,7 +23,7 @@ export function lagerBefunde(l: Lagerauslegung, r: LagerErgebnis): Befund[] {
   for (const k of ['A', 'B'] as const) {
     const s = r[k];
     const L = s.leben;
-    if (!s.okLeben && L && s.lager.Cu > 0 && L.kappaRechnung < 0.1) {
+    if (!s.okLeben && L && l.rechnung === 'erweitert' && L.kappaRechnung < 0.1) {
       out.push({
         titel: <>Lebensdauer Lager {k} nicht nachweisbar</>,
         vergleich: (

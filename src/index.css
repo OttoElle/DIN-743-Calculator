@@ -594,3 +594,7 @@ div.hint { margin: 0.35rem 0 0; }
 .std-zurueck:hover { color: var(--accent); }
 .std-leiste.ruhig { color: var(--muted); background: none; border-color: var(--border); }
 .std-leiste .std-alle-zurueck { margin-left: auto; }
+.bild .bild-ring { fill: url(#bild-schraffur); stroke: currentColor; stroke-width: 1.2; }
+.bild .bild-schraffur-grund { fill: var(--surface-2); }
+.bild .bild-schraffur-linie { stroke: currentColor; stroke-width: 0.5; opacity: 0.55; }
+.bild-gruppe { grid-column: 1 / -1; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 0.15rem; }
