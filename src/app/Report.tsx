@@ -420,13 +420,13 @@ function GestaltungBericht({ p }: { p: Projekt }) {
           <tr><th>Abschnitt</th><th>Art</th><th className="num">x in mm</th><th className="num">d in mm</th><th>Übergang nach rechts</th></tr>
         </thead>
         <tbody>
-          {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1 }, i) => (
+          {kontur(g.abschnitte).map(({ abschnitt: a, x0, x1, dl, dr }, i) => (
             <tr key={a.id}>
               <td>{a.name}</td>
               <td>{ART_LABEL[a.art]}</td>
               <td className="num">{n(x0)} … {n(x1)}</td>
-              <td className="num">{n(a.d)}</td>
-              <td>{i === g.abschnitte.length - 1 ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>
+              <td className="num">{a.art === 'kegel' ? `${n(dl)} → ${n(dr)}` : n(a.d)}</td>
+              <td>{i === g.abschnitte.length - 1 || a.art === 'kegel' ? '–' : a.uebergang.kind === 'freistich' ? `Freistich r = ${n(a.uebergang.r)}, t = ${n(a.uebergang.t)}` : `Radius r = ${n(a.uebergang.r)}`}</td>
             </tr>
           ))}
         </tbody>

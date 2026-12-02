@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useState, type ReactNode } from 'react';
-import { neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { KEGEL_STEIL, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
@@ -29,7 +29,7 @@ import {
   type Projekt,
   type Querschnitt,
 } from './model';
-import { Checkbox, NochEinzugeben, NumberField, SelectField } from './ui';
+import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { verknuepfeMitGestaltung } from './passfederModel';
@@ -46,6 +46,7 @@ export const ART_LABEL: Record<AbschnittArt, string> = {
   dichtung: 'Dichtungslauffläche',
   wellenende: 'Wellenende',
   gewinde: 'Gewinde (Wellenmutter)',
+  kegel: 'Kegel (verbindet die Nachbarn)',
 };
 
 /** Prinzipskizze je Element für die Auswahl */
@@ -166,7 +167,7 @@ export function GestaltungSeite(props: {
   const { p, set } = props;
   const g = p.gestaltung!;
   const setG = (neu: Gestaltung) => set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
-  const setAbschnitte = (abschnitte: Abschnitt[]) => setG({ ...g, abschnitte });
+  const setAbschnitte = (abschnitte: Abschnitt[]) => setG({ ...g, abschnitte: normiereKegel(abschnitte) });
   const ks = gestaltungKerbstellen(p);
   const dStrich = dStrichFunktion(p);
   const duenn = zuDuenn(g, dStrich);
@@ -194,6 +195,8 @@ export function GestaltungSeite(props: {
               key={s.abschnitt.id}
               a={s.abschnitt}
               x0={s.x0}
+              dl={s.dl}
+              dr={s.dr}
               info={abschnittInfo(p, s.abschnitt)}
               dStrichMax={dStrichMax(s.x0, s.x0 + s.abschnitt.l, dStrich)}
               kerben={ks.map((k, j) => ({ k, nr: j + 1 })).filter(({ k }) => k.abschnittId === s.abschnitt.id)}
@@ -407,6 +410,8 @@ function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (qs: Quer
 function AbschnittZeile(props: {
   a: Abschnitt;
   x0: number;
+  dl: number;
+  dr: number;
   letzter: boolean;
   first: boolean;
   duenn: boolean;
@@ -425,6 +430,9 @@ function AbschnittZeile(props: {
 }) {
   const { a } = props;
   const [zu, umschalten] = useEingeklappt(`abschnitt:${a.id}`);
+  const kegel = a.art === 'kegel';
+  const winkel = kegelWinkel(props.dl, props.dr, a.l);
+  const steil = kegel && props.dl !== props.dr && winkel > KEGEL_STEIL;
   const artWechsel = (art: AbschnittArt) => {
     const patch: Partial<Abschnitt> = { art };
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
@@ -448,7 +456,7 @@ function AbschnittZeile(props: {
         ))}
         {props.duenn && <span className="badge fail">dünner als d′</span>}
         {props.info}
-        {zu && <span className="listen-kurz">{ART_LABEL[a.art]} · d = {fmt(a.d)} mm · l = {fmt(a.l)} mm</span>}
+        {zu && <span className="listen-kurz">{ART_LABEL[a.art]} · d = {kegel ? `${fmt(props.dl)} → ${fmt(props.dr)}` : fmt(a.d)} mm · l = {fmt(a.l)} mm</span>}
         <ListenWerkzeug
           was="Abschnitt"
           waagrecht
@@ -470,11 +478,18 @@ function AbschnittZeile(props: {
           options={(Object.keys(ART_LABEL) as AbschnittArt[])
             // ein Wellenende gibt es nur am Anfang oder Ende der Welle
             .filter((v) => v !== 'wellenende' || props.first || props.letzter || a.art === 'wellenende')
+            // ein Kegel verbindet zwei Nachbarn
+            .filter((v) => v !== 'kegel' || !(props.first || props.letzter) || a.art === 'kegel')
             .map((v) => ({ value: v, label: ART_LABEL[v] }))}
           onChange={artWechsel}
           hint={<Hilfe was="Funktion des Abschnitts." wofuer="Rauheitsvorschlag im Nachweis und Verknüpfung mit Lager, Nabe oder Dichtung." />}
         />
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbreite B aus dem Katalog.' : a.art === 'nabensitz' ? 'Nabenbreite des Rads oder der Kupplung, meist etwas länger als die Nabe.' : 'Konstruktion; Lagerabstände und Lastlagen aus dem Entwurf.'} />} />
+        {kegel ? (
+          <Field label="Durchmesser" hint={<Hilfe was="Der Kegel verbindet den linken und rechten Nachbarn geradlinig." wofuer={`Bis ${KEGEL_STEIL}° halbem Kegelwinkel ohne Kerbwirkung; steiler zählt er als Absatz mit dem Radius am kleinen Ende.`} />}>
+            {(id) => <input id={id} readOnly value={`Ø${fmt(props.dl)} → Ø${fmt(props.dr)} mm · α/2 = ${fmt(winkel, 1)}°`} />}
+          </Field>
+        ) : (
         <NumberField
           label={<>Durchmesser d{props.dStrichMax ? <span className="label-zusatz"> d′<sub>max</sub> = {fmt(props.dStrichMax, 1)}</span> : null}</>}
           unit="mm"
@@ -483,7 +498,11 @@ function AbschnittZeile(props: {
           onChange={(d) => set({ d })}
           hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbohrung; ab 20 mm in Schritten von 5 mm.' : a.art === 'dichtung' ? 'Wellendurchmesser d₁ des Dichtrings nach DIN 3760.' : 'Mindestens d′ aus dem Entwurf, auf ein Normmaß aufgerundet; Absätze für Anlageschultern etwa 10 % größer.'} />}
         />
-        {!props.letzter && (
+        )}
+        {kegel && steil && (
+          <NumberField label="Radius am kleinen Ende r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ kind: 'absatz', r })} hint={<Hilfe was={`Steiler Kegel (α/2 > ${KEGEL_STEIL}°): wird wie ein Absatz mit diesem Radius nachgewiesen.`} woher="Richtwert d/20 bis d/10 (Roloff/Matek)." />} />
+        )}
+        {!kegel && (!props.letzter || props.first) && (
           <>
             <SelectField
               label="Übergang nach rechts"
@@ -528,11 +547,11 @@ function AbschnittZeile(props: {
       {a.art === 'dichtung' && (
         <RwdrPanel d={a.d} l={a.l} rwdr={a.rwdr} drehzahl={props.drehzahl} onChange={(rwdr) => set({ rwdr })} onDrehzahl={props.onDrehzahl} />
       )}
-      {a.elemente.map((e, j) => (
+      {!kegel && a.elemente.map((e, j) => (
         <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
       <NochEinzugeben meldungen={props.hinweise} />
-      <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />
+      {!kegel && <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />}
       </>)}
     </div>
   );
@@ -774,16 +793,17 @@ const uebergangsRadius = (a: Abschnitt) => Math.max(0, a.uebergang.r);
 function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) => number): string {
   if (!k.length) return '';
   const P = (x: number, r: number) => `${X(x).toFixed(2)} ${Y(r).toFixed(2)}`;
-  let d = `M${P(k[0].x0, 0)} L${P(k[0].x0, k[0].abschnitt.d / 2)}`;
-  k.forEach(({ abschnitt: a, x1 }, i) => {
-    const n = k[i + 1]?.abschnitt;
-    const ra = a.d / 2;
-    if (!n || n.d === a.d) {
+  let d = `M${P(k[0].x0, 0)} L${P(k[0].x0, k[0].dl / 2)}`;
+  k.forEach(({ abschnitt: a, x1, dr }, i) => {
+    const nk = k[i + 1];
+    const n = nk?.abschnitt;
+    const ra = dr / 2;
+    if (!n || nk.dl === dr || a.art === 'kegel' || n.art === 'kegel') {
       d += ` L${P(x1, ra)}`;
       if (!n) d += ` L${P(x1, 0)}`;
       return;
     }
-    const rn = n.d / 2;
+    const rn = nk.dl / 2;
     const r = Math.min(uebergangsRadius(a), Math.abs(rn - ra), Math.min(a.l, n.l));
     const sx = (v: number) => Math.abs(X(v) - X(0));
     const rx = sx(r);
@@ -804,9 +824,9 @@ function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) 
 /** Lage der Radienbeschriftung je Absatz */
 function radien(k: KonturStueck[]) {
   const out: { id: string; x: number; y: number; r: number; links: boolean }[] = [];
-  k.forEach(({ abschnitt: a, x1 }, i) => {
+  k.forEach(({ abschnitt: a, x1, dr }, i) => {
     const n = k[i + 1]?.abschnitt;
-    if (!n || n.d === a.d || !(a.uebergang.r > 0)) return;
+    if (!n || k[i + 1].dl === dr || a.art === 'kegel' || n.art === 'kegel' || !(a.uebergang.r > 0)) return;
     const hoch = n.d > a.d;
     out.push({ id: a.id, x: x1, y: Math.max(a.d, n.d) / 2, r: a.uebergang.r, links: hoch });
   });
@@ -866,7 +886,7 @@ export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[
   const kStatus = kerbstellenStatus(p);
   // Durchmessermaß dort, wo keine Kerbstellenlinie liegt (Mitte bevorzugt)
   const kLinien = ks.map((kk) => X(kk.x));
-  const dMasse = k.map(({ abschnitt: a, x0, x1 }) => {
+  const dMasse = k.filter(({ abschnitt: a }) => a.art !== 'kegel').map(({ abschnitt: a, x0, x1 }) => {
     const txt = a.art === 'gewinde' ? `M${fmt(a.d)}×${fmt(a.gewinde?.P ?? wellenmutterSteigung(a.d))}` : `Ø${fmt(a.d)}`;
     const kandidaten = [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85].map((f) => X(x0 + f * (x1 - x0)));
     const abstand = (px: number) => Math.min(Infinity, ...kLinien.map((kx) => Math.abs(kx - px)));

@@ -188,3 +188,23 @@ describe('Rundnut und Spitzkerbe', () => {
     expect(ks.find((k) => k.id === 'z:spitzkerbe:1')).toMatchObject({ x: 30, d: 38, notch: { kind: 'spitzkerbe' } });
   });
 });
+
+describe('Kegel', () => {
+  it('flacher Kegel verbindet die Nachbarn ohne Kerbstelle', () => {
+    const a = [ab('a', 40, 30), ab('k', 0, 20, { art: 'kegel' }), ab('b', 50, 30)];
+    const k = kontur(a);
+    expect([k[1].dl, k[1].dr, k[1].abschnitt.d]).toEqual([40, 50, 40]);
+    expect(kerbstellen(a).filter((s) => s.notch.kind === 'absatz')).toHaveLength(0);
+    expect(gestaltungshinweise(a).filter((h) => h.abschnittId === 'k')).toHaveLength(0);
+  });
+  it('steiler Kegel zählt als Absatz am kleinen Ende', () => {
+    const a = [ab('a', 40, 30), ab('k', 0, 4, { art: 'kegel', uebergang: { kind: 'absatz', r: 2 } }), ab('b', 50, 30)];
+    const ks = kerbstellen(a);
+    expect(ks).toHaveLength(1);
+    expect(ks[0]).toMatchObject({ x: 30, d: 40, notch: { kind: 'absatz', D: 50, r: 2 } });
+  });
+  it('Kegel am Wellenende ist ein Fehler', () => {
+    const a = [ab('k', 0, 4, { art: 'kegel' }), ab('b', 50, 30)];
+    expect(gestaltungshinweise(a).some((h) => h.abschnittId === 'k' && h.text.includes('Nachbarabschnitt'))).toBe(true);
+  });
+});

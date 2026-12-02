@@ -8,7 +8,16 @@ import { DIN471_REGEL, DIN471_SCHWER } from './din471';
 import type { RwdrEingabe } from './rwdr';
 import type { Notch } from './types';
 
-export type AbschnittArt = 'zylinder' | 'lagersitz' | 'nabensitz' | 'dichtung' | 'wellenende' | 'gewinde';
+export type AbschnittArt = 'zylinder' | 'lagersitz' | 'nabensitz' | 'dichtung' | 'wellenende' | 'gewinde' | 'kegel';
+
+/**
+ * Kegel: verbindet den linken und rechten Nachbarn geradlinig; sein eigener Durchmesser ist der kleinere der beiden.
+ * Bis zum halben Kegelwinkel KEGEL_STEIL gilt er als kerbfrei, steiler wird er wie ein Absatz mit dem Radius seines
+ * Übergangs am kleinen Ende behandelt.
+ */
+export const KEGEL_STEIL = 30;
+/** halber Kegelwinkel in Grad */
+export const kegelWinkel = (dl: number, dr: number, l: number) => (l > 0 ? (Math.atan(Math.abs(dr - dl) / 2 / l) * 180) / Math.PI : 90);
 
 /** Metrisches ISO-Außengewinde (DIN 13): Nenndurchmesser = Abschnittsdurchmesser */
 export interface Gewinde {
@@ -152,6 +161,9 @@ export interface Konturstueck {
   abschnitt: Abschnitt;
   x0: number;
   x1: number;
+  /** Durchmesser am linken und rechten Ende (verschieden nur beim Kegel) */
+  dl: number;
+  dr: number;
 }
 
 export interface Kerbstelle {
@@ -177,11 +189,29 @@ export interface Gestaltungshinweis {
 /** Lage der Abschnitte entlang der Welle */
 export function kontur(abschnitte: Abschnitt[]): Konturstueck[] {
   let x = 0;
-  return abschnitte.map((a) => {
-    const s = { abschnitt: a, x0: x, x1: x + a.l };
+  return normiereKegel(abschnitte).map((a, i, alle) => {
+    const kegel = a.art === 'kegel';
+    const dl = kegel ? (alle[i - 1]?.d ?? a.d) : a.d;
+    const dr = kegel ? (alle[i + 1]?.d ?? a.d) : a.d;
+    const s = { abschnitt: a, x0: x, x1: x + a.l, dl, dr };
     x += a.l;
     return s;
   });
+}
+
+/** Kegel übernehmen als Durchmesser den kleineren ihrer Nachbarn (unverändertes Array, wenn nichts zu tun ist) */
+export function normiereKegel(abschnitte: Abschnitt[]): Abschnitt[] {
+  if (!abschnitte.some((a) => a.art === 'kegel')) return abschnitte;
+  let geaendert = false;
+  const out = abschnitte.map((a, i) => {
+    if (a.art !== 'kegel') return a;
+    const nb = [abschnitte[i - 1], abschnitte[i + 1]].filter((b) => b && b.art !== 'kegel').map((b) => b.d);
+    const d = nb.length ? Math.min(...nb) : a.d;
+    if (d === a.d && !a.elemente.length) return a;
+    geaendert = true;
+    return { ...a, d, elemente: [] };
+  });
+  return geaendert ? out : abschnitte;
 }
 
 /** größter Durchmesser, Vorschlag für deff */
@@ -261,10 +291,16 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
         out.push({ id: `${a.id}:sicherungsnut`, name: `${a.name}: Längsnut Sicherungsblech`, abschnittId: a.id, x: ungunst(s.x0, s.x1), bereich: [s.x0, s.x1], d: d3, notch: { kind: 'passfeder', anzahl: 1 } });
       }
     }
+    if (a.art === 'kegel' && i > 0 && i < k.length - 1 && s.dl !== s.dr && kegelWinkel(s.dl, s.dr, a.l) > KEGEL_STEIL) {
+      const d = Math.min(s.dl, s.dr);
+      const D = Math.max(s.dl, s.dr);
+      const x = s.dl < s.dr ? s.x0 : s.x1;
+      out.push({ id: `${a.id}:kegel`, name: `${a.name}: steiler Kegel (als Absatz)`, abschnittId: a.id, x, d, notch: { kind: 'absatz', D, r: a.uebergang.r } });
+    }
     const n = k[i + 1];
     if (!n) return;
     const b = n.abschnitt;
-    if (a.d === b.d) return;
+    if (s.dr === n.dl) return;
     const d = Math.min(a.d, b.d);
     const D = Math.max(a.d, b.d);
     const name = `Übergang ${a.name} / ${b.name}`;
@@ -288,6 +324,15 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
     const a = s.abschnitt;
     if (!(a.d > 0) || !(a.l > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Durchmesser und Länge müssen größer als 0 sein.` });
     if (a.art === 'wellenende' && i > 0 && i < k.length - 1) out.push({ abschnittId: a.id, text: `${a.name}: Ein Wellenende muss der erste oder letzte Abschnitt sein.` });
+    if (a.art === 'kegel') {
+      if (i === 0 || i === k.length - 1) out.push({ abschnittId: a.id, text: `${a.name}: Ein Kegel braucht links und rechts einen Nachbarabschnitt.` });
+      else if (k[i - 1].abschnitt.art === 'kegel' || k[i + 1].abschnitt.art === 'kegel') out.push({ abschnittId: a.id, text: `${a.name}: Zwei Kegel direkt hintereinander lassen sich nicht verbinden.` });
+      else if (s.dl === s.dr) out.push({ abschnittId: a.id, text: `${a.name}: Beide Nachbarn haben denselben Durchmesser, der Kegel ist ein Zylinder.` });
+      else if (kegelWinkel(s.dl, s.dr, a.l) > KEGEL_STEIL) {
+        const d = Math.min(s.dl, s.dr);
+        if (a.uebergang.r < d / 20 - 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Steiler Kegel (${fmt(kegelWinkel(s.dl, s.dr, a.l))}° > ${KEGEL_STEIL}°) zählt als Absatz. r = ${fmt(a.uebergang.r)} mm am kleinen Ende ist kleiner als d/20 = ${fmt(d / 20)} mm.` });
+      }
+    }
     for (const e of a.elemente) {
       if (e.kind === 'passfeder' && (e.xRel < 0 || e.xRel + e.laenge > a.l + 1e-9)) {
         out.push({ abschnittId: a.id, text: `${a.name}: Die Passfedernut ragt über den Abschnitt hinaus.` });
@@ -319,8 +364,8 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       }
       if (e.kind === 'passfeder') {
         // Nut läuft bis an einen Absatz heran: Kerben fallen in eine Ebene (Gestaltungsregel 3)
-        const linksAbsatz = i > 0 && k[i - 1].abschnitt.d !== a.d && e.xRel < 1e-9;
-        const rechtsAbsatz = i < k.length - 1 && k[i + 1].abschnitt.d !== a.d && e.xRel + e.laenge > a.l - 1e-9;
+        const linksAbsatz = i > 0 && k[i - 1].dr !== a.d && e.xRel < 1e-9;
+        const rechtsAbsatz = i < k.length - 1 && k[i + 1].dl !== a.d && e.xRel + e.laenge > a.l - 1e-9;
         if (linksAbsatz || rechtsAbsatz) {
           out.push({
             abschnittId: a.id,
@@ -330,7 +375,7 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       }
     }
     const n = k[i + 1];
-    if (n && n.abschnitt.d !== a.d) {
+    if (n && n.dl !== s.dr) {
       const d = Math.min(a.d, n.abschnitt.d);
       const D = Math.max(a.d, n.abschnitt.d);
       if (D / d > 1.4) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: D/d = ${fmt(D / d)} ist größer als 1,4 (Gestaltungsregel).` });

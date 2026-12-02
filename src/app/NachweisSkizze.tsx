@@ -55,8 +55,8 @@ export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => 
   return (
     <figure className="verlaeufe nachweis-skizze">
       <svg className="chart" viewBox={`0 0 ${VB} ${hoehe}`} role="img" aria-label="Lage der Querschnitte">
-        {k.map(({ abschnitt: a, x0, x1 }) => (
-          <rect key={a.id} x={X(x0)} y={yM - R(a.d)} width={(x1 - x0) * s} height={R(a.d)} fill="var(--surface-2)" stroke="var(--text)" strokeWidth={1} />
+        {k.map(({ abschnitt: a, x0, x1, dl, dr }) => (
+          <path key={a.id} d={`M${X(x0)} ${yM - R(dl)} L${X(x1)} ${yM - R(dr)} V${yM} H${X(x0)} Z`} fill="var(--surface-2)" stroke="var(--text)" strokeWidth={1} />
         ))}
         <line x1={X(lo) - 6} x2={X(hi) + 6} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={1} />
         {tags.map(({ k: kk, nr, status: st, s: sv, q, px, r }) => {

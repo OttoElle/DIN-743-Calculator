@@ -306,6 +306,7 @@ export const ART_NAME: Record<Abschnitt['art'], string> = {
   dichtung: 'Dichtfläche',
   wellenende: 'Wellenende',
   gewinde: 'Gewinde',
+  kegel: 'Kegel',
 };
 
 /** nächster freier Name „<Art> A“, „<Art> B“ … */
@@ -324,7 +325,6 @@ export function istAutoName(name: string): boolean {
 }
 
 export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
-  if (leer) return { abschnitte: [] };
   const ab = (art: Abschnitt['art'], name: string, dd: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
     id: uid(),
     art,
@@ -337,6 +337,20 @@ export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
   });
   const e = p.entwurf;
   const l = e ? loeseEntwurf(e).ergebnis : undefined;
+  if (leer) {
+    // Start: ein Wellenende links, so dick wie der größte Richtdurchmesser aus dem Entwurf (auf 5 mm gerundet)
+    let dS = 0;
+    if (e && l) {
+      const [lo, hi] = entwurfBereich(e);
+      for (let i = 0; i <= 100; i++) {
+        const x = lo + ((hi - lo) * i) / 100;
+        const a0 = alpha0An(e, l, x);
+        dS = Math.max(dS, richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
+      }
+    }
+    const d0 = dS > 0 ? Math.max(5, Math.ceil(dS / 5 - 1e-9) * 5) : 30;
+    return { abschnitte: [ab('wellenende', 'Wellenende links', d0, 50)] };
+  }
   if (!e || !l) {
     const d = 40;
     return {
@@ -561,6 +575,7 @@ export const RZ_ART: Record<Abschnitt['art'], number> = {
   wellenende: 6.3,
   gewinde: 16,
   zylinder: 16,
+  kegel: 16,
 };
 
 /**

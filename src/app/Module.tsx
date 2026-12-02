@@ -274,16 +274,9 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
               <Icon name="plus" /> Anlegen
             </button>
           ) : (
-            <>
-              <button onClick={() => anlegen(gestaltungAnlegen(p, true))}>
-                <Icon name="plus" /> Leer beginnen
-              </button>
-              {p.entwurf && (
-                <button onClick={() => anlegen(gestaltungAnlegen(p, false))} title="Abschnitte aus Lagern, Lasten und d′ vorschlagen">
-                  <Icon name="plus" /> Vorschlag aus Entwurf
-                </button>
-              )}
-            </>
+            <button onClick={() => anlegen(gestaltungAnlegen(p, true))} title="Beginnt mit dem linken Wellenende; weitere Abschnitte fügst du rechts an">
+              <Icon name="plus" /> Anlegen
+            </button>
           )}
         </div>
       </div>

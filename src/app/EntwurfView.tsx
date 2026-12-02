@@ -17,6 +17,7 @@ import {
   sigmaZulEntwurf,
   uid,
   ZEITANTEILE,
+  einzellasten,
   type Entwurf,
   type EntwurfLast,
   type EntwurfLoesung,
@@ -549,6 +550,7 @@ function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number
   const ox = 36;
   const oy = ya + 22;
   const momentBei = (x: number) => e.lasten.some((m) => m.art === 'moment' && Math.abs(X(m.x) - X(x)) < 3);
+  const komp = einzellasten(e);
   return (
     <g>
       <g className="koordinaten">
@@ -563,20 +565,59 @@ function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number
       <line x1={X(Math.min(...xs))} x2={X(Math.max(...xs))} y1={ya} y2={ya} stroke="var(--text)" strokeWidth={3} />
       {lager(e.xA, 'A', e.festlager === 'A')}
       {lager(e.xB, 'B', e.festlager === 'B')}
-      {e.lasten.map((l) => {
+      {e.lasten.map((l, i) => {
         const x = X(l.x);
-        if (l.art === 'moment')
+        const k = komp[i];
+        if (l.art === 'moment') {
+          // Momentenvektor als Doppelpfeil längs der Achse (Rechte-Hand-Regel um x)
+          const r = l.T >= 0 ? 1 : -1;
+          const spitze = x + r * 20;
           return (
             <g key={l.id}>
-              <path d={`M${x - 8} ${ya - 5} A 10 10 0 1 1 ${x + 8} ${ya + 5}`} fill="none" stroke="var(--accent)" strokeWidth={1.6} />
-              <path d={`M${x + 8} ${ya + 5} l-1 -7 l6 3 z`} fill="var(--accent)" />
+              <title>{l.T >= 0 ? 'Drehmoment um +x (Rechte-Hand-Regel)' : 'Drehmoment um −x (Rechte-Hand-Regel)'}</title>
+              <line x1={x - r * 4} x2={spitze - r * 4} y1={ya - 10} y2={ya - 10} stroke="var(--accent)" strokeWidth={1.6} />
+              <path d={`M${spitze} ${ya - 10} l${-r * 7} -4 v8 z M${spitze - r * 6} ${ya - 10} l${-r * 7} -4 v8 z`} fill="var(--accent)" />
+              <line x1={x} x2={x} y1={ya - 30} y2={ya - 14} stroke="var(--accent)" strokeWidth={0.8} />
             </g>
           );
-        const ende = momentBei(l.x) ? ya - 12 : ya - 3;
+        }
+        const z = Math.abs(k.Fz) > 1e-9;
+        const y = Math.abs(k.Fy) > 1e-9;
+        const versatz = momentBei(l.x) ? 12 : z ? 8 : 3;
         return (
           <g key={l.id}>
-            <line x1={x} x2={x} y1={ya - 30} y2={ende - 2} stroke="var(--accent)" strokeWidth={1.6} />
-            <path d={`M${x} ${ende} l-4 -8 h8 z`} fill="var(--accent)" />
+            {y && k.Fy < 0 && (
+              <>
+                <line x1={x} x2={x} y1={ya - 30} y2={ya - versatz - 2} stroke="var(--accent)" strokeWidth={1.6} />
+                <path d={`M${x} ${ya - versatz} l-4 -8 h8 z`} fill="var(--accent)" />
+              </>
+            )}
+            {y && k.Fy > 0 && (
+              <>
+                <line x1={x} x2={x} y1={ya + 30} y2={ya + versatz + 2} stroke="var(--accent)" strokeWidth={1.6} />
+                <path d={`M${x} ${ya + versatz} l-4 8 h8 z`} fill="var(--accent)" />
+              </>
+            )}
+            {!(y && k.Fy < 0) && <line x1={x} x2={x} y1={ya - 30} y2={ya - versatz} stroke="var(--accent)" strokeWidth={0.8} />}
+            {z && (
+              <g>
+                <title>{k.Fz > 0 ? 'Kraft in +z (aus der Zeichenebene heraus)' : 'Kraft in −z (in die Zeichenebene hinein)'}</title>
+                <circle cx={x} cy={ya} r={6} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1.4} />
+                {k.Fz > 0 ? (
+                  <circle cx={x} cy={ya} r={1.8} fill="var(--accent)" />
+                ) : (
+                  <path d={`M${x - 3.6} ${ya - 3.6} L${x + 3.6} ${ya + 3.6} M${x - 3.6} ${ya + 3.6} L${x + 3.6} ${ya - 3.6}`} stroke="var(--accent)" strokeWidth={1.4} />
+                )}
+              </g>
+            )}
+            {Math.abs(k.Fa) > 1e-9 && (
+              <path
+                d={k.Fa > 0 ? `M${x + 8} ${ya - 9} h14 m0 0 l-6 -3.5 v7 z` : `M${x - 8} ${ya - 9} h-14 m0 0 l6 -3.5 v7 z`}
+                stroke="var(--accent)"
+                strokeWidth={1.4}
+                fill="var(--accent)"
+              />
+            )}
           </g>
         );
       })}
