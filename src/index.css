@@ -598,3 +598,20 @@ div.hint { margin: 0.35rem 0 0; }
 .bild .bild-schraffur-grund { fill: var(--surface-2); }
 .bild .bild-schraffur-linie { stroke: currentColor; stroke-width: 0.5; opacity: 0.55; }
 .bild-gruppe { grid-column: 1 / -1; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 0.15rem; }
+/* Auswahl ganzer Tabellenzeilen (Werkstoffe, Profile, Passungen) */
+.zeilen-wahl table { width: 100%; }
+.zeilen-wahl td, .zeilen-wahl th { padding: 0.2rem 0.5rem; font-size: 0.8rem; text-align: left; }
+.zeilen-wahl td.num, .zeilen-wahl th.num { text-align: right; font-family: var(--mono); }
+.zeilen-wahl tr.zeile { cursor: pointer; }
+.zeilen-wahl tr.zeile:hover td { background: var(--accent-soft); }
+.zeilen-wahl tr.zeile.active td { background: var(--accent); color: #fff; }
+.zeilen-wahl tr.zeile:focus-visible { outline: 2px solid var(--accent); }
+.zeilen-wahl td.eignung { color: var(--muted); }
+.zeilen-wahl tr.zeile.active td.eignung { color: #fff; }
+.zeilen-wahl .zeilen-gruppe th { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 0.5rem; }
+.zeilen-wahl .ueblich { color: #d9a62e; }
+.uebermass { margin: 0.25rem 0 0.75rem; }
+.uebermass-fenster { font-size: 0.86rem; margin: 0.25rem 0 0.5rem; }
+.zeilen-wahl .table-wrap { max-height: 26rem; overflow-y: auto; }
+.zeilen-wahl thead th { position: sticky; top: 0; background: var(--surface-2); z-index: 1; }
+.zeilen-wahl .zeilen-gruppe th { text-transform: none; letter-spacing: normal; font-size: 0.76rem; font-weight: 600; }

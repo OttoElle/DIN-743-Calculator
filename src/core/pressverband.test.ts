@@ -120,3 +120,23 @@ describe('Profilwellen', () => {
     expect(r.pEq).toBeCloseTo((2000 * 200) / (34 * 30 * 1.6 * 0.75 * 8), 9);
   });
 });
+
+describe('Übermaßfenster', () => {
+  it('am nötigen Mindestübermaß ist die Rutschsicherheit genau erreicht, am zulässigen Höchstübermaß die Festigkeit', async () => {
+    const { uebermassFenster } = await import('./pressverband');
+    const x = basis(0, { Teq: 400, Tmax: 500 });
+    const f = uebermassFenster(x);
+    const rk = pressverband({ ...x, Uk: f.Ukerf, Ug: f.Ukerf });
+    expect(Math.min(rk.SrEq / 1.5, rk.SrMax)).toBeCloseTo(1, 6);
+    const rg = pressverband({ ...x, Uk: f.UgFest, Ug: f.UgFest });
+    expect(rg.max.p).toBeCloseTo(Math.min(rg.pzulA, rg.pzulI), 6);
+  });
+  it('schlägt nur Passungen im Fenster vor, H7 zuerst', async () => {
+    const { passungenImFenster } = await import('./iso286');
+    const v = passungenImFenster(50, 30, 90);
+    expect(v.length).toBeGreaterThan(0);
+    expect(v.every((w) => w.Uk >= 30 && w.Ug <= 90)).toBe(true);
+    expect(v[0].bohrungGrad).toBe(7);
+    expect(v.map((w) => w.text)).toContain('H7/u6');
+  });
+});

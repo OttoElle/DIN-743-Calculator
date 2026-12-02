@@ -280,9 +280,11 @@ export function SelectField<T extends string | number>(props: {
   hint?: ReactNode;
   standard?: StandardMarke;
   optional?: boolean;
+  /** Auswahl aus einer Tabelle (Knopf TABELLE) */
+  tabelle?: (schliessen: () => void) => ReactNode;
 }) {
   return (
-    <Field label={props.label} hint={props.hint} standard={props.standard} optional={props.optional}>
+    <Field label={props.label} hint={props.hint} standard={props.standard} optional={props.optional} tabelle={props.tabelle}>
       {(id) => (
         <select
           id={id}
@@ -399,5 +401,82 @@ export function NochEinzugeben(props: { fehlt?: string[]; meldungen?: (string | 
         <li key={w} className="warn">{w}</li>
       ))}
     </ul>
+  );
+}
+
+/** Zeile einer Auswahltabelle: ganze Zeile anklickbar, z. B. ein Werkstoff mit Kennwerten und Eignung */
+export interface Auswahlzeile<T> {
+  key: string;
+  /** Zwischenüberschrift; Zeilen mit gleicher Gruppe stehen zusammen */
+  gruppe?: string;
+  zellen: ReactNode[];
+  /** wofür die Zeile geeignet ist (letzte Spalte) */
+  eignung?: ReactNode;
+  /** häufig gewählt: kleiner Stern */
+  ueblich?: boolean;
+  wert: T;
+}
+
+/**
+ * Auswahl aus einer Tabelle mit ganzen Zeilen (Werkstoffe, Normprofile, Passungen). Gemeinsamer Baustein aller Module;
+ * die Spalten liefert der Aufrufer, die Eignung steht immer in der letzten Spalte.
+ */
+export function ZeilenWahl<T>(props: {
+  titel: string;
+  quelle?: string;
+  spalten: { label: ReactNode; num?: boolean }[];
+  zeilen: Auswahlzeile<T>[];
+  aktiv?: string;
+  onWahl: (wert: T) => void;
+  hinweis?: ReactNode;
+}) {
+  const n = props.spalten.length + (props.zeilen.some((z) => z.eignung) ? 1 : 0);
+  return (
+    <div className="pick-table zeilen-wahl">
+      <div className="pick-title">{props.titel}</div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              {props.spalten.map((s, i) => (
+                <th key={i} className={s.num ? 'num' : undefined}>{s.label}</th>
+              ))}
+              {n > props.spalten.length && <th>geeignet für</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {props.zeilen.map((z, i) => [
+              z.gruppe && z.gruppe !== props.zeilen[i - 1]?.gruppe && (
+                <tr key={`g:${z.gruppe}`} className="zeilen-gruppe">
+                  <th colSpan={n}>{z.gruppe}</th>
+                </tr>
+              ),
+              <tr
+                key={z.key}
+                className={z.key === props.aktiv ? 'zeile active' : 'zeile'}
+                tabIndex={0}
+                onClick={() => props.onWahl(z.wert)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    props.onWahl(z.wert);
+                  }
+                }}
+              >
+                {z.zellen.map((c, j) => (
+                  <td key={j} className={props.spalten[j]?.num ? 'num' : undefined}>
+                    {c}
+                    {j === 0 && z.ueblich && <span className="ueblich" title="häufig verwendet"> ★</span>}
+                  </td>
+                ))}
+                {n > props.spalten.length && <td className="eignung">{z.eignung}</td>}
+              </tr>,
+            ])}
+          </tbody>
+        </table>
+      </div>
+      {props.hinweis && <p className="hint">{props.hinweis}</p>}
+      {props.quelle && <p className="pick-source">{props.quelle}</p>}
+    </div>
   );
 }

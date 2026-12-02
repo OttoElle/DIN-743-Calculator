@@ -13,6 +13,7 @@ import { kerbLabel, VERLAEUFE } from './labels';
 import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, Field, NumberField, SelectField, StandardLeiste } from './ui';
+import { WellenWerkstoffTabelle } from './werkstoffWahl';
 import { Bereiche, Kopf } from './bereiche';
 
 const NACHWEISART_KURZ = { dauer: 'Dauerfestigkeit', zeit: 'Zeitfestigkeit', kollektiv: 'Lastkollektiv' } as const;
@@ -91,6 +92,15 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           <Field
             label="Werkstoff"
             standard={std('werkstoffName', p.werkstoffName)}
+            tabelle={(schliessen) => (
+              <WellenWerkstoffTabelle
+                aktiv={p.werkstoffName}
+                onWahl={(werkstoffName) => {
+                  set({ werkstoffName });
+                  schliessen();
+                }}
+              />
+            )}
             hint={<Hilfe was="Wellenwerkstoff mit Mindestfestigkeiten nach DIN 743-3." woher="Aufgabenstellung oder Zeichnung. Üblich sind C45 oder 42CrMo4 (vergütet) und 16MnCr5 (einsatzgehärtet). Fehlt er, „Eigener Werkstoff“ mit Werten aus dem Werkstoffblatt." wofuer="Festigkeitswerte für den Nachweis, Streckgrenze auch für Passfeder und Pressverband." />}
           >
             {(id) => (

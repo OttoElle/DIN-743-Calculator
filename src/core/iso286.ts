@@ -92,3 +92,23 @@ export function feldZerlegen(kz: string): { abmass: string; grad: number } | und
 export function passung(bohrung: Toleranzfeld, welle: Toleranzfeld): { Ug: number; Uk: number } {
   return { Ug: welle.oben - bohrung.unten, Uk: welle.unten - bohrung.oben };
 }
+
+/**
+ * ISO-Passungen (Einheitsbohrung), deren Übermaße in ein Fenster [Ukerf, Ugzul] passen. Üblich sind Bohrung und Welle
+ * mit benachbarten Graden (H6/5, H7/6, H8/7); sortiert nach Bevorzugung und Abstand zu den Grenzen.
+ */
+export function passungenImFenster(d: number, Ukerf: number, Ugzul: number): { text: string; bohrungGrad: number; wellenfeld: string; Ug: number; Uk: number; reserve: number }[] {
+  const out: { text: string; bohrungGrad: number; wellenfeld: string; Ug: number; Uk: number; reserve: number }[] = [];
+  for (const [bg, wg] of [[7, 6], [6, 5], [8, 7]] as const) {
+    const b = bohrungH(bg, d);
+    if (!b) continue;
+    for (const a of WELLEN_ABMASSE.slice(WELLEN_ABMASSE.indexOf('k'))) {
+      const w = wellenfeld(a, wg, d);
+      if (!w) continue;
+      const { Ug, Uk } = passung(b, w);
+      if (Uk >= Ukerf && Ug <= Ugzul) out.push({ text: `H${bg}/${a}${wg}`, bohrungGrad: bg, wellenfeld: `${a}${wg}`, Ug, Uk, reserve: Math.min(Uk - Ukerf, Ugzul - Ug) });
+    }
+  }
+  // H7/x6 zuerst (übliche Werkstattpaarung), sonst nach Reserve
+  return out.sort((u, v) => (u.bohrungGrad === 7 ? 0 : 1) - (v.bohrungGrad === 7 ? 0 : 1) || v.reserve - u.reserve);
+}

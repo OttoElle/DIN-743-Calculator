@@ -7,6 +7,11 @@ import {
   DIN5480_MODULN,
   FUEGETEMPERATUREN,
   HAFTBEIWERTE,
+  keilwelleFuer,
+  passungenImFenster,
+  uebermassFenster,
+  type PressverbandEingabe,
+  zahnwelle,
   IT_GRADE,
   PF_GRUPPE_NAME,
   PV_WERKSTOFFE,
@@ -24,11 +29,13 @@ import { Icon } from './Icons';
 import { uid, type Projekt } from './model';
 import { kopiereStandard, markierer, type StandardMarke } from './standard';
 import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, ZeilenWahl, type Wertetabelle } from './ui';
 import { KA_TABELLE } from './tabellen';
 import { Befunde } from './befund';
 import { verbindungBefunde } from './verbindungBefund';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { NabenWerkstoffTabelle } from './werkstoffWahl';
+import { KeilwellenTabelle, ZahnwellenTabelle } from './profilWahl';
 import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
@@ -54,7 +61,22 @@ function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfW
         options={gruppen.map((g) => ({ value: g, label: PF_GRUPPE_NAME[g] }))}
         onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS })}
       />
-      <Field label="Bezeichnung" optional>{(id) => <input id={id} value={w.name} onChange={(e) => props.onChange({ ...w, name: e.target.value })} />}</Field>
+      <Field
+        label="Bezeichnung"
+        optional
+        tabelle={(schliessen) => (
+          <NabenWerkstoffTabelle
+            teil={props.teil}
+            aktiv={w.name}
+            onWahl={(n) => {
+              props.onChange({ ...w, name: n.name, gruppe: n.gruppe, R: n.R, fS: stuetzfaktoren(props.teil, n.gruppe)?.fS[0] ?? w.fS });
+              schliessen();
+            }}
+          />
+        )}
+      >
+        {(id) => <input id={id} value={w.name} onChange={(e) => props.onChange({ ...w, name: e.target.value })} />}
+      </Field>
       <NumberField
         label={w.gruppe === 'gjl' ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>e</sub></>}
         unit="N/mm²"
@@ -316,7 +338,7 @@ function VerbindungKarte(props: {
             <li className="warn">
               {v.art === 'passfeder'
                 ? 'Auch mit einer Länge von 2·d reicht eine Passfeder nicht. Zwei Passfedern, ein größerer Durchmesser oder eine andere Verbindung helfen.'
-                : 'Über die Länge allein lässt sich der Nachweis nicht erfüllen (bis 2·d).'}
+                : 'Auch eine Länge von 2·d reicht mit dieser Passung nicht. Unter „Passung und Oberflächen“ stehen das nötige Übermaß und passende Passungen.'}
             </li>
           ) : null}
         </ul>
@@ -402,7 +424,7 @@ function VerbindungKarte(props: {
         <VStd.Provider value={std}>
           {v.art === 'passfeder' && <PassfederTeil v={v} e={e} set={set} />}
           {v.art === 'pressverband' && <PressverbandTeil v={v} d={d} e={e} set={set} />}
-          {v.art === 'profil' && <ProfilTeil v={v} e={e} set={set} />}
+          {v.art === 'profil' && <ProfilTeil v={v} d={d} dFrei={!el} e={e} set={set} />}
         </VStd.Provider>
         </Bereiche>)}
       </div>
@@ -500,6 +522,50 @@ const PRESSFELDER = ['n6', 'p6', 'r5', 'r6', 's5', 's6', 's7', 't6', 'u6', 'u7',
 
 const ZUSTAND = { elastisch: 'elastisch', 'elastisch-plastisch': 'elastisch-plastisch', vollplastisch: 'vollplastisch', spiel: 'kein Übermaß' };
 
+/** Übermaßfenster des Pressverbands und ISO-Passungen, die hineinpassen */
+function UebermassVorschlag(props: { x: PressverbandEingabe; d: number; aktiv?: string; onWahl: (bohrungGrad: number, wellenfeld: string) => void }) {
+  const f = uebermassFenster(props.x);
+  const vorschlaege = f.Ukerf <= f.Ugzul ? passungenImFenster(props.d, f.Ukerf, f.Ugzul).slice(0, 8) : [];
+  const grenzeFuegen = f.UgFuegen < f.UgFest;
+  return (
+    <div className="uebermass">
+      <p className="uebermass-fenster">
+        Nötiges Mindestübermaß <b>U<sub>k</sub> ≥ {fmt(Math.max(0, f.Ukerf), 0)} µm</b>, zulässiges Höchstübermaß <b>U<sub>g</sub> ≤ {fmt(f.Ugzul, 0)} µm</b>
+        {grenzeFuegen ? ' (begrenzt durch die Fügetemperatur)' : ' (Nabe und Welle elastisch)'}.
+      </p>
+      {f.Ukerf > f.Ugzul ? (
+        <Befunde
+          befunde={[
+            {
+              titel: <>Kein Übermaß erfüllt beide Bedingungen</>,
+              vergleich: <>nötig U<sub>k</sub> ≥ {fmt(f.Ukerf, 0)} µm &gt; zulässig U<sub>g</sub> ≤ {fmt(f.Ugzul, 0)} µm</>,
+              ursachen: [<>Zum Übertragen braucht die Fuge p ≥ {fmt(f.pmin, 0)} N/mm², die Bauteile vertragen elastisch nur p ≤ {fmt(f.pmax, 0)} N/mm².</>],
+              hilfen: [<>Längere Fuge oder größerer Fugendurchmesser (senkt den nötigen Fugendruck).</>, <>Größerer Nabenaußendurchmesser oder festerer Nabenwerkstoff (erhöht den zulässigen Fugendruck).</>, <>Höherer Haftbeiwert, z. B. Schrumpfverband entfettet.</>, <>Elastisch-plastische Auslegung zulassen.</>],
+            },
+          ]}
+        />
+      ) : vorschlaege.length ? (
+        <ZeilenWahl
+          titel="Passende ISO-Passungen (Einheitsbohrung)"
+          quelle="ISO 286-1; die Übermaße enthalten noch die Glättung. Klick übernimmt die Passung."
+          spalten={[{ label: 'Passung' }, { label: <>U<sub>k</sub> in µm</>, num: true }, { label: <>U<sub>g</sub> in µm</>, num: true }, { label: 'Reserve in µm', num: true }]}
+          aktiv={props.aktiv}
+          onWahl={(w) => props.onWahl(w.bohrungGrad, w.wellenfeld)}
+          zeilen={vorschlaege.map((w, i) => ({
+            key: w.text,
+            zellen: [w.text, fmt(w.Uk, 0), fmt(w.Ug, 0), fmt(w.reserve, 0)],
+            eignung: w.bohrungGrad === 7 ? 'übliche Werkstattgenauigkeit' : w.bohrungGrad === 6 ? 'feinere Fertigung (Schleifen)' : 'gröbere Fertigung',
+            ueblich: i === 0,
+            wert: w,
+          }))}
+        />
+      ) : (
+        <p className="hint">Keine Normpassung H6/5, H7/6 oder H8/7 passt in dieses Fenster; eigene Übermaße eintragen oder die Auslegung ändern.</p>
+      )}
+    </div>
+  );
+}
+
 function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
   const pv = v.pv;
   const std = useContext(VStd);
@@ -546,6 +612,8 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
         <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} optional unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
       </div>
 
+      {x && <UebermassVorschlag x={x} d={d} aktiv={pv.passung === 'iso' ? `H${pv.bohrungGrad}/${pv.wellenfeld}` : undefined} onWahl={(bohrungGrad, wellenfeld) => setP({ passung: 'iso', bohrungGrad, wellenfeld })} />}
+
       <Kopf titel="Werkstoffe und Sicherheiten" />
       <div className="grid three">
         <SelectField
@@ -555,7 +623,21 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
           onChange={(nabeArt) => setP({ nabeArt, nu: nabeArt.startsWith('gj') ? 0.1 : pv.nu, tAzul: nabeArt === 'stahl' ? pv.tAzul : 350 })}
           hint={<Hilfe woher="Zeichnung des Rads." wofuer="E-Modul, Querdehnzahl und Ausdehnungskoeffizient (DIN 7190-1). Die Welle ist aus Stahl." />}
         />
-        <Field label="Bezeichnung" optional>{(id) => <input id={id} value={pv.nabeName} onChange={(ev) => setP({ nabeName: ev.target.value })} />}</Field>
+        <Field
+          label="Bezeichnung"
+          optional
+          tabelle={(schliessen) => (
+            <NabenWerkstoffTabelle
+              aktiv={pv.nabeName}
+              onWahl={(n) => {
+                setP({ nabeName: n.name, nabeArt: n.pv, nabeRe: n.R, nu: n.pv.startsWith('gj') ? 0.1 : pv.nu, tAzul: n.pv === 'stahl' ? pv.tAzul : 350 });
+                schliessen();
+              }}
+            />
+          )}
+        >
+          {(id) => <input id={id} value={pv.nabeName} onChange={(ev) => setP({ nabeName: ev.target.value })} />}
+        </Field>
         <NumberField
           label={sproede ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>eL</sub></>}
           unit="N/mm²"
@@ -694,7 +776,7 @@ export function pressverbandItems(e: VerbindungsErgebnis): Derived[] {
   return items;
 }
 
-function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
+function ProfilTeil({ v, d, dFrei, e, set }: { v: PassfederVerbindung; d: number; dFrei: boolean; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
   const pw = v.pw;
   const std = useContext(VStd);
   const setW = (patch: Partial<PwDaten>) => set({ pw: { ...pw, ...patch } });
@@ -722,15 +804,57 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
               { value: 'mittel', label: 'mittlere Reihe' },
             ]}
             onChange={(reihe) => setW({ reihe })}
+            tabelle={(schliessen) => (
+              <KeilwellenTabelle
+                d={d}
+                aktiv={keilwelleFuer(pw.reihe, d)}
+                onWahl={(k) => {
+                  set({ pw: { ...pw, reihe: k.reihe }, ...(dFrei ? { d: k.D } : {}) });
+                  schliessen();
+                }}
+              />
+            )}
             hint={<Hilfe woher="Leichte Reihe für feste Naben, mittlere für verschiebbare oder stark belastete." wofuer="Gewählt wird das größte Profil, dessen Außendurchmesser höchstens dem Wellendurchmesser entspricht." />}
           />
         ) : (
           <>
-            <SelectField label="Modul m" value={pw.m} options={DIN5480_MODULN.map((m) => ({ value: m, label: `${fmt(m)} mm` }))} onChange={(m) => setW({ m, z: 0 })} hint={<Hilfe woher="Kleine Moduln sind günstiger; angestrebt etwa 30 Zähne, nicht unter 13 (Roloff/Matek)." wofuer="Zähnezahl und Profilhöhe." />} />
-            <NumberField label="Zähnezahl z" value={pw.z} min={0} onChange={(z) => setW({ z: Math.round(z) })} hint={<Hilfe was="0: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung abgleichen." />} />
+            <SelectField
+              label="Modul m"
+              value={pw.m}
+              options={DIN5480_MODULN.map((m) => ({ value: m, label: `${fmt(m)} mm` }))}
+              onChange={(m) => setW({ m, z: 0 })}
+              tabelle={(schliessen) => (
+                <ZahnwellenTabelle
+                  dB={d}
+                  aktiv={pw.m}
+                  onWahl={(m) => {
+                    setW({ m, z: 0 });
+                    schliessen();
+                  }}
+                />
+              )}
+              hint={<Hilfe woher="Tabelle (Knopf TABELLE). Kleine Moduln ergeben mehr Zähne und eine feinere Teilung; Bezugsdurchmesser und Modul legen die Zähnezahl fest (DIN 5480-2)." wofuer="Zähnezahl, Durchmesser und tragende Zahnhöhe." />}
+            />
+            <Field label="Zähnezahl z" hint={<Hilfe was="Ergibt sich aus Bezugsdurchmesser und Modul: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung mit der Normtabelle abgleichen." />}>
+              {(id) => <input id={id} readOnly value={`${zahnwelle(d, pw.m).z} (berechnet)`} title={`aus dB = ${fmt(d)} mm und m = ${fmt(pw.m)} mm`} />}
+            </Field>
           </>
         )}
-        <Field label="Nabenwerkstoff" optional>{(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}</Field>
+        <Field
+          label="Nabenwerkstoff"
+          optional
+          tabelle={(schliessen) => (
+            <NabenWerkstoffTabelle
+              aktiv={v.nabe.name}
+              onWahl={(n) => {
+                set({ nabe: { ...v.nabe, name: n.name, gruppe: n.gruppe, R: n.R } });
+                schliessen();
+              }}
+            />
+          )}
+        >
+          {(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}
+        </Field>
         <NumberField label={<>Streckgrenze Nabe R<sub>e</sub></>} unit="N/mm²" value={v.nabe.R} min={0} onChange={(R) => set({ nabe: { ...v.nabe, R } })} standard={std('nabe.R', v.nabe.R)} hint="Bei GJL die Zugfestigkeit Rm eintragen. Die Welle nimmt die Streckgrenze aus den Grunddaten; maßgebend ist der schwächere Werkstoff." />
         <NumberField
           label="Sicherheit S"

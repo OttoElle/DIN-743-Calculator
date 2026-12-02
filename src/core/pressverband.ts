@@ -285,3 +285,27 @@ export function pressverband(e: PressverbandEingabe): PressverbandErgebnis {
     hinweise,
   };
 }
+
+/**
+ * Übermaßfenster (rein elastisch): kleinstes Übermaß, mit dem das Moment sicher übertragen wird, und größtes, das
+ * Nabe und Welle noch elastisch ertragen (und das sich bei Querpressverband mit tAzul fügen lässt). Werte in µm, mit
+ * Glättung. Fliehkraft und elastisch-plastische Reserve bleiben unberücksichtigt.
+ */
+export function uebermassFenster(e: PressverbandEingabe): { Ukerf: number; Ugzul: number; UgFest: number; UgFuegen: number; pmin: number; pmax: number } {
+  const QA = e.DF / e.DaA;
+  const QI = e.DiI / e.DF;
+  const K = hilfsgroesseK(e.nabe, e.welle, QA, QI);
+  const glaettung = 0.4 * (e.RzA + e.RzI);
+  const A = Math.PI * e.DF * e.lF;
+  const last = (T: number) => Math.hypot((2000 * T) / e.DF, e.Fax);
+  const pmin = Math.max(e.Sr * last(e.Teq), last(e.Tmax)) / (A * e.nu);
+  const pzulA = ((1 - QA ** 2) / (W3 * e.SPA)) * e.nabe.Re;
+  const pzulI = QI > 0 ? ((1 - QI ** 2) / (W3 * e.SPI)) * e.welle.Re : (2 * e.welle.Re) / (W3 * e.SPI);
+  const pmax = Math.min(pzulA, pzulI);
+  const U = (p: number) => ((p * K) / e.nabe.E) * e.DF * 1000 + glaettung;
+  const UgFest = U(pmax);
+  // Fügen durch Erwärmen der Nabe: größtes fügbares Übermaß, Gl. wie in pressverband()
+  const alphaI = e.tI < e.tR ? e.welle.alphaK : e.welle.alphaW;
+  const UgFuegen = e.fuegeart === 'quer' ? (e.DF * (e.nabe.alphaW * (e.tAzul - e.tR) - alphaI * (e.tI - e.tR)) - 0.001 * e.DF) * 1000 : Infinity;
+  return { Ukerf: U(pmin), Ugzul: Math.min(UgFest, UgFuegen), UgFest, UgFuegen, pmin, pmax };
+}
