@@ -82,10 +82,17 @@ export interface Wertetabelle {
   hinweis?: string;
 }
 
+/** zuletzt angeklickte Zelle je Tabelle (gilt für die Sitzung) */
+const GEWAEHLT = new Map<string, string>();
+
 /** Tabelle, in der man den passenden Wert anklickt (bei Bereichen wird der untere, sichere Wert übernommen) */
 function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; onWahl: (v: number) => void }) {
   const t = props.tabelle;
   const wahl = (v: TabWert) => (Array.isArray(v) ? v[0] : v);
+  // Mehrere Zellen können denselben Wert haben: markiert wird die zuletzt angeklickte, sonst nur die erste passende
+  const zellen = t.zeilen.flatMap((z, zi) => z.werte.map((v, si) => ({ key: `${zi}:${si}`, v }))).filter((c) => c.v !== null && wahl(c.v) === props.wert);
+  const gemerkt = GEWAEHLT.get(t.titel);
+  const aktiv = zellen.find((c) => c.key === gemerkt)?.key ?? zellen[0]?.key;
   return (
     <div className="pick-table">
       <div className="pick-title">{t.titel}</div>
@@ -103,7 +110,7 @@ function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; 
             </tr>
           </thead>
           <tbody>
-            {t.zeilen.map((z) => (
+            {t.zeilen.map((z, zi) => (
               <tr key={z.label}>
                 <th scope="row">
                   {z.label}
@@ -114,7 +121,14 @@ function TabellenWahl(props: { tabelle: Wertetabelle; wert: number | undefined; 
                     {v === null ? (
                       '–'
                     ) : (
-                      <button type="button" className={props.wert === wahl(v) ? 'pick-cell active' : 'pick-cell'} onClick={() => props.onWahl(wahl(v))}>
+                      <button
+                        type="button"
+                        className={aktiv === `${zi}:${i}` ? 'pick-cell active' : 'pick-cell'}
+                        onClick={() => {
+                          GEWAEHLT.set(t.titel, `${zi}:${i}`);
+                          props.onWahl(wahl(v));
+                        }}
+                      >
                         {Array.isArray(v) ? `${fmt(v[0])} … ${fmt(v[1])}` : fmt(v, 2)}
                       </button>
                     )}
