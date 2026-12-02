@@ -30,9 +30,9 @@ import { WellenUmriss } from './WellenUmriss';
 export type Modul = 'welle' | 'entwurf' | 'gestaltung' | 'nachweis' | 'lager' | 'verbindungen';
 
 export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boolean; zweck?: string }[] = [
-  { key: 'welle', titel: 'Welle', icon: 'welle' },
+  { key: 'welle', titel: 'Grunddaten', icon: 'welle' },
   { key: 'entwurf', titel: 'Entwurf', icon: 'entwurf', optional: true, zweck: 'Lager und Lasten eintragen, Schnittgrößen und Mindestdurchmesser d′ erhalten' },
-  { key: 'lager', titel: 'Lager', icon: 'lager', optional: true, zweck: 'Lebensdauer und statische Sicherheit der Wälzlager' },
+  { key: 'lager', titel: 'Lagerung', icon: 'lager', optional: true, zweck: 'Lebensdauer und statische Sicherheit der Wälzlager' },
   { key: 'verbindungen', titel: 'Welle-Nabe-Verbindungen', icon: 'verbindung', optional: true, zweck: 'Passfeder, Pressverband oder Profilwelle auslegen' },
   { key: 'gestaltung', titel: 'Gestaltung', icon: 'gestaltung', optional: true, zweck: 'Wellenkontur festlegen; die Kerbstellen für den Nachweis entstehen daraus' },
   { key: 'nachweis', titel: 'Nachweis', icon: 'nachweis' },

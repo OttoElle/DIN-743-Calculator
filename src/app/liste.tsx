@@ -1,0 +1,73 @@
+import { Icon } from './Icons';
+
+/** Element i um d Plätze verschieben */
+export function verschiebe<T>(liste: T[], i: number, d: -1 | 1): T[] {
+  const j = i + d;
+  if (j < 0 || j >= liste.length) return liste;
+  const neu = [...liste];
+  [neu[i], neu[j]] = [neu[j], neu[i]];
+  return neu;
+}
+
+/** Kopie von Element i direkt dahinter einfügen */
+export function fuegeEin<T>(liste: T[], i: number, neu: T): T[] {
+  return [...liste.slice(0, i + 1), neu, ...liste.slice(i + 1)];
+}
+
+/** Name einer Kopie: „Zahnrad 1“ → „Zahnrad 1 (Kopie)“ */
+export const kopieName = (name: string) => (/\(Kopie\)$/.test(name) ? name : `${name} (Kopie)`);
+
+/**
+ * Werkzeuge eines Listenelements, in allen Modulen gleich und in gleicher Reihenfolge: verschieben, einfügen,
+ * duplizieren, einklappen, löschen. Nicht übergebene Werkzeuge entfallen.
+ */
+export function ListenWerkzeug(props: {
+  /** Bezeichnung für Tooltips, z. B. „Last“ oder „Abschnitt“ */
+  was: string;
+  i: number;
+  n: number;
+  /** Abschnitte der Welle liegen nebeneinander (links/rechts), andere Listen untereinander */
+  waagrecht?: boolean;
+  onVerschieben?: (d: -1 | 1) => void;
+  onEinfuegen?: () => void;
+  onDuplizieren?: () => void;
+  zu?: boolean;
+  onEinklappen?: () => void;
+  onLoeschen?: () => void;
+}) {
+  const { was, i, n } = props;
+  return (
+    <span className="listen-werkzeug">
+      {props.onVerschieben && (
+        <>
+          <button type="button" onClick={() => props.onVerschieben!(-1)} disabled={i === 0} title={`${was} nach ${props.waagrecht ? 'links' : 'oben'}`}>
+            <Icon name={props.waagrecht ? 'left' : 'up'} />
+          </button>
+          <button type="button" onClick={() => props.onVerschieben!(1)} disabled={i >= n - 1} title={`${was} nach ${props.waagrecht ? 'rechts' : 'unten'}`}>
+            <Icon name={props.waagrecht ? 'right' : 'down'} />
+          </button>
+        </>
+      )}
+      {props.onEinfuegen && (
+        <button type="button" onClick={props.onEinfuegen} title={`Neuen ${was} dahinter einfügen`}>
+          <Icon name="plus" />
+        </button>
+      )}
+      {props.onDuplizieren && (
+        <button type="button" onClick={props.onDuplizieren} title={`${was} duplizieren`}>
+          <Icon name="copy" />
+        </button>
+      )}
+      {props.onEinklappen && (
+        <button type="button" className={props.zu ? 'klapp zu' : 'klapp'} onClick={props.onEinklappen} aria-expanded={!props.zu} title={props.zu ? 'Aufklappen' : 'Einklappen'}>
+          <Icon name="right" />
+        </button>
+      )}
+      {props.onLoeschen && (
+        <button type="button" className="danger" onClick={props.onLoeschen} title={`${was} löschen`}>
+          <Icon name="trash" />
+        </button>
+      )}
+    </span>
+  );
+}

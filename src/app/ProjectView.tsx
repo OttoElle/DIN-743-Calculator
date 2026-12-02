@@ -13,6 +13,9 @@ import { kerbLabel, VERLAEUFE } from './labels';
 import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, Field, NumberField, SelectField, StandardLeiste } from './ui';
+import { Bereiche, Kopf } from './bereiche';
+
+const NACHWEISART_KURZ = { dauer: 'Dauerfestigkeit', zeit: 'Zeitfestigkeit', kollektiv: 'Lastkollektiv' } as const;
 import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
@@ -33,12 +36,13 @@ function welleSichtbar(p: Projekt, k: string): boolean {
 /** Allgemeine Daten der Welle: Bauteil, Werkstoff, Wärmebehandlung, Oberfläche */
 export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
   const w = werkstoff(p);
-  const std = markierer(p.standard, (standard) => set({ standard }));
+  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
   const ew = p.eigenerWerkstoff;
   return (
     <section className="card">
-            <StandardLeiste std={p.standard} obj={p} passt={(k) => welleSichtbar(p, k)} setze={(standard) => set({ standard })} />
-            <h3>Bauteil</h3>
+      <Bereiche schluessel="grunddaten">
+            <StandardLeiste std={p.standard} obj={p} passt={(k) => welleSichtbar(p, k)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
+            <Kopf titel="Bauteil" info={`${p.art === 'welle' ? 'Welle' : 'Achse'} · Smin ${fmtS(p.Smin)}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
             <div className="grid">
               <div className="field">
                 <label htmlFor="pname">Bezeichnung</label>
@@ -74,6 +78,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           />
           <NumberField
             label="Drehzahl n"
+            optional
             unit="1/min"
             value={p.drehzahl}
             min={0}
@@ -81,7 +86,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             hint={<Hilfe was="Betriebsdrehzahl dieser Welle." woher="Aufgabenstellung; bei Zwischenwellen über die Übersetzung aus der Antriebsdrehzahl." wofuer="Lagerlebensdauer, Dichtungen und Umrechnung von Stunden in Lastspiele (Teil 4)." />}
           />
         </div>
-            <h3>Werkstoff und Wärmebehandlung</h3>
+            <Kopf titel="Werkstoff und Wärmebehandlung" info={`${p.werkstoffName === 'eigener' ? p.eigenerWerkstoff.name || 'eigener Werkstoff' : p.werkstoffName} · deff ${fmt(p.deff)} mm`} />
         <div className="grid">
           <Field
             label="Werkstoff"
@@ -184,7 +189,9 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           </div>
         </div>
       <DerivedBar items={werkstoffItems(w, p.deff)} />
+      <Kopf titel="Ermüdung" info={NACHWEISART_KURZ[p.betrieb?.art ?? 'dauer']} />
       <BetriebAbschnitt p={p} set={set} />
+      </Bereiche>
     </section>
   );
 }

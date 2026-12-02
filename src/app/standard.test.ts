@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { beispielProjekt, entwurfAnlegen, lastStandard, migriereProjekt, neuerQuerschnitt, neuesProjekt, pflegeStandard, querschnittAusKerbstelle, gestaltungKerbstellen, type Projekt } from './model';
-import { bereinigeStandard, istStandard, lies, offeneStandardKeys } from './standard';
+import { bereinigeStandard, geaenderteStandardKeys, istStandard, lies, markierer, offeneStandardKeys, schreibe, zuruecksetzen } from './standard';
 
 describe('Standardwerte', () => {
   it('liest Pfade mit Listenkennung', () => {
@@ -80,7 +80,7 @@ describe('Standardwerte', () => {
     const alt = { n: { r: 2 } };
     const neu = { n: { r: 0.2 } };
     expect(bereinigeStandard({ 'n.r': 2 }, { 'n.r': 0.2 }, alt, neu)).toEqual({ 'n.r': 0.2 });
-    expect(bereinigeStandard({ 'n.r': 2 }, { 'n.r': 2 }, alt, neu)).toEqual({});
+    expect(bereinigeStandard({ 'n.r': 2 }, { 'n.r': 2 }, alt, neu)).toEqual({ '~n.r': 2 });
   });
 });
 
@@ -90,5 +90,19 @@ describe('offeneStandardKeys', () => {
     const std = { a: 1, 'b.c': 5, 'l#x.w': 3 };
     expect(offeneStandardKeys(std, obj)).toEqual(['a', 'l#x.w']);
     expect(offeneStandardKeys(std, obj, (k) => k.startsWith('l#'))).toEqual(['l#x.w']);
+  });
+
+  it('geänderter Wert lässt sich auf den Standardwert zurücksetzen', () => {
+    const alt = { liste: [{ id: 'a', r: 2 }], k: 1 };
+    const neu = schreibe(alt, 'liste#a.r', 3);
+    expect(neu.liste[0].r).toBe(3);
+    expect(alt.liste[0].r).toBe(2);
+    const std = bereinigeStandard({ 'liste#a.r': 2, k: 1 }, { 'liste#a.r': 2, k: 1 }, alt, neu)!;
+    expect(offeneStandardKeys(std, neu)).toEqual(['k']);
+    expect(geaenderteStandardKeys(std, neu)).toEqual(['liste#a.r']);
+    expect(markierer(neu, std, () => {})('liste#a.r', 3).zurueck?.text).toBe('2');
+    const patch = zuruecksetzen(neu, std, ['liste#a.r']);
+    expect((patch.liste as { r: number }[])[0].r).toBe(2);
+    expect(istStandard(patch.standard as Record<string, unknown>, 'liste#a.r', 2)).toBe(true);
   });
 });

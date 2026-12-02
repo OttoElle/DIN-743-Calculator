@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt } from './format';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
 import { InfoButton, useInfo } from './help';
-import { offeneStandardKeys, ohne, type StandardMarke, type Standardwerte } from './standard';
+import { geaenderteStandardKeys, offeneStandardKeys, ohne, zuruecksetzen, type StandardMarke, type Standardwerte } from './standard';
 
 /** Kennzeichnung eines noch nicht geprüften Standardwerts; ein Klick übernimmt den Wert bewusst */
 export function StandardTag({ marke }: { marke?: StandardMarke }) {
@@ -14,18 +14,54 @@ export function StandardTag({ marke }: { marke?: StandardMarke }) {
   );
 }
 
-/** Hinweis über einem Abschnitt mit ungeprüften Standardwerten; übernimmt auf Wunsch alle auf einmal */
-export function StandardLeiste(props: { std: Standardwerte | undefined; obj: unknown; passt?: (key: string) => boolean; setze: (std: Standardwerte) => void }) {
-  const offen = offeneStandardKeys(props.std, props.obj, props.passt);
-  if (!offen.length) return null;
+/** Schaltfläche ↺ neben dem Feldnamen, wenn der Wert vom Standardwert abweicht */
+export function ZurueckKnopf({ marke }: { marke?: StandardMarke }) {
+  if (!marke?.zurueck) return null;
+  const { text, setze } = marke.zurueck;
   return (
-    <div className="std-leiste">
-      <span>
-        {offen.length === 1 ? 'Ein Standardwert' : `${offen.length} Standardwerte`} (gelb umrandet) noch nicht geprüft.
-      </span>
-      <button type="button" className="link-btn" title="Alle Standardwerte in diesem Abschnitt als geprüft übernehmen" onClick={() => props.setze(ohne(props.std, offen))}>
-        Alle übernehmen
-      </button>
+    <button type="button" className="std-zurueck" title={`Auf den Standardwert${text ? ` (${text})` : ''} zurücksetzen`} aria-label="Auf Standardwert zurücksetzen" onClick={setze}>
+      ↺
+    </button>
+  );
+}
+
+/** Kennzeichnung eines Felds, das leer bleiben darf */
+export const Optional = () => <span className="optional">optional</span>;
+
+/**
+ * Leiste über einem Abschnitt: ungeprüfte Standardwerte übernehmen und geänderte Werte auf den Standard zurücksetzen.
+ * `obj`/`patch` werden für das Zurücksetzen gebraucht; ohne `patch` gibt es nur „Alle übernehmen“.
+ */
+export function StandardLeiste(props: {
+  std: Standardwerte | undefined;
+  obj: object;
+  passt?: (key: string) => boolean;
+  setze: (std: Standardwerte) => void;
+  patch?: (patch: Record<string, unknown>) => void;
+}) {
+  const offen = offeneStandardKeys(props.std, props.obj, props.passt);
+  const geaendert = props.patch ? geaenderteStandardKeys(props.std, props.obj, props.passt) : [];
+  if (!offen.length && !geaendert.length) return null;
+  return (
+    <div className={offen.length ? 'std-leiste' : 'std-leiste ruhig'}>
+      {offen.length > 0 && (
+        <>
+          <span>{offen.length === 1 ? 'Ein Standardwert' : `${offen.length} Standardwerte`} (gelb umrandet) noch nicht geprüft.</span>
+          <button type="button" className="link-btn" title="Alle Standardwerte in diesem Abschnitt als geprüft übernehmen" onClick={() => props.setze(ohne(props.std, offen))}>
+            Alle übernehmen
+          </button>
+        </>
+      )}
+      {geaendert.length > 0 && (
+        <button
+          type="button"
+          className="link-btn std-alle-zurueck"
+          title="Alle geänderten Werte in diesem Abschnitt auf ihren Standardwert zurücksetzen"
+          onClick={() => props.patch!(zuruecksetzen(props.obj, props.std, geaendert))}
+        >
+          ↺ {geaendert.length === 1 ? 'Einen geänderten Wert' : `${geaendert.length} geänderte Werte`} auf Standard zurücksetzen
+        </button>
+      )}
     </div>
   );
 }
@@ -38,6 +74,8 @@ export function Field(props: {
   tabelle?: (schliessen: () => void) => ReactNode;
   /** Markierung, solange der Wert ein ungeprüfter Standardwert ist */
   standard?: StandardMarke;
+  /** darf leer bleiben */
+  optional?: boolean;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
@@ -48,7 +86,9 @@ export function Field(props: {
     <div className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
         <label htmlFor={id}>{props.label}</label>
+        {props.optional && <Optional />}
         {props.hint && <InfoButton open={open} onClick={toggle} />}
+        <ZurueckKnopf marke={props.standard} />
         {props.tabelle && (
           <button type="button" className={tabOffen ? 'table-btn open' : 'table-btn'} aria-expanded={tabOffen} title="Wert aus Tabelle wählen" onClick={() => setTabOffen(!tabOffen)}>
             Tabelle
@@ -168,6 +208,7 @@ export function NumberField(props: {
   /** Auswahltabelle für den Wert */
   tabelle?: Wertetabelle;
   standard?: StandardMarke;
+  optional?: boolean;
 }) {
   const zeige = (v: number | undefined) => (v === undefined ? '' : zeigeZahl(v));
   const [text, setText] = useState(zeige(props.value));
@@ -185,6 +226,7 @@ export function NumberField(props: {
       unit={props.unit}
       hint={props.hint}
       standard={props.standard}
+      optional={props.optional}
       tabelle={
         props.tabelle
           ? (schliessen) => (
@@ -237,9 +279,10 @@ export function SelectField<T extends string | number>(props: {
   onChange: (v: T) => void;
   hint?: ReactNode;
   standard?: StandardMarke;
+  optional?: boolean;
 }) {
   return (
-    <Field label={props.label} hint={props.hint} standard={props.standard}>
+    <Field label={props.label} hint={props.hint} standard={props.standard} optional={props.optional}>
       {(id) => (
         <select
           id={id}
@@ -277,6 +320,7 @@ export function BildWahl<T extends string>(props: {
       <div className="field-label">
         <span className="bild-label">{props.label}</span>
         {props.hint && <InfoButton open={open} onClick={toggle} />}
+        <ZurueckKnopf marke={props.standard} />
         <StandardTag marke={props.standard} />
       </div>
       <div className="bild-wahl" role="radiogroup">
@@ -309,6 +353,7 @@ export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: 
         {props.label}
       </label>
       {props.hint && <InfoButton open={open} onClick={toggle} />}
+      <ZurueckKnopf marke={props.standard} />
       <StandardTag marke={props.standard} />
       {props.hint && open && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
     </span>
@@ -317,4 +362,36 @@ export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: 
 
 export function Badge(props: { ok: boolean; children: ReactNode }) {
   return <span className={props.ok ? 'badge ok' : 'badge fail'}>{props.children}</span>;
+}
+
+/** Meldungen der Rechenkerne, die nur ein leeres Feld bedeuten („… fehlt.“, „… muss größer als 0 sein.“) → Feldname */
+export function fehlendesFeld(meldung: string): string | undefined {
+  const m = /^(?:(.+?): )?(?:(?:Der|Die|Das) )?(.+?) (?:fehlt|fehlen|(?:muss|müssen) größer als 0 sein)\.$/.exec(meldung.trim());
+  if (!m) return undefined;
+  return m[1] ? `${m[1]}: ${m[2]}` : m[2];
+}
+
+/**
+ * Einheitliche Meldungsliste aller Module: leere Pflichtfelder gesammelt in einer Zeile „Noch einzugeben“,
+ * echte Widersprüche (z. B. D kleiner als d) einzeln als Warnung.
+ */
+export function NochEinzugeben(props: { fehlt?: string[]; meldungen?: (string | undefined | false | null)[] }) {
+  const fehlt = [...(props.fehlt ?? [])];
+  const warnungen: string[] = [];
+  for (const m of props.meldungen ?? []) {
+    if (!m) continue;
+    const f = fehlendesFeld(m);
+    if (f) fehlt.push(f);
+    else warnungen.push(m);
+  }
+  const eindeutig = [...new Set(fehlt)];
+  if (!eindeutig.length && !warnungen.length) return null;
+  return (
+    <ul className="notes">
+      {eindeutig.length > 0 && <li className="info noch-einzugeben">Noch einzugeben: {eindeutig.join(' · ')}</li>}
+      {[...new Set(warnungen)].map((w) => (
+        <li key={w} className="warn">{w}</li>
+      ))}
+    </ul>
+  );
 }

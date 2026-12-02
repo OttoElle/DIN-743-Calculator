@@ -11,7 +11,7 @@ import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './
 import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
-import { Checkbox, NumberField, SelectField, StandardLeiste, StandardTag } from './ui';
+import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag } from './ui';
 import { eintraege, gleich, istStandard, lies, markierer, ohne, type StandardMarke } from './standard';
 
 export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
@@ -66,7 +66,7 @@ export function SectionWizard(props: {
     setSchrittRaw(i);
   };
   const set = (patch: Partial<Querschnitt>) => props.onChange({ ...q, ...patch });
-  const std = markierer(q.standard, (standard) => set({ standard }));
+  const std = markierer(q, q.standard, (patch) => set(patch as Partial<Querschnitt>));
   const offenFelder = offeneStandardFelder(p, q);
   const offen = offenFelder.map((f) => f.length);
   const offenSumme = offen.reduce((a, b) => a + b, 0);
@@ -106,11 +106,11 @@ export function SectionWizard(props: {
                 onChange={(e) => props.onChange({ ...q, name: e.target.value, eigenerName: e.target.value.trim() !== '' })}
               />
             </div>
-            <StandardLeiste std={q.standard} obj={q} passt={(k) => offenFelder[0].includes(k)} setze={(standard) => set({ standard })} />
+            <StandardLeiste std={q.standard} obj={q} passt={(k) => offenFelder[0].includes(k)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Querschnitt>)} />
             <GeometrieSchritt p={p} q={q} qw={qw} set={set} std={std} />
           </>
         )}
-        {(schritt === 1 || schritt === 2) && <StandardLeiste std={q.standard} obj={q} passt={(k) => offenFelder[schritt].includes(k)} setze={(standard) => set({ standard })} />}
+        {(schritt === 1 || schritt === 2) && <StandardLeiste std={q.standard} obj={q} passt={(k) => offenFelder[schritt].includes(k)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Querschnitt>)} />}
         {schritt === 1 && <OberflaecheSchritt p={p} q={qw} set={set} std={std} />}
         {schritt === 2 && <BelastungSchritt p={p} q={qw} set={set} std={std} />}
         {schritt === 3 &&
@@ -131,7 +131,7 @@ export function SectionWizard(props: {
               </Collapsible>
             </>
           ) : (
-            <p className="muted">{fehler}</p>
+            <NochEinzugeben meldungen={[fehler]} />
           ))}
 
         {schritt === SCHRITTE.length - 1 && offenSumme > 0 && (
@@ -320,7 +320,7 @@ function GeometrieEigen({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: S
             standard={std('notch.profil', n.profil)}
           />
         )}
-        <NumberField label="Lage x auf der Welle (optional, ab linkem Wellenende)" unit="mm" value={q.x} onChange={(x) => set({ x })} hint={<Hilfe woher="Zeichnung, gemessen vom linken Wellenende wie im Entwurf." wofuer="Lasten aus dem Entwurf an dieser Stelle und Lage in der Skizze." />} />
+        <NumberField label="Lage x auf der Welle" optional unit="mm" value={q.x} onChange={(x) => set({ x })} hint={<Hilfe woher="Zeichnung, gemessen vom linken Wellenende wie im Entwurf." wofuer="Lasten aus dem Entwurf an dieser Stelle und Lage in der Skizze." />} />
       </div>
       <NotchSketch notch={n} d={q.d} />
       </div>
@@ -527,7 +527,7 @@ function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set:
 
 function EntwurfsLastenAnzeige({ p, q }: { p: Projekt; q: Querschnitt }) {
   const r = entwurfsLasten(p, q.x);
-  if ('fehler' in r) return <p className="warn-box">{r.fehler}</p>;
+  if ('fehler' in r) return <NochEinzugeben meldungen={[r.fehler]} />;
   const e = p.entwurf!;
   const zeile = (titel: string, l: LastEingabe, einheit: string) => {
     const v = VERLAEUFE.find((x) => x.v === l.verlauf)?.label ?? l.verlauf;

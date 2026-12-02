@@ -20,7 +20,7 @@ import { Collapsible, Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { betriebFehler, neuerBetrieb, type Projekt } from './model';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
-import { NumberField, SelectField, StandardTag } from './ui';
+import { NochEinzugeben, NumberField, SelectField, StandardTag } from './ui';
 import { markierer, type StandardMarke } from './standard';
 
 const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -41,17 +41,16 @@ export const NACHWEISART: Record<Nachweisart, string> = {
   kollektiv: 'Lastkollektiv (DIN 743-4)',
 };
 
-/** Abschnitt „Ermüdung“ der Wellendaten */
+/** Abschnitt „Ermüdung“ der Grunddaten */
 export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
   const b = p.betrieb ?? neuerBetrieb();
   const setB = (patch: Partial<Betrieb>) => set({ betrieb: { ...b, ...patch } });
   const setP = (patch: Partial<Woehlerparameter>) => setB({ parameter: { ...b.parameter, ...patch } });
   const fehler = betriebFehler({ ...p, betrieb: b });
   const KA = p.entwurf?.KA ?? 1;
-  const std = markierer(p.standard, (standard) => set({ standard }));
+  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
   return (
     <>
-      <h3>Ermüdung</h3>
       <div className="grid">
         <SelectField
           label="Nachweis gegen Ermüdungsbruch"
@@ -91,7 +90,7 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
             )}
           </div>
           <Abweichungen p={b.parameter} art={b.art} />
-          {fehler && <ul className="notes"><li className="warn">{fehler}</li></ul>}
+          <NochEinzugeben meldungen={[fehler]} />
           {!fehler && b.art === 'kollektiv' && KA !== 1 && (
             <ul className="notes"><li className="info">
               Im Entwurf ist K<sub>A</sub> = {fmt(KA)} eingestellt. Ein Lastkollektiv beschreibt den Betrieb bereits; in der Regel ist dann K<sub>A</sub> = 1.

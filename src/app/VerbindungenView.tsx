@@ -21,13 +21,15 @@ import { DerivedBar, type Derived } from './Derived';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import type { Projekt } from './model';
-import { markierer, type StandardMarke } from './standard';
+import { uid, type Projekt } from './model';
+import { kopiereStandard, markierer, type StandardMarke } from './standard';
 import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { KA_TABELLE } from './tabellen';
 import { Befunde } from './befund';
 import { verbindungBefunde } from './verbindungBefund';
+import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
 const LAGE = [
@@ -52,7 +54,7 @@ function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfW
         options={gruppen.map((g) => ({ value: g, label: PF_GRUPPE_NAME[g] }))}
         onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS })}
       />
-      <Field label="Bezeichnung">{(id) => <input id={id} value={w.name} onChange={(e) => props.onChange({ ...w, name: e.target.value })} />}</Field>
+      <Field label="Bezeichnung" optional>{(id) => <input id={id} value={w.name} onChange={(e) => props.onChange({ ...w, name: e.target.value })} />}</Field>
       <NumberField
         label={w.gruppe === 'gjl' ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>e</sub></>}
         unit="N/mm²"
@@ -147,10 +149,15 @@ function VerbindungKarte(props: {
   onChange: (v: PassfederVerbindung) => void;
   onPatch: (patch: Partial<Projekt>) => void;
   onRemove: () => void;
+  i: number;
+  n: number;
+  onVerschieben: (d: -1 | 1) => void;
+  onDuplizieren: () => void;
 }) {
+  const [zu, umschalten] = useEingeklappt(`verbindung:${props.v.id}`);
   const { p, v, el } = props;
   const set = (patch: Partial<PassfederVerbindung>) => props.onChange({ ...v, ...patch });
-  const mark = markierer(p.standard, (standard) => props.onPatch({ standard }));
+  const mark = markierer(p, p.standard, (patch) => props.onPatch(patch as Partial<Projekt>));
   const std = (pfad: string, wert: unknown) => mark(`verbindungen#${v.id}.${pfad}`, wert);
   const e = rechneVerbindung(p, v, el);
   const d = el?.d ?? v.d;
@@ -187,11 +194,10 @@ function VerbindungKarte(props: {
           <h3>{titel}</h3>
           <div className="actions">
             {e.ok !== undefined && <Badge ok={e.ok}>{e.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>}
-            <button className="danger" onClick={props.onRemove} title="Verbindung löschen">
-              <Icon name="trash" />
-            </button>
+            <ListenWerkzeug was="Verbindung" i={props.i} n={props.n} onVerschieben={props.onVerschieben} onDuplizieren={props.onDuplizieren} zu={zu} onEinklappen={umschalten} onLoeschen={props.onRemove} />
           </div>
         </div>
+        {!zu && (<Bereiche schluessel={`v:${v.id}`}>
 
         <StandardLeiste std={p.standard} obj={p} passt={(k) => {
             if (!k.startsWith(`verbindungen#${v.id}.`)) return false;
@@ -201,7 +207,8 @@ function VerbindungKarte(props: {
             if (pfad === 'nabe.R') return v.art !== 'pressverband';
             if (pfad.startsWith('feder.') || ['a0Rel', 'NL', 'fSWelle', 'nabe.fS'].includes(pfad)) return v.art === 'passfeder';
             return true;
-          }} setze={(standard) => props.onPatch({ standard })} />
+          }} setze={(standard) => props.onPatch({ standard })} patch={(x) => props.onPatch(x as Partial<Projekt>)} />
+        <Kopf titel="Art und Maße" info={`${ART_NAME[v.art]} · d = ${fmt(d, 0)} mm`} />
         <BildWahl
           label="Art"
           value={v.art}
@@ -210,7 +217,7 @@ function VerbindungKarte(props: {
           hint={el ? 'Ein Wechsel der Art löst die Verknüpfung mit der Gestaltung; danach kann die neue Art übernommen werden.' : undefined}
         />
         <div className="grid three">
-          <Field label="Name">{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>
+          <Field label="Name" optional>{(id) => <input id={id} value={v.name} onChange={(ev) => set({ name: ev.target.value })} />}</Field>
           {lasten.length > 0 && (
             <SelectField
               label="Sitz an der Last"
@@ -328,7 +335,7 @@ function VerbindungKarte(props: {
           </div>
         )}
 
-        <h3>Belastung</h3>
+        <Kopf titel="Belastung" />
         <div className="grid three">
           {(el || last) && p.entwurf && (
             <SelectField
@@ -380,6 +387,7 @@ function VerbindungKarte(props: {
           {v.art === 'pressverband' && (
             <NumberField
               label={<>Axialkraft F<sub>ax</sub></>}
+              optional
               unit="N"
               value={v.pv.Fax}
               min={0}
@@ -390,22 +398,20 @@ function VerbindungKarte(props: {
         </div>
         {!ausEntwurf && v.art === 'passfeder' && <Checkbox label="Drehmoment wechselt die Richtung (Reversierbetrieb)" checked={v.wechselnd} onChange={(wechselnd) => set({ wechselnd })} />}
 
+        <Kopf ende />
         <VStd.Provider value={std}>
           {v.art === 'passfeder' && <PassfederTeil v={v} e={e} set={set} />}
           {v.art === 'pressverband' && <PressverbandTeil v={v} d={d} e={e} set={set} />}
           {v.art === 'profil' && <ProfilTeil v={v} e={e} set={set} />}
         </VStd.Provider>
+        </Bereiche>)}
       </div>
     </section>
   );
 }
 
 function Fehler({ e }: { e: VerbindungsErgebnis }) {
-  return e.fehler ? (
-    <ul className="notes">
-      <li className="warn">{e.fehler}</li>
-    </ul>
-  ) : null;
+  return <NochEinzugeben meldungen={[e.fehler]} />;
 }
 
 function Hinweise({ liste }: { liste: string[] }) {
@@ -421,8 +427,8 @@ function Hinweise({ liste }: { liste: string[] }) {
 function PassfederTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
   const std = useContext(VStd);
   return (
-    <>
-      <h3>Werkstoffe</h3>
+    <Bereiche schluessel={`v:${v.id}`}>
+      <Kopf titel="Werkstoffe" />
       <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" w={v.nabe} onChange={(nabe) => set({ nabe })} />
       <WerkstoffEingabe titel="Passfederwerkstoff" teil="feder" w={v.feder} onChange={(feder) => set({ feder })} />
       <div className="grid three">
@@ -432,10 +438,10 @@ function PassfederTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsEr
           min={1}
           onChange={(fSWelle) => set({ fSWelle })}
           standard={std('fSWelle', v.fSWelle)}
-          hint={<Hilfe woher={<>DIN 6892, Tabelle B.1: 1,3 bis 1,7. Der Wellenwerkstoff kommt aus den Wellendaten (R<sub>e</sub> = σ<sub>S</sub>).</>} />}
+          hint={<Hilfe woher={<>DIN 6892, Tabelle B.1: 1,3 bis 1,7. Der Wellenwerkstoff kommt aus den Grunddaten (R<sub>e</sub> = σ<sub>S</sub>).</>} />}
         />
       </div>
-      <h3>Ergebnis</h3>
+      <Kopf titel="Ergebnis" />
       <Fehler e={e} />
       {e.r && (
         <>
@@ -445,7 +451,7 @@ function PassfederTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsEr
           <Hinweise liste={e.r.hinweise} />
         </>
       )}
-    </>
+    </Bereiche>
   );
 }
 
@@ -506,8 +512,8 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
   const r = e.pv?.r;
   const x = e.pv?.eingabe;
   return (
-    <>
-      <h3>Passung und Oberflächen</h3>
+    <Bereiche schluessel={`v:${v.id}`}>
+      <Kopf titel="Passung und Oberflächen" />
       <div className="grid three">
         <SelectField
           label="Übermaß"
@@ -537,10 +543,10 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
         )}
         <NumberField label={<>Rautiefe Nabe R<sub>zA</sub></>} unit="µm" value={pv.RzA} min={0} onChange={(RzA) => setP({ RzA })} tabelle={RZ_TABELLE} standard={std('pv.RzA', pv.RzA)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
         <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
-        <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
+        <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} optional unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
       </div>
 
-      <h3>Werkstoffe und Sicherheiten</h3>
+      <Kopf titel="Werkstoffe und Sicherheiten" />
       <div className="grid three">
         <SelectField
           label="Nabenwerkstoff"
@@ -549,7 +555,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
           onChange={(nabeArt) => setP({ nabeArt, nu: nabeArt.startsWith('gj') ? 0.1 : pv.nu, tAzul: nabeArt === 'stahl' ? pv.tAzul : 350 })}
           hint={<Hilfe woher="Zeichnung des Rads." wofuer="E-Modul, Querdehnzahl und Ausdehnungskoeffizient (DIN 7190-1). Die Welle ist aus Stahl." />}
         />
-        <Field label="Bezeichnung">{(id) => <input id={id} value={pv.nabeName} onChange={(ev) => setP({ nabeName: ev.target.value })} />}</Field>
+        <Field label="Bezeichnung" optional>{(id) => <input id={id} value={pv.nabeName} onChange={(ev) => setP({ nabeName: ev.target.value })} />}</Field>
         <NumberField
           label={sproede ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>eL</sub></>}
           unit="N/mm²"
@@ -585,7 +591,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
         onChange={(plastisch) => setP({ plastisch })}
       />
 
-      <h3>Fügen</h3>
+      <Kopf titel="Fügen" />
       <div className="grid three">
         <BildWahl
           label="Fügeart"
@@ -614,7 +620,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
         )}
       </div>
 
-      <h3>Ergebnis</h3>
+      <Kopf titel="Ergebnis" />
       <Fehler e={e} />
       {r && x && (
         <>
@@ -652,7 +658,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
           <Hinweise liste={r.hinweise} />
         </>
       )}
-    </>
+    </Bereiche>
   );
 }
 
@@ -694,8 +700,8 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
   const setW = (patch: Partial<PwDaten>) => set({ pw: { ...pw, ...patch } });
   const r = e.pw?.r;
   return (
-    <>
-      <h3>Profil und Werkstoff</h3>
+    <Bereiche schluessel={`v:${v.id}`}>
+      <Kopf titel="Profil und Werkstoff" />
       <div className="grid three">
         <BildWahl
           label="Profil"
@@ -724,8 +730,8 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
             <NumberField label="Zähnezahl z" value={pw.z} min={0} onChange={(z) => setW({ z: Math.round(z) })} hint={<Hilfe was="0: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung abgleichen." />} />
           </>
         )}
-        <Field label="Nabenwerkstoff">{(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}</Field>
-        <NumberField label={<>Streckgrenze Nabe R<sub>e</sub></>} unit="N/mm²" value={v.nabe.R} min={0} onChange={(R) => set({ nabe: { ...v.nabe, R } })} standard={std('nabe.R', v.nabe.R)} hint="Bei GJL die Zugfestigkeit Rm eintragen. Die Welle nimmt die Streckgrenze aus den Wellendaten; maßgebend ist der schwächere Werkstoff." />
+        <Field label="Nabenwerkstoff" optional>{(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}</Field>
+        <NumberField label={<>Streckgrenze Nabe R<sub>e</sub></>} unit="N/mm²" value={v.nabe.R} min={0} onChange={(R) => set({ nabe: { ...v.nabe, R } })} standard={std('nabe.R', v.nabe.R)} hint="Bei GJL die Zugfestigkeit Rm eintragen. Die Welle nimmt die Streckgrenze aus den Grunddaten; maßgebend ist der schwächere Werkstoff." />
         <NumberField
           label="Sicherheit S"
           value={pw.S}
@@ -737,7 +743,7 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
         />
       </div>
 
-      <h3>Ergebnis</h3>
+      <Kopf titel="Ergebnis" />
       <Fehler e={e} />
       {r && e.pw && (
         <>
@@ -748,7 +754,7 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
           <Hinweise liste={r.hinweise} />
         </>
       )}
-    </>
+    </Bereiche>
   );
 }
 
@@ -804,15 +810,23 @@ export function VerbindungenSeite({ p, set }: { p: Projekt; set: (patch: Partial
           {!liste.length && <p className="hint">Noch keine Verbindung angelegt.{p.entwurf ? ' Am einfachsten an einer Last mit Drehmoment, z. B. am Zahnrad oder an der Kupplung.' : ''}</p>}
         </div>
       </section>
-      {liste.map(({ v, el }) => (
+      {liste.map(({ v, el }, i) => (
         <VerbindungKarte
           key={v.id}
           p={p}
           v={v}
           el={el}
+          i={i}
+          n={liste.length}
           onChange={speichere}
           onPatch={set}
           onRemove={() => set({ verbindungen: gespeichert.filter((x) => x.id !== v.id) })}
+          onVerschieben={(d) => set({ verbindungen: verschiebe(gespeichert, i, d) })}
+          onDuplizieren={() => {
+            // die Kopie ist nicht mit der Gestaltung verknüpft und übernimmt Durchmesser und Länge als eigene Werte
+            const kopie: PassfederVerbindung = { ...structuredClone(v), id: uid(), name: kopieName(v.name), elementId: undefined, d: el?.d ?? v.d, l: el?.l ?? v.l };
+            set({ verbindungen: fuegeEin(gespeichert, i, kopie), standard: { ...p.standard, ...kopiereStandard(p.standard, `verbindungen#${v.id}.`, `verbindungen#${kopie.id}.`) } });
+          }}
         />
       ))}
     </>

@@ -24,8 +24,10 @@ import {
   type Zeitverlauf,
 } from './model';
 import { KA_TABELLE } from './tabellen';
-import { Checkbox, NumberField, SelectField, StandardLeiste } from './ui';
-import { markierer, type StandardMarke } from './standard';
+import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste } from './ui';
+import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
+import { kopiereStandard, markierer, type StandardMarke } from './standard';
 
 const LAST_ART: Record<EntwurfLast['art'], string> = {
   zahnrad: 'Zahnrad',
@@ -101,12 +103,13 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
   const e = p.entwurf!;
   const setE = (patch: Partial<Entwurf>) => set({ entwurf: { ...e, ...patch } });
   const { ergebnis, fehler } = loeseEntwurf(e);
-  const std = markierer(p.standard, (standard) => set({ standard }));
+  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
   const kw = ergebnis ? entwurfKennwerte(p, e, ergebnis) : undefined;
 
   return (
     <section className="card">
         <div className="card-body">
+          <Bereiche schluessel="entwurf">
           <Explain title="Koordinaten und Vorzeichen">
             Alle Lagen x in mm ab dem linken Wellenende. Blickt man von links auf die Welle (in +x-Richtung), zeigt y nach oben
             und z nach rechts. Winkel φ werden von +y nach +z gezählt, also im Uhrzeigersinn. Drehmomente zählen positiv, wenn
@@ -115,8 +118,8 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             vernachlässigt.
           </Explain>
 
-          <StandardLeiste std={p.standard} obj={p} passt={(k) => k.startsWith('entwurf.')} setze={(standard) => set({ standard })} />
-          <h3>Lagerung</h3>
+          <StandardLeiste std={p.standard} obj={p} passt={(k) => k.startsWith('entwurf.')} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
+          <Kopf titel="Lagerung" info={`A bei ${fmt(e.xA)} · B bei ${fmt(e.xB)} mm · Festlager ${e.festlager}`} />
           <div className="grid three">
             <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('entwurf.xA', e.xA)} hint={HILFE_LAGER} />
             <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} standard={std('entwurf.xB', e.xB)} hint={HILFE_LAGER} />
@@ -133,7 +136,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             />
           </div>
 
-          <h3>Lasten</h3>
+          <Kopf titel="Lasten" info={e.lasten.length === 1 ? '1 Last' : `${e.lasten.length} Lasten`} />
           <Explain title="Zeitlicher Verlauf der Lasten">
             Eingegeben wird immer der Höchstwert einer Last. Der zeitliche Verlauf legt fest, wie sie sich über eine Periode
             ändert: statisch bleibt sie konstant, schwellend pendelt sie zwischen 0 und dem Höchstwert, wechselnd zwischen dem
@@ -142,13 +145,20 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             Höchstwert F·r. Abtriebsmoment und Zahnkräfte, die es abstützen, sind dann ebenfalls wechselnd. Dass sich die Welle
             unter raumfesten Querkräften dreht, wird unter „Faktoren“ als Umlaufbiegung berücksichtigt.
           </Explain>
-          {e.lasten.map((l) => (
+          {e.lasten.map((l, i) => (
             <LastZeile
               key={l.id}
               last={l}
+              i={i}
+              n={e.lasten.length}
               std={(k, v) => std(`entwurf.lasten#${l.id}.${k}`, v)}
               onChange={(neu) => setE({ lasten: e.lasten.map((x) => (x.id === l.id ? neu : x)) })}
               onRemove={() => setE({ lasten: e.lasten.filter((x) => x.id !== l.id) })}
+              onVerschieben={(d) => setE({ lasten: verschiebe(e.lasten, i, d) })}
+              onDuplizieren={() => {
+                const kopie = { ...l, id: uid(), name: kopieName(l.name) } as EntwurfLast;
+                set({ entwurf: { ...e, lasten: fuegeEin(e.lasten, i, kopie) }, standard: { ...p.standard, ...kopiereStandard(p.standard, `entwurf.lasten#${l.id}.`, `entwurf.lasten#${kopie.id}.`) } });
+              }}
             />
           ))}
           <div className="actions">
@@ -165,7 +175,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             ))}
           </div>
 
-          <h3>Faktoren</h3>
+          <Kopf titel="Faktoren" info={`KA = ${fmt(e.KA)} · Maximalbelastung ${fmt(e.stossfaktor)} · S für d′ ${fmt(e.SD)}`} />
           <div className="grid">
             <NumberField
               label={<>Anwendungsfaktor K<sub>A</sub></>}
@@ -204,20 +214,21 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             </div>
           </div>
 
-          {fehler && <p className="error">{fehler}</p>}
+          <NochEinzugeben meldungen={[fehler]} />
           {ergebnis && kw && (
             <>
               {ergebnis.hinweise.map((h) => (
                 <p key={h} className="warn-box">{h}</p>
               ))}
-              <h3>Lagerkräfte (Höchstwerte, ohne K<sub>A</sub>)</h3>
+              <Kopf id="lagerkraefte" titel={<>Lagerkräfte (Höchstwerte, ohne K<sub>A</sub>)</>} />
               <Lagerkraefte l={ergebnis} dynamisch={istDynamisch(e)} />
 
-              <h3>Verläufe</h3>
+              <Kopf titel="Verläufe" info={kw ? `Mb,max ${fmt(Math.abs(kw.Mb.v), 0)} Nm · d′max ${fmt(kw.d.v, 1)} mm` : undefined} />
               <Verlaeufe p={p} e={e} l={ergebnis} />
               <DerivedBar items={entwurfItems(p, e, ergebnis, kw)} />
             </>
           )}
+          </Bereiche>
         </div>
     </section>
   );
@@ -277,7 +288,18 @@ const hilfeMoment = (vorzeichen: string) => (
   />
 );
 
-function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; std: (k: string, v: unknown) => StandardMarke; onChange: (l: EntwurfLast) => void; onRemove: () => void }) {
+function LastZeile(props: {
+  last: EntwurfLast;
+  i: number;
+  n: number;
+  std: (k: string, v: unknown) => StandardMarke;
+  onChange: (l: EntwurfLast) => void;
+  onRemove: () => void;
+  onVerschieben: (d: -1 | 1) => void;
+  onDuplizieren: () => void;
+}) {
+  const { last: l, std, onChange, onRemove } = props;
+  const [zu, umschalten] = useEingeklappt(`last:${l.id}`);
   const set = (patch: Partial<EntwurfLast>) => onChange({ ...l, ...patch } as EntwurfLast);
   const zeit = l.zeit ?? 'statisch';
   let felder: ReactNode;
@@ -323,17 +345,17 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
     felder = <NumberField label="Drehmoment T" unit="Nm" value={l.T} onChange={(T) => set({ T })} standard={std('T', l.T)} hint={hilfeMoment('Eingeleitet positiv (Antrieb), abgegeben negativ (Abtrieb).')} />;
   }
   return (
-    <div className="entwurf-last">
+    <div className={zu ? 'entwurf-last zu' : 'entwurf-last'}>
       <div className="entwurf-last-head">
         <span className="badge open">{LAST_ART[l.art]}</span>
         <input className="entwurf-last-name" aria-label="Bezeichnung" value={l.name} onChange={(ev) => set({ name: ev.target.value })} />
         <span className="entwurf-zeit" title={ZEIT_LABEL[zeit]}>
           <Zeitsymbol zeit={zeit} />
         </span>
-        <button className="danger" onClick={onRemove} title="Last entfernen">
-          <Icon name="trash" />
-        </button>
+        {zu && <span className="listen-kurz">{lastKurz(l)}</span>}
+        <ListenWerkzeug was="Last" i={props.i} n={props.n} onVerschieben={props.onVerschieben} onDuplizieren={props.onDuplizieren} zu={zu} onEinklappen={umschalten} onLoeschen={onRemove} />
       </div>
+      {!zu && (<>
       <div className="grid three">
         <NumberField label="Lage x" unit="mm" value={l.x} onChange={(x) => set({ x })} standard={std('x', l.x)} hint={<Hilfe was={l.art === 'zahnrad' ? 'Mitte der Zahnbreite, ab dem linken Wellenende.' : l.art === 'moment' ? 'Mitte der Nabe, die das Moment ein- oder ableitet (Kupplung, Riemenscheibe), ab dem linken Wellenende.' : 'Angriffspunkt der Kraft, ab dem linken Wellenende.'} woher="Getriebeskizze oder Vorentwurf." />} />
         {felder}
@@ -347,8 +369,17 @@ function LastZeile({ last: l, std, onChange, onRemove }: { last: EntwurfLast; st
         />
       </div>
       {info}
+      </>)}
     </div>
   );
+}
+
+/** Kurzbeschreibung einer eingeklappten Last */
+function lastKurz(l: EntwurfLast): string {
+  const x = `x = ${fmt(l.x)} mm`;
+  if (l.art === 'zahnrad') return `${x} · d = ${fmt(l.d)} mm · T = ${fmt(l.T)} Nm`;
+  if (l.art === 'kraft') return `${x} · Fy = ${fmt(l.Fy)} N · Fz = ${fmt(l.Fz)} N${l.Fa ? ` · Fa = ${fmt(l.Fa)} N` : ''}`;
+  return `${x} · T = ${fmt(l.T)} Nm`;
 }
 
 /** ganze Newton ohne „−0“ */

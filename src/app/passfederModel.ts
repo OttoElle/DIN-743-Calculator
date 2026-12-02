@@ -119,7 +119,7 @@ export interface PassfederVerbindung {
   MtRmin: number;
   NW: number;
   NL: number;
-  /** Wellenwerkstoff aus den Wellendaten; nur fS wird hier gewählt */
+  /** Wellenwerkstoff aus den Grunddaten; nur fS wird hier gewählt */
   fSWelle: number;
   nabe: PfWerkstoffEingabe;
   feder: PfWerkstoffEingabe;

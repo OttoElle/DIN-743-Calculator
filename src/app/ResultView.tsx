@@ -224,7 +224,7 @@ function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S
     if (KF < 0.9) hilfen.push(<>Feinere Oberfläche im Kerbgrund, z. B. geschliffen statt gedreht.</>);
     hilfen.push(<>Größerer Durchmesser: die Spannungen sinken mit d³, für S = S<sub>min</sub> etwa um den Faktor {fmt(Math.cbrt(r.Smin / S), 2)}.</>);
     hilfen.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);
-    if (k.KV <= 1) hilfen.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Wellendaten.</>);
+    if (k.KV <= 1) hilfen.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Grunddaten.</>);
     if (t4) hilfen.push(<>Lastspielzahl bzw. Kollektiv mit der Aufgabenstellung abgleichen: Weniger Lastwechsel heben die ertragbare Amplitude.</>);
   } else {
     const l = cols.reduce((b, x) => ((c[x].max ?? 0) / (c[x].FK || Infinity) > (c[b].max ?? 0) / (c[b].FK || Infinity) ? x : b), cols[0]);

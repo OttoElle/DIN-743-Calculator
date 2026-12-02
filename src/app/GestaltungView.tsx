@@ -29,13 +29,15 @@ import {
   type Projekt,
   type Querschnitt,
 } from './model';
-import { Checkbox, NumberField, SelectField } from './ui';
+import { Checkbox, NochEinzugeben, NumberField, SelectField } from './ui';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { verknuepfeMitGestaltung } from './passfederModel';
 import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
 import { Befunde, type Befund } from './befund';
+import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { fuegeEin, kopieName, ListenWerkzeug } from './liste';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -174,6 +176,7 @@ export function GestaltungSeite(props: {
   return (
     <section className="card">
         <div>
+          <Bereiche schluessel="gestaltung">
           <Explain title="So funktioniert die Gestaltung">
             Die Welle wird von links nach rechts aus Abschnitten zusammengesetzt. Jeder Abschnitt hat einen Durchmesser, eine Länge
             und einen Übergang zum rechten Nachbarn. Die Lage x ergibt sich aus den Längen und beginnt am linken Wellenende, so wie im
@@ -185,7 +188,7 @@ export function GestaltungSeite(props: {
           <WellenSkizze p={p} g={g} ks={ks} duenn={duenn} dStrich={dStrich} />
           <Befunde befunde={gestaltungBefunde(p, g, duenn, dStrich)} />
 
-          <h3>Abschnitte von links nach rechts</h3>
+          <Kopf id="aussen" titel="Außenkontur" info={`${g.abschnitte.length} Abschnitte · L = ${fmt(laenge)} mm`} />
           {kontur(g.abschnitte).map((s, i) => (
             <AbschnittZeile
               key={s.abschnitt.id}
@@ -206,6 +209,7 @@ export function GestaltungSeite(props: {
                 [list[i], list[j]] = [list[j], list[i]];
                 setAbschnitte(list);
               }}
+              onDuplizieren={() => setAbschnitte(fuegeEin(g.abschnitte, i, { ...structuredClone(s.abschnitt), id: uid(), name: kopieName(s.abschnitt.name) }))}
               onInsert={() => {
                 const a = s.abschnitt;
                 const neu: Abschnitt = { id: uid(), art: 'zylinder', name: abschnittName('zylinder', g.abschnitte), d: a.d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: a.uebergang.r } };
@@ -232,28 +236,23 @@ export function GestaltungSeite(props: {
             <Icon name="plus" /> {g.abschnitte.length ? 'Abschnitt rechts anfügen' : 'Ersten Abschnitt anlegen'}
           </button>
 
-          <h3>Bohrungen (Hohlwelle)</h3>
+          <Kopf id="innen" titel="Innenkontur" info={g.bohrungen?.links || g.bohrungen?.rechts ? 'Bohrungen' : 'Vollwelle'} />
           <BohrungenEditor g={g} laenge={laenge} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
 
-          {hinweise.some((h) => !h.abschnittId) && (
-            <ul className="notes">
-              {hinweise.filter((h) => !h.abschnittId).map((h) => (
-                <li key={h.text} className="warn">{h.text}</li>
-              ))}
-            </ul>
-          )}
+          <NochEinzugeben meldungen={hinweise.filter((h) => !h.abschnittId).map((h) => h.text)} />
 
-          <h3>Wärmebehandlungsdurchmesser</h3>
+          <Kopf id="deff" titel="Wärmebehandlungsdurchmesser" info={`deff ${fmt(p.deff)} mm`} />
           <Checkbox
             label={<>d<sub>eff</sub> = größter Durchmesser der Gestaltung ({fmt(deffAusGestaltung(g))} mm) für alle Querschnitte verwenden</>}
             checked={p.deffQuelle === 'gestaltung'}
             onChange={(v) => set(v ? { deffQuelle: 'gestaltung', deff: deffAusGestaltung(g) } : { deffQuelle: 'eigen' })}
           />
 
-          <h3>Kerbstellen</h3>
+          <Kopf titel="Kerbstellen" info={`${ks.length} Kerbstellen`} />
           <Kerbstellen p={p} ks={ks} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
 
           <DerivedBar items={gestaltungItems(p, g, ks, duenn)} />
+          </Bereiche>
         </div>
     </section>
   );
@@ -415,6 +414,7 @@ function AbschnittZeile(props: {
   onRemove: () => void;
   onMove: (dir: -1 | 1) => void;
   onInsert: () => void;
+  onDuplizieren: () => void;
   alle: Abschnitt[];
   info?: ReactNode;
   dStrichMax?: number;
@@ -424,6 +424,7 @@ function AbschnittZeile(props: {
   onDrehzahl: (n: number) => void;
 }) {
   const { a } = props;
+  const [zu, umschalten] = useEingeklappt(`abschnitt:${a.id}`);
   const artWechsel = (art: AbschnittArt) => {
     const patch: Partial<Abschnitt> = { art };
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
@@ -438,7 +439,7 @@ function AbschnittZeile(props: {
   const setU = (u: Uebergang) => set({ uebergang: u });
   const setEl = (j: number, e: Element) => set({ elemente: a.elemente.map((x, k) => (k === j ? e : x)) });
   return (
-    <div className={props.duenn ? 'entwurf-last abschnitt duenn' : 'entwurf-last abschnitt'}>
+    <div className={['entwurf-last abschnitt', props.duenn ? 'duenn' : '', zu ? 'zu' : ''].filter(Boolean).join(' ')}>
       <div className="entwurf-last-head">
         <span className="badge open">x = {fmt(props.x0, 1)} … {fmt(props.x0 + a.l, 1)}</span>
         <input className="entwurf-last-name" aria-label="Bezeichnung" value={a.name} onChange={(ev) => set({ name: ev.target.value })} />
@@ -447,13 +448,21 @@ function AbschnittZeile(props: {
         ))}
         {props.duenn && <span className="badge fail">dünner als d′</span>}
         {props.info}
-        <span className="abschnitt-tools">
-          <button onClick={() => props.onMove(-1)} disabled={props.first} title="nach links"><Icon name="left" /></button>
-          <button onClick={() => props.onMove(1)} disabled={props.letzter} title="nach rechts"><Icon name="right" /></button>
-          <button onClick={props.onInsert} title="Abschnitt rechts davon einfügen"><Icon name="plus" /></button>
-          <button className="danger" onClick={props.onRemove} title="Abschnitt entfernen"><Icon name="trash" /></button>
-        </span>
+        {zu && <span className="listen-kurz">{ART_LABEL[a.art]} · d = {fmt(a.d)} mm · l = {fmt(a.l)} mm</span>}
+        <ListenWerkzeug
+          was="Abschnitt"
+          waagrecht
+          i={props.first ? 0 : 1}
+          n={props.letzter ? (props.first ? 1 : 2) : 3}
+          onVerschieben={props.onMove}
+          onEinfuegen={props.onInsert}
+          onDuplizieren={props.onDuplizieren}
+          zu={zu}
+          onEinklappen={umschalten}
+          onLoeschen={props.onRemove}
+        />
       </div>
+      {!zu && (<>
       <div className="grid three">
         <SelectField
           label="Art"
@@ -522,14 +531,9 @@ function AbschnittZeile(props: {
       {a.elemente.map((e, j) => (
         <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
-      {props.hinweise.length > 0 && (
-        <ul className="notes abschnitt-notes">
-          {props.hinweise.map((t) => (
-            <li key={t} className="warn">{t}</li>
-          ))}
-        </ul>
-      )}
+      <NochEinzugeben meldungen={props.hinweise} />
       <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />
+      </>)}
     </div>
   );
 }

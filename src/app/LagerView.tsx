@@ -1,5 +1,5 @@
 /**
- * Modul Lager: Wälzlager an den Lagerstellen A und B, Lebensdauer nach DIN ISO 281 und statische Tragsicherheit nach DIN ISO 76.
+ * Modul Lagerung: Wälzlager an den Lagerstellen A und B, Lebensdauer nach DIN ISO 281 und statische Tragsicherheit nach DIN ISO 76.
  */
 import type { ReactNode } from 'react';
 import {
@@ -24,9 +24,10 @@ import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lager
 import type { Projekt } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
-import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { ANORDNUNG_BILD, LAGER_BILD } from './Bilder';
 import { Befunde } from './befund';
+import { Bereiche, Kopf } from './bereiche';
 import { lagerBefunde } from './lagerBefund';
 
 /** Verunreinigungsbeiwert eC als Auswahltabelle */
@@ -95,7 +96,7 @@ function LagerEingabe(props: {
         options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b], bild: LAGER_BILD[b] }))}
         onChange={(bauart) => set({ bauart, ...(bauart === 'schraegkugel' && l.alpha === undefined ? { alpha: 40 } : {}) })}
       />
-      <Field label="Kurzzeichen" hint={<Hilfe was="Lagerbezeichnung, z. B. 6208, 7208 B, NU 208, 30208, 22208 E." woher="Katalog des Herstellers (z. B. SKF, Schaeffler); unter dieser Bezeichnung stehen alle Werte darunter." wofuer="Nur zur Dokumentation im Bericht." />}>
+      <Field label="Kurzzeichen" optional hint={<Hilfe was="Lagerbezeichnung, z. B. 6208, 7208 B, NU 208, 30208, 22208 E." woher="Katalog des Herstellers (z. B. SKF, Schaeffler); unter dieser Bezeichnung stehen alle Werte darunter." wofuer="Nur zur Dokumentation im Bericht." />}>
         {(id) => <input id={id} value={l.bezeichnung} onChange={(e) => set({ bezeichnung: e.target.value })} placeholder="z. B. 6208" />}
       </Field>
       <div className="grid three">
@@ -107,13 +108,14 @@ function LagerEingabe(props: {
           hint={<Hilfe woher={sitz ? `Lagersitz „${sitz.name}“ der Gestaltung: d = ${fmt(sitz.d)} mm, l = ${fmt(sitz.l)} mm.` : 'Wellendurchmesser am Lagersitz; Lagerbohrungen ab 20 mm in Schritten von 5 mm.'} />}
         />
         <NumberField label="Außen-Ø D" unit="mm" value={l.D || undefined} onChange={(D) => set({ D })} hint={<Hilfe woher="Katalog." wofuer="Gehäusebohrung und mittlerer Durchmesser für die Schmierung." />} />
-        <NumberField label="Breite B" unit="mm" value={l.B || undefined} onChange={(B) => set({ B })} hint={<Hilfe woher="Katalog." wofuer="Länge des Lagersitzes bei der Übernahme in die Gestaltung." />} />
+        <NumberField label="Breite B" optional unit="mm" value={l.B || undefined} onChange={(B) => set({ B })} hint={<Hilfe woher="Katalog." wofuer="Länge des Lagersitzes bei der Übernahme in die Gestaltung." />} />
       </div>
       <div className="grid three">
         <NumberField label="dyn. Tragzahl C" unit="kN" value={l.C ? kN(l.C) : undefined} onChange={(v) => set({ C: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer="Lebensdauer: L10 = (C/P)^p." />} />
         <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer={<>Statische Tragsicherheit S<sub>0</sub> = C<sub>0</sub>/P<sub>0</sub>.</>} />} />
         <NumberField
           label={<>Ermüdungsgrenzbel. C<sub>u</sub></>}
+          optional
           unit="kN"
           value={l.Cu ? kN(l.Cu) : undefined}
           onChange={(v) => set({ Cu: v * 1000 })}
@@ -143,7 +145,7 @@ function LagerEingabe(props: {
 export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
   const l = p.lagerung!;
   const setL = (patch: Partial<Lagerauslegung>) => set({ lagerung: { ...l, ...patch } });
-  const std = markierer(p.standard, (standard) => set({ standard }));
+  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
   const r = lagerErgebnis(p);
   const ausEntwurf = l.lastQuelle === 'entwurf' && !!p.entwurf;
   const festlager = ausEntwurf ? p.entwurf!.festlager : l.festlager;
@@ -156,6 +158,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
   return (
     <section className="card">
       <div className="card-body">
+        <Bereiche schluessel="lagerung">
         <Explain title="Was hier berechnet wird">
           Für die beiden Lagerstellen A und B werden die äquivalente Belastung, die nominelle Lebensdauer L10h und, mit der
           Ermüdungsgrenzbelastung Cu, die erweiterte Lebensdauer Lnmh nach DIN ISO 281 berechnet, dazu die statische
@@ -169,8 +172,8 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             if (f0) return KATALOGWERTE[l[f0[1] as 'A' | 'B'].bauart].includes('f0');
             if (k === 'lagerung.schmierung.vg' || k === 'lagerung.schmierung.t') return sm.eingabe === 'vg';
             return true;
-          }} setze={(standard) => set({ standard })} />
-        <h3>Lagerung und Lasten</h3>
+          }} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
+        <Kopf titel="Lagerung und Lasten" info={`${ANORDNUNG_NAME[l.anordnung]}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
         <div className="grid three">
           <BildWahl
             label="Anordnung"
@@ -210,7 +213,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.drehzahl}
             min={0}
             onChange={(drehzahl) => set({ drehzahl })}
-            hint={<Hilfe was="Betriebsdrehzahl der Welle; gilt für die ganze Welle und steht auch in den Wellendaten." wofuer="Umrechnung der Lebensdauer in Stunden." />}
+            hint={<Hilfe was="Betriebsdrehzahl der Welle; gilt für die ganze Welle und steht auch in den Grunddaten." wofuer="Umrechnung der Lebensdauer in Stunden." />}
           />
         </div>
         {ausEntwurf ? (
@@ -244,7 +247,9 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           </div>
         )}
 
+        {lagerVorauswahl(p) && <Kopf titel="Vorauswahl aus dem Katalog" />}
         <Vorauswahl p={p} />
+        <Kopf id="lager" titel="Lager A und B" info={[l.A.bezeichnung, l.B.bezeichnung].filter(Boolean).join(' · ') || undefined} />
 
         <div className="grid two lager-grid">
           {(['A', 'B'] as const).map((k) => (
@@ -262,7 +267,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
         </div>
         {p.gestaltung && <GestaltungUebernahme p={p} set={set} />}
 
-        <h3>Anforderungen und Schmierung</h3>
+        <Kopf titel="Anforderungen und Schmierung" info={`Lh ${fmt(l.Lh, 0)} h · ${l.zuverlaessigkeit} %`} />
         <div className="grid three">
           <NumberField
             label={<>geforderte Lebensdauer L<sub>h</sub></>}
@@ -331,7 +336,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
         </div>
         {sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}
 
-        <h3>Ergebnis</h3>
+        <Kopf titel="Ergebnis" info={r && !r.fehler ? (r.ok ? 'erfüllt' : 'nicht erfüllt') : undefined} />
         {!r ? null : r.fehler ? (
           <FehlendeLagerwerte p={p} r={r} />
         ) : (
@@ -358,6 +363,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             )}
           </>
         )}
+        </Bereiche>
       </div>
     </section>
   );
@@ -481,7 +487,6 @@ function Vorauswahl({ p }: { p: Projekt }) {
   );
   return (
     <>
-      <h3>Vorauswahl aus dem Katalog</h3>
       <div className="table-wrap">
         <table className="values lager-tabelle">
           <thead>
@@ -551,16 +556,5 @@ function FehlendeLagerwerte({ p, r }: { p: Projekt; r: NonNullable<ReturnType<ty
     ...r.A.fehler.filter((f) => !istLeer('A', f)).map((f) => `Lager A: ${f}`),
     ...r.B.fehler.filter((f) => !istLeer('B', f)).map((f) => `Lager B: ${f}`),
   ];
-  return (
-    <ul className="notes">
-      {fehlt.length > 0 && (
-        <li className="info">
-          Noch einzugeben: {fehlt.join(' · ')}
-        </li>
-      )}
-      {rest.map((f) => (
-        <li key={f} className="warn">{f}</li>
-      ))}
-    </ul>
-  );
+  return <NochEinzugeben fehlt={fehlt} meldungen={rest} />;
 }
