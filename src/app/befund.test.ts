@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { neueRwdrEingabe, pruefeRwdr } from '../core';
+import { rwdrBefunde } from './rwdrBefund';
 import { beispielWelle } from './beispiel';
 import { lagerBefunde } from './lagerBefund';
 import { lagerErgebnis } from './lagerModel';
@@ -25,5 +27,16 @@ describe('Befunde Lager', () => {
     expect(r.B.leben!.kappaRechnung).toBeLessThan(0.1);
     expect(r.B.okLeben).toBe(false);
     expect(lagerBefunde(p.lagerung!, r).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Befunde RWDR', () => {
+  it('zu hohe Umfangsgeschwindigkeit nennt Ursache und Abhilfe', () => {
+    const r = neueRwdrEingabe(50);
+    const e = pruefeRwdr(r, 50, 20000);
+    const b = rwdrBefunde(r, e, 50, 20000);
+    const v = b.find((x) => x.titel === 'Umfangsgeschwindigkeit')!;
+    expect(v.ursachen).toHaveLength(1);
+    expect(v.hilfen.length).toBeGreaterThanOrEqual(2);
   });
 });
