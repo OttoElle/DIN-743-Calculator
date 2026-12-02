@@ -3,7 +3,7 @@ import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
 import { Geltungsbereich } from './app/Geltungsbereich';
-import { beispielProjekt, importiere, laden, neuesProjekt, pflegeStandard, speichern, type Projekt } from './app/model';
+import { importiere, laden, neuesProjekt, pflegeStandard, speichern, type Projekt } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
 import { GestaltungSeite } from './app/GestaltungView';
@@ -11,6 +11,7 @@ import { href, MODULE, ModulAktionen, ModulKopf, modulTitel, ProjektListe, Welle
 import { Report } from './app/Report';
 import { LagerSeite } from './app/LagerView';
 import { VerbindungenSeite } from './app/VerbindungenView';
+import { beispielWelle } from './app/beispiel';
 
 type Route = { pid?: string; modul?: Modul; qid?: string; bericht?: boolean };
 
@@ -77,7 +78,7 @@ export default function App() {
         </a>
         {projekt && <nav className="crumbs" aria-label="Pfad">
           <span>/</span>
-          <a href="#/">Projekte</a>
+          <a href="#/">Wellen</a>
           <span>/</span>
           <a href={href(projekt.id)}>{projekt.name || 'Unbenannt'}</a>
           {(route.modul || route.bericht) && (
@@ -112,16 +113,16 @@ export default function App() {
                 </button>
                 <button
                   onClick={() => {
-                    const p = beispielProjekt();
+                    const p = beispielWelle();
                     setProjekte([...projekte, p]);
                     window.location.hash = href(p.id);
                   }}
-                  title="Ritzelwelle mit Entwurf, Gestaltung und einem Querschnitt zum Ausprobieren"
+                  title="Ritzelwelle, in der jedes Modul ausgefüllt ist, zum Ausprobieren"
                 >
                   <Icon name="welle" /> Beispiel laden
                 </button>
                 <button onClick={() => fileRef.current?.click()}>
-                  <Icon name="import" /> Projektdatei importieren
+                  <Icon name="import" /> Datei importieren
                 </button>
                 <input
                   ref={fileRef}
@@ -136,6 +137,16 @@ export default function App() {
                 />
               </div>
               {fehler && <p className="error">{fehler}</p>}
+              <ol className="schritte" aria-label="So funktioniert es">
+                <li><span className="nr">1</span> Welle anlegen: Werkstoff und Sicherheit</li>
+                <li>
+                  <span className="nr">2</span> Module nach Bedarf anlegen
+                  <span className="icons" aria-hidden>
+                    {MODULE.filter((m) => m.optional).map((m) => <Icon key={m.key} name={m.icon} size={15} />)}
+                  </span>
+                </li>
+                <li><span className="nr">3</span> Querschnitte nachweisen, Bericht drucken</li>
+              </ol>
               <Geltungsbereich />
             </section>
             {projekte.length > 0 && (
@@ -143,7 +154,7 @@ export default function App() {
                 <h2 className="liste-titel">Wellen</h2>
                 <ProjektListe projekte={projekte} onChange={update} onDelete={(p) => setProjekte((list) => list.filter((x) => x.id !== p.id))} />
                 <Explain title="Wo die Daten liegen">
-                  Projekte werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie als Datei sichern oder weitergeben.
+                  Wellen werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie als Datei sichern oder weitergeben.
                 </Explain>
               </>
             )}

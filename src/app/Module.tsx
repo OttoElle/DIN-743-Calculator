@@ -25,16 +25,17 @@ import { BAUART_NAME } from '../core';
 import { lagerErgebnis, lagerungAnlegen } from './lagerModel';
 import { ART_NAME, rechneVerbindung, verbindungen, verbindungenAnlegen, verbindungenStatus } from './passfederModel';
 import { SymErm } from './BetriebView';
+import { WellenUmriss } from './WellenUmriss';
 
 export type Modul = 'welle' | 'entwurf' | 'gestaltung' | 'nachweis' | 'lager' | 'verbindungen';
 
-export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boolean }[] = [
+export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boolean; zweck?: string }[] = [
   { key: 'welle', titel: 'Welle', icon: 'welle' },
-  { key: 'entwurf', titel: 'Entwurf', icon: 'entwurf', optional: true },
-  { key: 'gestaltung', titel: 'Gestaltung', icon: 'gestaltung', optional: true },
+  { key: 'entwurf', titel: 'Entwurf', icon: 'entwurf', optional: true, zweck: 'Lager und Lasten eintragen, Schnittgrößen und Mindestdurchmesser d′ erhalten' },
+  { key: 'lager', titel: 'Lager', icon: 'lager', optional: true, zweck: 'Lebensdauer und statische Sicherheit der Wälzlager' },
+  { key: 'verbindungen', titel: 'Welle-Nabe-Verbindungen', icon: 'verbindung', optional: true, zweck: 'Passfeder, Pressverband oder Profilwelle auslegen' },
+  { key: 'gestaltung', titel: 'Gestaltung', icon: 'gestaltung', optional: true, zweck: 'Wellenkontur festlegen; die Kerbstellen für den Nachweis entstehen daraus' },
   { key: 'nachweis', titel: 'Nachweis', icon: 'nachweis' },
-  { key: 'lager', titel: 'Lager', icon: 'lager', optional: true },
-  { key: 'verbindungen', titel: 'Welle-Nabe-Verbindungen', icon: 'verbindung', optional: true },
 ];
 
 export const modulTitel = (m: Modul) => MODULE.find((x) => x.key === m)!.titel;
@@ -244,13 +245,13 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
     window.location.hash = href(p.id, m.key);
   };
   return (
-    <section className={offen && da ? 'card fold open modul' : 'card fold modul'}>
+    <section className={['card fold modul', offen && da ? 'open' : '', da ? '' : 'leer'].filter(Boolean).join(' ')}>
       <div className="fold-head-row">
         <button className="fold-head" aria-expanded={offen} disabled={!da} onClick={() => setOffen(!offen)}>
           <span className="chevron" aria-hidden>▸</span>
           <span className="modul-icon"><Icon name={m.icon} size={18} /></span>
           <span className="fold-title">{m.titel}</span>
-          <span className="fold-meta">{modulMeta(p, m.key)}</span>
+          <span className="fold-meta">{da ? modulMeta(p, m.key) : m.zweck}</span>
         </button>
         <div className="qs-status">
           {m.key === 'nachweis' && <NachweisBadge p={p} />}
@@ -334,6 +335,7 @@ export function WellenSeite({ p, set, onDelete }: { p: Projekt; set: (patch: Par
           </button>
         </div>
       </div>
+      <WellenUmriss p={p} href={href(p.id, 'gestaltung')} />
       {MODULE.map((m) => (
         <ModulKarte key={m.key} p={p} m={m} set={set} />
       ))}

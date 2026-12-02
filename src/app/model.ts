@@ -1082,7 +1082,7 @@ export function exportiere(p: Projekt) {
 
 export function importiere(text: string): Projekt {
   const data = JSON.parse(text) as ExportDatei;
-  if (data?.format !== 'din743-rechner' || !data.projekt) throw new Error('Keine gültige Projektdatei.');
+  if (data?.format !== 'din743-rechner' || !data.projekt) throw new Error('Keine gültige ShaftCheck-Datei.');
   return { ...migriereProjekt(data.projekt), id: uid(), geaendert: new Date().toISOString() };
 }
 

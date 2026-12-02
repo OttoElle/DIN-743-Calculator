@@ -488,3 +488,21 @@ table.std input { background: var(--warn-soft); border-color: #e6c675; }
 .kerb { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; text-align: center; line-height: 1.2; font-size: 0.85rem; padding: 0.4rem 0.3rem; hyphens: auto; overflow-wrap: anywhere; }
 .kerb .bild { width: 56px; height: 35px; flex: none; color: var(--muted); }
 .kerb.active .bild { color: var(--accent); }
+
+/* Wellenskizze auf der Wellenseite */
+.wellen-umriss { display: block; margin: 0 0 0.9rem; padding: 0.6rem 0.8rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 4px); }
+.wellen-umriss svg { display: block; width: 100%; height: auto; max-height: 110px; }
+.wellen-umriss:hover { border-color: var(--accent); }
+
+/* nicht angelegte Module: ausgegraut, mit Zweck */
+.modul.leer { background: transparent; border-style: dashed; box-shadow: none; }
+.modul.leer .fold-head-row, .modul.leer .fold-head { background: transparent; }
+.modul.leer .modul-icon, .modul.leer .fold-title { color: var(--muted); }
+.modul.leer .fold-title { font-weight: 500; }
+.modul.leer .fold-meta { font-family: inherit; font-size: 0.85rem; }
+
+/* Startseite: drei Schritte */
+.schritte { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; margin: 1.1rem 0 0.6rem; padding: 0; list-style: none; color: var(--muted); font-size: 0.92rem; }
+.schritte li { display: flex; align-items: center; gap: 0.45rem; }
+.schritte .nr { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; border: 1px solid var(--border); border-radius: 50%; font-family: var(--mono); font-size: 0.75rem; color: var(--text); background: var(--surface); }
+.schritte .icons { display: inline-flex; gap: 0.2rem; color: var(--accent); }
