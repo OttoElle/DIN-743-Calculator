@@ -184,7 +184,7 @@ export function HaighDiagramm({ result, load }: { result: CrossSectionResult; lo
     { label: 'Bauteil-Dauerfestigkeit', color: FARBEN[load], points: sample(grenz, Math.max(xMin, 0), xMax, 120) },
   ];
   if (fall2 && mv > 0) series.push({ label: 'Lastlinie Fall 2', color: FARBEN.grau, dashed: true, points: [[0, 0], [xMax, (xMax * c.a) / mv]] });
-  else series.push({ label: 'Lastlinie Fall 1', color: FARBEN.grau, dashed: true, points: [[mv, 0], [mv, c.WK * 1.1]] });
+  else series.push({ label: fall2 ? 'Lastlinie' : 'Lastlinie Fall 1', color: FARBEN.grau, dashed: true, points: [[mv, 0], [mv, c.WK * 1.1]] });
   const adkX = fall2 && mv > 0 ? (c.adk.ADK * mv) / c.a : mv;
   return (
     <LineChart

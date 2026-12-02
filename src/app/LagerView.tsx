@@ -322,12 +322,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
 
         <h3>Ergebnis</h3>
         {!r ? null : r.fehler ? (
-          <ul className="notes">
-            <li className="warn">{r.fehler}</li>
-            {[...r.A.fehler.map((f) => `Lager A: ${f}`), ...r.B.fehler.map((f) => `Lager B: ${f}`)].map((f) => (
-              <li key={f} className="warn">{f}</li>
-            ))}
-          </ul>
+          <FehlendeLagerwerte p={p} r={r} />
         ) : (
           <>
             <LagerTabelle l={l} r={r} />
@@ -508,5 +503,36 @@ function GestaltungUebernahme({ p, set }: { p: Projekt; set: (patch: Partial<Pro
       </button>
       <span className="hint">{geaendert.join('; ')}</span>
     </div>
+  );
+}
+
+/**
+ * Statt einer Fehlerzeile je leerem Feld: eine Zeile „Noch einzugeben“ mit den fehlenden Katalogwerten.
+ * Echte Widersprüche (z. B. D kleiner als d) bleiben als Warnung stehen.
+ */
+function FehlendeLagerwerte({ p, r }: { p: Projekt; r: NonNullable<ReturnType<typeof lagerErgebnis>> }) {
+  const l = p.lagerung!;
+  const leer = (k: 'A' | 'B') => [!(l[k].C > 0) && 'C', !(l[k].C0 > 0) && 'C0', !(l[k].D > 0) && 'D'].filter(Boolean) as string[];
+  const fehlt: string[] = [];
+  if (!(p.drehzahl! > 0)) fehlt.push('Drehzahl n');
+  for (const k of ['A', 'B'] as const) if (leer(k).length) fehlt.push(`Lager ${k}: ${leer(k).join(', ')}`);
+  const istLeer = (k: 'A' | 'B', f: string) =>
+    (f.includes('Tragzahl C ') && !(l[k].C > 0)) || (f.includes('Tragzahl C0') && !(l[k].C0 > 0)) || (f.includes('Außendurchmesser') && !(l[k].D > 0));
+  const rest = [
+    ...(r.fehler !== 'Die Lagerdaten sind unvollständig.' && r.fehler !== 'Die Drehzahl n fehlt.' ? [r.fehler!] : []),
+    ...r.A.fehler.filter((f) => !istLeer('A', f)).map((f) => `Lager A: ${f}`),
+    ...r.B.fehler.filter((f) => !istLeer('B', f)).map((f) => `Lager B: ${f}`),
+  ];
+  return (
+    <ul className="notes">
+      {fehlt.length > 0 && (
+        <li className="info">
+          Noch einzugeben: {fehlt.join(' · ')}
+        </li>
+      )}
+      {rest.map((f) => (
+        <li key={f} className="warn">{f}</li>
+      ))}
+    </ul>
   );
 }

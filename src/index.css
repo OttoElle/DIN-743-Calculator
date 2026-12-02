@@ -445,14 +445,14 @@ sub, sup { line-height: 0; }
 .std-tag { font-size: 0.7rem; padding: 0 0.4rem; line-height: 1.4; border-radius: 3px; color: var(--warn); background: var(--warn-soft); border-color: #e6c675; margin-left: auto; text-transform: uppercase; letter-spacing: 0.04em; flex: none; }
 .std-tag:hover:not(:disabled) { border-color: var(--warn); }
 .std-tag:hover::after { content: ' ✓'; }
-.field.std input:not([type='checkbox']):not([type='radio']), .field.std select, select.std { background: var(--warn-soft); border-color: #e6c675; }
+.field.std input:not([type='checkbox']):not([type='radio']), .field.std select, select.std { border-color: #e6c675; }
 .checkbox-row { display: flex; align-items: flex-start; gap: 0.5rem; }
 .checkbox-row .std-tag { margin: 0.3rem 0 0; }
 .std-head { display: flex; align-items: center; gap: 0.5rem; }
 .std-head .std-tag { margin-left: 0; }
 .std-dot { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #d9a62e; margin-left: auto; flex: none; }
 .std-summe { color: var(--warn); font-size: 0.83rem; margin: 0 0 0.5rem; display: flex; align-items: center; gap: 0.4rem; }
-table.std input { background: var(--warn-soft); border-color: #e6c675; }
+table.std input { border-color: #e6c675; }
 
 /* Modul Lager */
 .lager-grid { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 0.5rem 2rem; margin-top: 0.5rem; }
@@ -527,3 +527,17 @@ div.hint { margin: 0.35rem 0 0; }
 .hint.pop.rechts { left: auto; right: 0; }
 .hint.pop:not(:has(.hilfe)) { padding: 0.45rem 0.65rem; background: var(--surface-2); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0 3px 3px 0; font-size: 0.82rem; }
 .hint.pop:not(:has(.hilfe)), .hint.pop .hilfe { box-shadow: 0 4px 14px rgba(21, 25, 30, 0.12); }
+
+/* Gestaltung: ein Knopf für Elemente statt einer Knopfreihe */
+.element-wahl { margin: 0.2rem 0 0.4rem; }
+.link-btn { border: none; background: none; padding: 0.25rem 0; color: var(--accent); font-size: 0.85rem; display: inline-flex; align-items: center; gap: 0.3rem; }
+.link-btn:hover { text-decoration: underline; background: none; }
+.link-btn .muted { color: var(--muted); font-size: 0.8rem; }
+.bild-wahl.klein { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); margin-top: 0.35rem; }
+.bild-wahl.klein .bild { height: 36px; }
+.bild-kachel.abbrechen { justify-content: center; }
+.bild-kachel.abbrechen span { color: var(--muted); }
+
+/* Beschriftung mit mehreren Markierungen in schmalen Spalten umbrechen statt überlaufen */
+.field { min-width: 0; }
+.field-label { flex-wrap: wrap; row-gap: 0.15rem; }

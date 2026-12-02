@@ -1,12 +1,13 @@
 /**
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain } from './help';
 import { Icon } from './Icons';
+import { KERB_BILD } from './Bilder';
 import { DerivedBar, type Derived } from './Derived';
 import { kerbLabel } from './labels';
 import {
@@ -41,6 +42,17 @@ export const ART_LABEL: Record<AbschnittArt, string> = {
   dichtung: 'Dichtungslauffläche',
   wellenende: 'Wellenende',
   gewinde: 'Gewinde (Wellenmutter)',
+};
+
+/** Prinzipskizze je Element für die Auswahl */
+const ELEMENT_BILD: Record<Element['kind'], ReactNode> = {
+  pressverband: KERB_BILD.pressverband,
+  passfeder: KERB_BILD.passfeder,
+  sicherungsring: KERB_BILD.rechtecknut,
+  querbohrung: KERB_BILD.querbohrung,
+  keilwelle: KERB_BILD.keilwelle,
+  rundnut: KERB_BILD.rundnut,
+  spitzkerbe: KERB_BILD.spitzkerbe,
 };
 
 const ELEMENT_LABEL: Record<Element['kind'], string> = {
@@ -512,13 +524,41 @@ function AbschnittZeile(props: {
           ))}
         </ul>
       )}
-      <div className="actions element-actions">
-        {(Object.keys(ELEMENT_LABEL) as Element['kind'][]).map((kind) => (
-          <button key={kind} onClick={() => set({ elemente: [...a.elemente, neuesElement(kind, a)] })}>
-            <Icon name="plus" /> {ELEMENT_LABEL[kind]}
+      <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />
+    </div>
+  );
+}
+
+/** Ein Knopf „Element hinzufügen“, der die Auswahl mit Prinzipskizzen aufklappt */
+function ElementWahl({ onWahl }: { onWahl: (kind: Element['kind']) => void }) {
+  const [offen, setOffen] = useState(false);
+  return (
+    <div className="element-wahl">
+      <button className={offen ? 'link-btn open' : 'link-btn'} aria-expanded={offen} onClick={() => setOffen(!offen)}>
+        <Icon name="plus" /> Element hinzufügen
+        <span className="muted"> (Nut, Passfeder, Pressverband …)</span>
+      </button>
+      {offen && (
+        <div className="bild-wahl klein" role="group" aria-label="Element">
+          {(Object.keys(ELEMENT_LABEL) as Element['kind'][]).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className="bild-kachel"
+              onClick={() => {
+                onWahl(kind);
+                setOffen(false);
+              }}
+            >
+              {ELEMENT_BILD[kind]}
+              <span>{ELEMENT_LABEL[kind]}</span>
+            </button>
+          ))}
+          <button type="button" className="bild-kachel abbrechen" onClick={() => setOffen(false)}>
+            <span>Abbrechen</span>
           </button>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,7 +4,7 @@
  */
 import { beispielProjekt, type Projekt } from './model';
 import { lagerungAnlegen } from './lagerModel';
-import { momentLasten, verbindungAnLast } from './passfederModel';
+import { momentLasten, verbindungAnLast, verbindungStandard } from './passfederModel';
 
 export function beispielWelle(): Projekt {
   let p: Projekt = { ...beispielProjekt(), drehzahl: 500 };
@@ -20,6 +20,9 @@ export function beispielWelle(): Projekt {
     },
   };
   const ritzel = momentLasten(p).find((x) => x.art === 'zahnrad');
-  if (ritzel) p = { ...p, verbindungen: [verbindungAnLast(p, ritzel)] };
+  if (ritzel) {
+    const v = verbindungAnLast(p, ritzel);
+    p = { ...p, verbindungen: [v], standard: { ...p.standard, ...verbindungStandard(v) } };
+  }
   return p;
 }

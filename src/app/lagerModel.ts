@@ -260,7 +260,7 @@ function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
     ok: false,
   };
   if (lz.fehler) return { ...basis, fehler: lz.fehler };
-  if (!(n > 0)) return { ...basis, fehler: 'Die Drehzahl fehlt. Sie wird in den Wellendaten eingegeben.' };
+  if (!(n > 0)) return { ...basis, fehler: 'Die Drehzahl n fehlt.' };
   if (basis.A.fehler.length || basis.B.fehler.length) return { ...basis, fehler: 'Die Lagerdaten sind unvollständig.' };
 
   // alle Zustände mit KA, für Lebensdauer (Stufen) und den statischen Nachweis (Höchstlast)

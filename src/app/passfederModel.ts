@@ -31,6 +31,7 @@ import {
   type PassfederWerkstoffGruppe,
 } from '../core';
 import { dStrichFunktion, loeseEntwurf, uid, werkstoff, type EntwurfLast, type Gestaltung, type Projekt } from './model';
+import { eintraege, type Standardwerte } from './standard';
 
 export interface PfWerkstoffEingabe {
   gruppe: PassfederWerkstoffGruppe;
@@ -229,6 +230,13 @@ export function neueVerbindung(p: Projekt, el?: PassfederElement, last?: Entwurf
     },
     pw: { profil: el?.profil === 'keilwelle' ? 'keilwelle' : 'zahnwelle', reihe: 'mittel', m: 2, z: 0, S: 1.3 },
   };
+}
+
+/** Vorbelegte Werte einer neuen Verbindung, die als Standardwerte gekennzeichnet werden */
+const V_STANDARD_PFADE = ['D', 'a0Rel', 'NL', 'fSWelle', 'nabe.R', 'nabe.fS', 'feder.R', 'feder.fS', 'pv.RzA', 'pv.RzI', 'pv.SPA', 'pv.SPI', 'pv.nu', 'pv.Sr', 'pv.tAzul', 'pv.nabeRe', 'pw.S'];
+
+export function verbindungStandard(v: PassfederVerbindung): Standardwerte {
+  return eintraege(v, V_STANDARD_PFADE, undefined, `verbindungen#${v.id}.`);
 }
 
 /** Neue Verbindung an einer Last des Entwurfs, mit der kleinsten ausreichenden Normlänge */
