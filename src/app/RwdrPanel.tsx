@@ -5,6 +5,8 @@ import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrDurchmes
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
+import { Befunde } from './befund';
+import { rwdrBefunde } from './rwdrBefund';
 
 export function RwdrPanel(props: {
   d: number;
@@ -90,6 +92,7 @@ export function RwdrPanel(props: {
           </li>
         ))}
       </ul>
+      <Befunde befunde={rwdrBefunde(r, e, d, n)} />
 
       <p className="muted">
         {rwdrBezeichnung(r.form, { d1: d, d2: r.d2, b: r.b }, r.werkstoff)} · n<sub>max</sub> ≈ {fmt(e.nmax, 0)} 1/min drucklos

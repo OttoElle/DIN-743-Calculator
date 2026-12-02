@@ -11,6 +11,7 @@ import {
   S0_BETRIEB_NAME,
   SAUBERKEIT,
   ZUVERLAESSIGKEITEN,
+  bezugsviskositaet,
   istRollenlager,
   type LagerDaten,
   type Sauberkeit,
@@ -461,6 +462,16 @@ export function lagerItems(s: LagerstellenErgebnis, n: number): Derived[] {
 function Vorauswahl({ p }: { p: Projekt }) {
   const v = lagerVorauswahl(p);
   if (!v) return null;
+  // κ vorab mit geschätztem Teilkreis d_m ≈ 1,45·d (Mittel aus Bohrung und Außendurchmesser üblicher Reihen)
+  const n = p.drehzahl ?? 0;
+  const nu = betriebsviskositaet(p.lagerung!.schmierung);
+  const kappaSchaetzung = (['A', 'B'] as const)
+    .map((k) => {
+      const d = lagersitz(p, k)?.d ?? p.lagerung![k].d;
+      const dm = 1.45 * d;
+      return { k, dm, kappa: d > 0 ? nu / bezugsviskositaet(n, dm) : Infinity };
+    })
+    .filter((x) => x.kappa < 1);
   const zeile = (label: ReactNode, f: (k: 'A' | 'B') => ReactNode) => (
     <tr>
       <th scope="row">{label}</th>
@@ -493,6 +504,12 @@ function Vorauswahl({ p }: { p: Projekt }) {
           C<sub>erf</sub> = F<sub>r,eq</sub>·(L<sub>req</sub>/a<sub>1</sub>)<sup>1/p</sup> mit L<sub>req</sub> = 60·n·L<sub>h</sub>/10⁶ = {fmt(v.A.L10req, 1)}·10⁶ Umdrehungen, C<sub>0,erf</sub> = S<sub>0</sub>·F<sub>r</sub> mit der Höchstlast.
           Nur aus der Radialkraft und ohne a<sub>ISO</sub>: Bei Axialkraft ist P größer, dann ein Lager mit Reserve wählen. Der genaue Nachweis folgt unten mit den Katalogwerten.
         </li>
+        {kappaSchaetzung.map(({ k, kappa, dm }) => (
+          <li key={k} className="warn">
+            Lager {k}: Schmierfilm voraussichtlich zu dünn, κ ≈ {fmt(kappa, 2)} (n = {fmt(n)} 1/min, d<sub>m</sub> ≈ {fmt(dm, 0)} mm geschätzt, ν = {fmt(nu, 1)} mm²/s).
+            a<sub>ISO</sub> mindert die Lebensdauer dann deutlich unter L<sub>10h</sub>; C mit Reserve wählen oder zäheres Öl vorsehen.
+          </li>
+        ))}
       </ul>
     </>
   );

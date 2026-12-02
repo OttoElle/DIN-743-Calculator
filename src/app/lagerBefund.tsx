@@ -3,12 +3,48 @@ import type { Befund } from './befund';
 import { fmt, fmtS } from './format';
 import type { LagerErgebnis, Lagerauslegung } from './lagerModel';
 
+/** Ölsorte, mit der κ ≥ 1 wird */
+function vgHilfe(l: Lagerauslegung, nu1: number) {
+  const sm = l.schmierung;
+  if (sm.eingabe !== 'vg') return [<>Öl mit ν ≥ {fmt(nu1, 0)} mm²/s bei Betriebstemperatur.</>];
+  const vg = ISO_VG.map(([v]) => v).find((v) => v > sm.vg && oelViskositaet(v, sm.t) >= nu1);
+  return [
+    vg ? (
+      <>Zäheres Öl: ab ISO VG {vg} ist bei {fmt(sm.t)} °C κ ≥ 1.</>
+    ) : (
+      <>Auch ISO VG 680 erreicht bei {fmt(sm.t)} °C nicht ν<sub>1</sub> = {fmt(nu1, 0)} mm²/s; Betriebstemperatur senken oder Schmierstoff nach Herstellerempfehlung für langsam drehende Lager.</>
+    ),
+  ];
+}
+
 /** Warum Lebensdauer oder statische Tragsicherheit einer Lagerstelle nicht reichen und was hilft */
 export function lagerBefunde(l: Lagerauslegung, r: LagerErgebnis): Befund[] {
   const out: Befund[] = [];
   for (const k of ['A', 'B'] as const) {
     const s = r[k];
     const L = s.leben;
+    if (!s.okLeben && L && s.lager.Cu > 0 && L.kappaRechnung < 0.1) {
+      out.push({
+        titel: <>Lebensdauer Lager {k} nicht nachweisbar</>,
+        vergleich: (
+          <>
+            κ = {fmt(L.kappa, 3)}, Gültigkeitsbereich κ ≥ 0,1
+          </>
+        ),
+        ursachen: [
+          <>
+            κ = ν/ν<sub>1</sub> = {fmt(r.nu, 1)}/{fmt(L.nu1, 0)}: Bei n = {fmt(r.n)} 1/min und d<sub>m</sub> = {fmt(L.dm, 1)} mm bildet sich praktisch kein tragender Schmierfilm. Für κ &lt; 0,1 ist a<sub>ISO</sub> in
+            DIN ISO 281 nicht definiert; L<sub>10h</sub> = {fmt(L.L10h, 0)} h wäre hier nicht auf der sicheren Seite.
+          </>,
+        ],
+        hilfen: [
+          ...vgHilfe(l, L.nu1),
+          ...(!l.schmierung.ep ? [<>Öl mit wirksamen EP-Zusätzen: dann darf bei e<sub>C</sub> ≥ 0,2 mit κ = 1 gerechnet werden.</>] : []),
+          <>Für sehr langsam drehende Lager die Schmierung mit dem Hersteller abstimmen (Fett mit hoher Grundölviskosität).</>,
+        ],
+      });
+      continue;
+    }
     if (!s.okLeben && L) {
       const erweitert = L.Lnmh !== undefined;
       const ursachen: Befund['ursachen'] = [];
@@ -46,16 +82,7 @@ export function lagerBefunde(l: Lagerauslegung, r: LagerErgebnis): Befund[] {
 
       if (schmierfilm) {
         const sm = l.schmierung;
-        if (sm.eingabe === 'vg') {
-          const vg = ISO_VG.map(([v]) => v).find((v) => v > sm.vg && oelViskositaet(v, sm.t) >= L.nu1);
-          hilfen.push(
-            vg ? (
-              <>Zäheres Öl: ab ISO VG {vg} ist bei {fmt(sm.t)} °C κ ≥ 1.</>
-            ) : (
-              <>Auch ISO VG 680 erreicht bei {fmt(sm.t)} °C nicht ν<sub>1</sub>; Betriebstemperatur senken oder Fett/Öl nach Herstellerempfehlung für langsam drehende Lager.</>
-            ),
-          );
-        } else hilfen.push(<>Öl mit ν ≥ {fmt(L.nu1, 0)} mm²/s bei Betriebstemperatur.</>);
+        hilfen.push(...vgHilfe(l, L.nu1));
         if (!sm.ep) hilfen.push(<>Öl mit wirksamen EP-Zusätzen: dann darf bei e<sub>C</sub> ≥ 0,2 mit κ = 1 gerechnet werden.</>);
       }
       hilfen.push(

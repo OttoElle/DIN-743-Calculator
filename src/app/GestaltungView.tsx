@@ -35,6 +35,7 @@ import { istDynamisch, lagerMax } from './EntwurfView';
 import { verknuepfeMitGestaltung } from './passfederModel';
 import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
+import { Befunde, type Befund } from './befund';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -182,6 +183,7 @@ export function GestaltungSeite(props: {
           </Explain>
 
           <WellenSkizze p={p} g={g} ks={ks} duenn={duenn} dStrich={dStrich} />
+          <Befunde befunde={gestaltungBefunde(p, g, duenn, dStrich)} />
 
           <h3>Abschnitte von links nach rechts</h3>
           {kontur(g.abschnitte).map((s, i) => (
@@ -688,6 +690,30 @@ const RAND = 24;
 
 /** Maßstäbliche Wellenskizze mit Mindestkontur, Lagern, Lasten und Kerbstellen */
 type KonturStueck = ReturnType<typeof kontur>[number];
+
+/** Abschnitte dünner als der Richtdurchmesser d′ als Befund */
+function gestaltungBefunde(p: Projekt, g: Gestaltung, duenn: Set<string>, dStrich?: (x: number) => number): Befund[] {
+  if (!duenn.size || !p.entwurf) return [];
+  const stuecke = kontur(g.abschnitte).filter((st) => duenn.has(st.abschnitt.id));
+  return [
+    {
+      titel: <>Richtdurchmesser d′ unterschritten</>,
+      vergleich: <>{stuecke.length === 1 ? 'ein Abschnitt' : `${stuecke.length} Abschnitte`}</>,
+      ursachen: [
+        ...stuecke.map((st) => (
+          <>
+            {st.abschnitt.name}: d = {fmt(st.abschnitt.d)} mm, d′ bis {fmt(dStrichMax(st.x0, st.x1, dStrich), 1)} mm.
+          </>
+        )),
+        <>d′ ist der Durchmesser, bei dem die Nennspannung aus Biegung und Torsion gerade σ<sub>bW</sub>/S mit S = {fmt(p.entwurf.SD)} erreicht (überschlägig nach Roloff/Matek).</>,
+      ],
+      hilfen: [
+        <>Durchmesser dieser Abschnitte mindestens auf d′ setzen.</>,
+        <>Wenn das konstruktiv nicht geht (z. B. Lagersitz, Wellenende): Stelle im Nachweis genau prüfen. d′ ist nur ein Richtwert, maßgebend ist der Nachweis nach DIN 743.</>,
+      ],
+    },
+  ];
+}
 
 /** größter Richtdurchmesser im Bereich x0…x1 */
 function dStrichMax(x0: number, x1: number, dStrich?: (x: number) => number): number | undefined {

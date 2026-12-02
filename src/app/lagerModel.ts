@@ -325,7 +325,8 @@ function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
       leben,
       statisch: { ...stat[k].s, Fr: stat[k].Fr, Fa: stat[k].Fa, S0, S0min },
       Lh,
-      okLeben: Lh >= l.Lh,
+      // κ < 0,1: a_ISO ist nicht bestimmbar, die Lebensdauer also nicht nachgewiesen (DIN ISO 281, 9.3.3.4)
+      okLeben: Lh >= l.Lh && !(lager.Cu > 0 && leben.kappaRechnung < 0.1),
       okStatisch: S0 >= S0min,
       hinweise,
     };

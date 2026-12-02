@@ -195,10 +195,25 @@ function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S
   const hilfen: Befund['hilfen'] = [];
   if (dauer) {
     // Beanspruchungsart mit der größten Auslastung der ertragbaren Amplitude
-    const l = cols.reduce((b, x) => ((c[x].a ?? 0) / (c[x].adk?.ADK || Infinity) > (c[b].a ?? 0) / (c[b].adk?.ADK || Infinity) ? x : b), cols[0]);
+    const t4 = name === 'Ermüdungsbruch' ? r.teil4 : undefined;
+    const ausl = (x: LoadType) => {
+      const k4 = t4?.komponenten[x];
+      return k4 ? k4.aEq / k4.festigkeit : (c[x].a ?? 0) / (c[x].adk?.ADK || Infinity);
+    };
+    const l = cols.reduce((b, x) => (ausl(x) > ausl(b) ? x : b), cols[0]);
     const k = c[l];
     const sym = l === 't' ? 'τ' : 'σ';
-    if (k.adk)
+    const k4 = t4?.komponenten[l];
+    if (t4 && k4) {
+      ursachen.push(
+        <>
+          {BEANSPRUCHUNG[l]}: {t4.kollektiv ? 'schädigungsäquivalente ' : ''}Amplitude {sym}<sub>a{t4.kollektiv ? ',eq' : ''}</sub> = {fmt(k4.aEq, 1)} N/mm² gegen ertragbare{' '}
+          {k4.zeit ? <>{sym}<sub>ANK</sub></> : <>{sym}<sub>ADK</sub></>} = {fmt(k4.festigkeit, 1)} N/mm² bei N = {fmtN(t4.NL)}.
+        </>,
+      );
+      if (k4.zeit && k.adk) ursachen.push(<>Die Zeitfestigkeit hebt die ertragbare Amplitude nur um den Faktor {fmt(k4.festigkeit / k.adk.ADK, 2)} über {sym}<sub>ADK</sub> = {fmt(k.adk.ADK, 1)} N/mm².</>);
+      if (t4.kollektiv) ursachen.push(<>Größte Kollektivstufe {sym}<sub>a1</sub> = {fmt(k4.a1, 1)} N/mm²{k4.KK !== undefined ? <>, Kollektivbeiwert K<sub>K</sub> = {fmt(k4.KK, 2)}</> : null}.</>);
+    } else if (k.adk)
       ursachen.push(<>{BEANSPRUCHUNG[l]}: Amplitude {sym}<sub>a</sub> = {fmt(k.a, 1)} N/mm² gegen ertragbare {sym}<sub>ADK</sub> = {fmt(k.adk.ADK, 1)} N/mm².</>);
     ursachen.push(<>Gesamteinflussfaktor K = {fmt(k.K, 2)}: Die Bauteil-Wechselfestigkeit ist nur {fmt(100 / k.K, 0)} % der Werkstoff-Wechselfestigkeit ({fmt(k.W, 0)} → {fmt(k.WK, 0)} N/mm²).</>);
     const beta = k.notch.beta ?? 1;
@@ -210,6 +225,7 @@ function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S
     hilfen.push(<>Größerer Durchmesser: die Spannungen sinken mit d³, für S = S<sub>min</sub> etwa um den Faktor {fmt(Math.cbrt(r.Smin / S), 2)}.</>);
     hilfen.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);
     if (k.KV <= 1) hilfen.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Wellendaten.</>);
+    if (t4) hilfen.push(<>Lastspielzahl bzw. Kollektiv mit der Aufgabenstellung abgleichen: Weniger Lastwechsel heben die ertragbare Amplitude.</>);
   } else {
     const l = cols.reduce((b, x) => ((c[x].max ?? 0) / (c[x].FK || Infinity) > (c[b].max ?? 0) / (c[b].FK || Infinity) ? x : b), cols[0]);
     const k = c[l];

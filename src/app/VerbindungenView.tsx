@@ -26,6 +26,8 @@ import { markierer, type StandardMarke } from './standard';
 import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
 import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { KA_TABELLE } from './tabellen';
+import { Befunde } from './befund';
+import { verbindungBefunde } from './verbindungBefund';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
 const LAGE = [
@@ -438,6 +440,7 @@ function PassfederTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsEr
       {e.r && (
         <>
           <ErgebnisTabelle r={e.r} />
+          <Befunde befunde={verbindungBefunde(e)} />
           <DerivedBar items={passfederItems(e)} />
           <Hinweise liste={e.r.hinweise} />
         </>
@@ -645,6 +648,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
             {x.fuegeart === 'quer' && <Badge ok={r.okFuegen}>Fügen {r.okFuegen ? 'möglich' : 'nicht möglich'}</Badge>}
           </div>
           <DerivedBar items={pressverbandItems(e)} />
+          <Befunde befunde={verbindungBefunde(e)} />
           <Hinweise liste={r.hinweise} />
         </>
       )}
@@ -740,6 +744,7 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
           <DerivedBar
             items={profilItems(e)}
           />
+          <Befunde befunde={verbindungBefunde(e)} />
           <Hinweise liste={r.hinweise} />
         </>
       )}
