@@ -25,6 +25,8 @@ import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
 import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { ANORDNUNG_BILD, LAGER_BILD } from './Bilder';
+import { Befunde } from './befund';
+import { lagerBefunde } from './lagerBefund';
 
 /** Verunreinigungsbeiwert eC als Auswahltabelle */
 export const EC_TABELLE: Wertetabelle = {
@@ -334,6 +336,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
         ) : (
           <>
             <LagerTabelle l={l} r={r} />
+            <Befunde befunde={lagerBefunde(l, r)} />
             {l.anordnung !== 'festlos' && (
               <ul className="notes">
                 <li className="info">

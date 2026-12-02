@@ -544,9 +544,6 @@ div.hint { margin: 0.35rem 0 0; }
 .field-stack { flex: 1; min-width: 0; } .field-stack select { width: 100%; }
 
 /* Ergebnis: was bei nicht erfülltem Nachweis hilft */
-.stellschrauben { margin: 0.4rem 0 0.9rem; padding: 0.5rem 0.8rem; background: var(--fail-soft); border-left: 3px solid var(--fail); border-radius: 0 3px 3px 0; font-size: 0.86rem; }
-.stellschrauben-titel { font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fail); margin-bottom: 0.2rem; }
-.stellschrauben ul { margin: 0; padding-left: 1.1rem; }
 
 /* Eingabefelder einer Rasterzeile auf gleicher Höhe: der Standard-Hinweis sitzt auf dem Rahmen des Felds statt in der
    Beschriftungszeile, mehrzeilige Beschriftungen wachsen nach oben */
@@ -563,3 +560,13 @@ div.hint { margin: 0.35rem 0 0; }
 .chart .kerb-tag.gedimmt { opacity: 0.35; }
 .std-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; font-size: 0.82rem; color: var(--warn); background: var(--warn-soft); border: 1px solid #e6c675; border-radius: 3px; padding: 0.3rem 0.6rem; margin: 0 0 0.75rem; }
 .std-leiste .link-btn { font-size: 0.82rem; }
+/* Befund: warum ein Nachweis nicht erfüllt ist und was hilft (alle Module) */
+.befunde { display: grid; gap: 0.5rem; margin: 0.5rem 0 1rem; }
+.befund { padding: 0.55rem 0.85rem 0.6rem; background: var(--fail-soft); border-left: 3px solid var(--fail); border-radius: 0 3px 3px 0; font-size: 0.86rem; }
+.befund-kopf { margin-bottom: 0.35rem; }
+.befund-titel { font-weight: 600; color: var(--fail); }
+.befund-vergleich { font-family: var(--mono); font-size: 0.82rem; }
+.befund-teil { display: grid; grid-template-columns: 8.5rem 1fr; gap: 0 0.75rem; margin-top: 0.25rem; }
+.befund-label { font-family: var(--mono); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fail); padding-top: 0.15rem; }
+.befund ul { margin: 0; padding-left: 1.1rem; }
+@media (max-width: 640px) { .befund-teil { grid-template-columns: 1fr; } }

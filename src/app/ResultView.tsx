@@ -4,6 +4,7 @@ import { BEANSPRUCHUNG } from './labels';
 import { ermuedung, type BauteilArt } from './model';
 import { fmtN, NACHWEISART } from './BetriebView';
 import { Badge } from './ui';
+import { Befunde, type Befund } from './befund';
 
 interface Row {
   label: React.ReactNode;
@@ -69,7 +70,7 @@ export function ResultView({ result: r, art }: { result: CrossSectionResult; art
         <Badge ok={r.ok}>{r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}</Badge> Maßgebend ist der Nachweis gegen {massgebend.name}.
       </p>
 
-      {!r.ok && <Stellschrauben r={r} cols={cols} dauer={massgebend.name !== 'bleibende Verformung'} />}
+      <Befunde befunde={nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, cols, n.name, n.S))} />
 
       {r.notes.length > 0 && (
         <ul className="notes">
@@ -186,29 +187,41 @@ function Teil4Tabelle({ r, cols }: { r: CrossSectionResult; cols: LoadType[] }) 
 }
 
 /** Hinweise, womit sich ein nicht erfüllter Nachweis verbessern lässt, nach dem maßgebenden Einfluss geordnet */
-function Stellschrauben({ r, cols, dauer }: { r: CrossSectionResult; cols: LoadType[]; dauer: boolean }) {
+/** Warum der Querschnittsnachweis nicht erfüllt ist und was hilft */
+function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S: number): Befund {
   const c = r.components;
-  const tipps: React.ReactNode[] = [];
+  const dauer = name !== 'bleibende Verformung';
+  const ursachen: Befund['ursachen'] = [];
+  const hilfen: Befund['hilfen'] = [];
   if (dauer) {
-    const betaMax = Math.max(...cols.map((l) => c[l].notch.beta ?? 1));
-    const KF = Math.min(...cols.map((l) => c[l].notch.KF ?? 1));
-    if (betaMax > 1.8) tipps.push(<>Kerbe entschärfen: größerer Übergangsradius, kleinerer Absatz (D/d) oder Entlastungskerbe (β = {fmt(betaMax)}).</>);
-    if (KF < 0.9) tipps.push(<>Feinere Oberfläche im Kerbgrund, z. B. geschliffen statt gedreht (K<sub>F</sub> = {fmt(KF)}).</>);
-    tipps.push(<>Größerer Durchmesser: die Spannungen sinken mit d³.</>);
-    tipps.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);
-    if (r.components[cols[0]].KV <= 1) tipps.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Wellendaten.</>);
+    // Beanspruchungsart mit der größten Auslastung der ertragbaren Amplitude
+    const l = cols.reduce((b, x) => ((c[x].a ?? 0) / (c[x].adk?.ADK || Infinity) > (c[b].a ?? 0) / (c[b].adk?.ADK || Infinity) ? x : b), cols[0]);
+    const k = c[l];
+    const sym = l === 't' ? 'τ' : 'σ';
+    if (k.adk)
+      ursachen.push(<>{BEANSPRUCHUNG[l]}: Amplitude {sym}<sub>a</sub> = {fmt(k.a, 1)} N/mm² gegen ertragbare {sym}<sub>ADK</sub> = {fmt(k.adk.ADK, 1)} N/mm².</>);
+    ursachen.push(<>Gesamteinflussfaktor K = {fmt(k.K, 2)}: Die Bauteil-Wechselfestigkeit ist nur {fmt(100 / k.K, 0)} % der Werkstoff-Wechselfestigkeit ({fmt(k.W, 0)} → {fmt(k.WK, 0)} N/mm²).</>);
+    const beta = k.notch.beta ?? 1;
+    const KF = k.notch.KF ?? 1;
+    if (beta > 1.5) ursachen.push(<>Kerbwirkung β = {fmt(beta, 2)}{k.notch.alpha !== undefined ? <> (Formzahl α = {fmt(k.notch.alpha, 2)})</> : null}.</>);
+    if (KF < 0.9) ursachen.push(<>Rauheit: K<sub>F</sub> = {fmt(KF, 2)}.</>);
+    if (beta > 1.8) hilfen.push(<>Kerbe entschärfen: größerer Übergangsradius, kleinerer Absatz (D/d) oder Entlastungskerbe.</>);
+    if (KF < 0.9) hilfen.push(<>Feinere Oberfläche im Kerbgrund, z. B. geschliffen statt gedreht.</>);
+    hilfen.push(<>Größerer Durchmesser: die Spannungen sinken mit d³, für S = S<sub>min</sub> etwa um den Faktor {fmt(Math.cbrt(r.Smin / S), 2)}.</>);
+    hilfen.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);
+    if (k.KV <= 1) hilfen.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Wellendaten.</>);
   } else {
-    tipps.push(<>Faktor für Maximalbelastung prüfen; er geht hier direkt ein.</>);
-    tipps.push(<>Größerer Durchmesser oder Werkstoff mit höherer Streckgrenze.</>);
+    const l = cols.reduce((b, x) => ((c[x].max ?? 0) / (c[x].FK || Infinity) > (c[b].max ?? 0) / (c[b].FK || Infinity) ? x : b), cols[0]);
+    const k = c[l];
+    const sym = l === 't' ? 'τ' : 'σ';
+    ursachen.push(<>{BEANSPRUCHUNG[l]}: Maximalspannung {sym}<sub>max</sub> = {fmt(k.max, 1)} N/mm² gegen Bauteilfließgrenze {fmt(k.FK, 1)} N/mm².</>);
+    hilfen.push(<>Faktor für Maximalbelastung prüfen; er geht hier direkt ein.</>);
+    hilfen.push(<>Größerer Durchmesser (etwa Faktor {fmt(Math.cbrt(r.Smin / S), 2)}) oder Werkstoff mit höherer Streckgrenze.</>);
   }
-  return (
-    <div className="stellschrauben">
-      <div className="stellschrauben-titel">Was hilft</div>
-      <ul>
-        {tipps.map((t, i) => (
-          <li key={i}>{t}</li>
-        ))}
-      </ul>
-    </div>
-  );
+  return {
+    titel: <>Sicherheit gegen {name}</>,
+    vergleich: <>S = {fmtS(S)}, gefordert S<sub>min</sub> = {fmtS(r.Smin)}</>,
+    ursachen,
+    hilfen,
+  };
 }
