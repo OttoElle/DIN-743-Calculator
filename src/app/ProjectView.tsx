@@ -8,11 +8,11 @@ import { groessterDurchmesser } from './GestaltungView';
 import { NachweisSkizze } from './NachweisSkizze';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
-import { Collapsible, Explain } from './help';
+import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
 import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
-import { Badge, Checkbox, NumberField, SelectField, StandardTag } from './ui';
+import { Badge, Checkbox, Field, NumberField, SelectField } from './ui';
 import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
@@ -41,6 +41,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             ]}
             onChange={(art) => set({ art })}
             standard={std('art', p.art)}
+            hint={<Hilfe was="Eine Welle überträgt ein Drehmoment, eine Achse trägt nur Biegung (umlaufend oder stehend)." wofuer="Bei einer Achse entfallen Torsion und Torsionsnachweis." />}
           />
           <NumberField
             label={<>Innendurchmesser d<sub>i</sub></>}
@@ -49,7 +50,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             min={0}
             onChange={(di) => set({ di })}
             standard={std('di', p.di)}
-            hint="0 für Vollwelle."
+            hint={<Hilfe was="Bohrung einer Hohlwelle; 0 für Vollwelle." woher="Zeichnung. Mit Gestaltung werden die Bohrungen dort eingegeben." wofuer="Widerstandsmomente im Nachweis." />}
           />
           <NumberField
             label="Mindestsicherheit Smin"
@@ -57,7 +58,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             min={1}
             onChange={(Smin) => set({ Smin })}
             standard={std('Smin', p.Smin)}
-            hint="Die Norm fordert mindestens 1,2. Höhere Werte sind zu vereinbaren."
+            hint={<Hilfe was="Geforderte Sicherheit gegen Dauerbruch und bleibende Verformung." woher="DIN 743 fordert mindestens 1,2; höhere Werte nach Aufgabenstellung oder Vereinbarung." wofuer="Grenze, ab der ein Querschnitt als nachgewiesen gilt." />}
           />
           <NumberField
             label="Drehzahl n"
@@ -65,33 +66,36 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.drehzahl}
             min={0}
             onChange={(drehzahl) => set({ drehzahl })}
-            hint="Betriebsdrehzahl der Welle. Wird für die Lagerlebensdauer gebraucht und beim Umrechnen von Stunden in Lastspiele vorgeschlagen."
+            hint={<Hilfe was="Betriebsdrehzahl dieser Welle." woher="Aufgabenstellung; bei Zwischenwellen über die Übersetzung aus der Antriebsdrehzahl." wofuer="Lagerlebensdauer, Dichtungen und Umrechnung von Stunden in Lastspiele (Teil 4)." />}
           />
         </div>
             <h3>Werkstoff und Wärmebehandlung</h3>
         <div className="grid">
-          <div className={std('werkstoffName', p.werkstoffName).aktiv ? 'field std' : 'field'}>
-            <div className="field-label">
-              <label htmlFor="wst">Werkstoff</label>
-              <StandardTag marke={std('werkstoffName', p.werkstoffName)} />
-            </div>
-            <select id="wst" value={p.werkstoffName} onChange={(e) => set({ werkstoffName: e.target.value })}>
-              {GRUPPEN.map((g) => (
-                <optgroup key={g} label={MATERIAL_GROUP_LABELS[g]}>
-                  {MATERIALS.filter((m) => m.group === g).map((m) => (
-                    <option key={m.name} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              <option value="eigener">Eigener Werkstoff …</option>
-            </select>
-            <p className="hint">
-              σ<sub>B</sub> = {fmt(w.sigmaB)} N/mm², σ<sub>S</sub> = {fmt(w.sigmaS)} N/mm² für den Bezugsdurchmesser
-              (DIN 743-3, Anhang A).
-            </p>
-          </div>
+          <Field
+            label="Werkstoff"
+            standard={std('werkstoffName', p.werkstoffName)}
+            hint={<Hilfe was="Wellenwerkstoff mit Mindestfestigkeiten nach DIN 743-3." woher="Aufgabenstellung oder Zeichnung. Üblich sind C45 oder 42CrMo4 (vergütet) und 16MnCr5 (einsatzgehärtet). Fehlt er, „Eigener Werkstoff“ mit Werten aus dem Werkstoffblatt." wofuer="Festigkeitswerte für den Nachweis, Streckgrenze auch für Passfeder und Pressverband." />}
+          >
+            {(id) => (
+              <div className="field-stack">
+              <select id={id} value={p.werkstoffName} onChange={(e) => set({ werkstoffName: e.target.value })}>
+                {GRUPPEN.map((g) => (
+                  <optgroup key={g} label={MATERIAL_GROUP_LABELS[g]}>
+                    {MATERIALS.filter((m) => m.group === g).map((m) => (
+                      <option key={m.name} value={m.name}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value="eigener">Eigener Werkstoff …</option>
+              </select>
+              <p className="hint">
+                σ<sub>B</sub> = {fmt(w.sigmaB)} N/mm², σ<sub>S</sub> = {fmt(w.sigmaS)} N/mm² für den Bezugsdurchmesser (DIN 743-3, Anhang A).
+              </p>
+              </div>
+            )}
+          </Field>
           <NumberField
             label={<>Wärmebehandlungsdurchmesser d<sub>eff</sub></>}
             unit="mm"
@@ -100,11 +104,11 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             onChange={(deff) => set({ deff, deffQuelle: 'eigen' })}
             standard={p.deffQuelle === 'gestaltung' ? undefined : std('deff', p.deff)}
             hint={
-              <>
-                {p.deffQuelle === 'gestaltung' && <>Aus der Gestaltung übernommen (größter Durchmesser). Eine Eingabe hier hebt die Verknüpfung auf. </>}
-                Ohne genauere Kenntnis der größte Durchmesser der Welle. Ergibt K<sub>1</sub> = {fmt(K1(p.deff, w.group, 'B'))}{' '}
-                (σ<sub>B</sub>) und {fmt(K1(p.deff, w.group, 'S'))} (σ<sub>S</sub>).
-              </>
+              <Hilfe
+                was="Durchmesser, mit dem das Rohteil wärmebehandelt (vergütet, gehärtet) wurde."
+                woher={p.deffQuelle === 'gestaltung' ? 'Aus der Gestaltung übernommen (größter Durchmesser). Eine Eingabe hier hebt die Verknüpfung auf.' : 'Ohne genauere Kenntnis der größte Durchmesser der Welle. Mit Gestaltung lässt er sich dort übernehmen.'}
+                wofuer={<>Große Querschnitte härten schlechter durch: K<sub>1</sub> = {fmt(K1(p.deff, w.group, 'B'))} (σ<sub>B</sub>) und {fmt(K1(p.deff, w.group, 'S'))} (σ<sub>S</sub>) mindern die Festigkeit.</>}
+              />
             }
           />
         </div>
@@ -136,10 +140,10 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               options={GRUPPEN.map((g) => ({ value: g, label: MATERIAL_GROUP_LABELS[g] }))}
               onChange={(group) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, group } })}
               standard={std('eigenerWerkstoff.group', ew.group)}
-              hint="Bestimmt die Gleichung für K1(deff)."
+              hint={<Hilfe woher="Werkstoffblatt oder Norm des Werkstoffs." wofuer={<>Gleichung für K<sub>1</sub>(d<sub>eff</sub>).</>} />}
             />
-            <NumberField label={<>Zugfestigkeit σ<sub>B</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaB} min={0} onChange={(sigmaB) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaB } })} standard={std('eigenerWerkstoff.sigmaB', ew.sigmaB)} />
-            <NumberField label={<>Streckgrenze σ<sub>S</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaS} min={0} onChange={(sigmaS) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaS } })} standard={std('eigenerWerkstoff.sigmaS', ew.sigmaS)} />
+            <NumberField label={<>Zugfestigkeit σ<sub>B</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaB} min={0} onChange={(sigmaB) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaB } })} standard={std('eigenerWerkstoff.sigmaB', ew.sigmaB)} hint={<Hilfe was={<>Mindestzugfestigkeit für den Bezugsdurchmesser d<sub>B</sub> (meist 16 mm).</>} woher="Werkstoffnorm, Tabelle der mechanischen Eigenschaften." />} />
+            <NumberField label={<>Streckgrenze σ<sub>S</sub>(d<sub>B</sub>)</>} unit="N/mm²" value={p.eigenerWerkstoff.sigmaS} min={0} onChange={(sigmaS) => set({ eigenerWerkstoff: { ...p.eigenerWerkstoff, sigmaS } })} standard={std('eigenerWerkstoff.sigmaS', ew.sigmaS)} hint={<Hilfe was={<>Mindeststreckgrenze (R<sub>e</sub> oder R<sub>p0,2</sub>) für den Bezugsdurchmesser.</>} woher="Werkstoffnorm, Tabelle der mechanischen Eigenschaften." />} />
           </div>
         )}
         <div className="grid">
@@ -150,11 +154,11 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             onChange={(KV) => set({ KV })}
             standard={std('KV', p.KV)}
             tabelle={KV_TABELLE}
-            hint="1 ohne Verfestigung. Richtwerte für Nitrieren, Einsatzhärten, Rollen usw. in DIN 743-2, Tabelle 4."
+            hint={<Hilfe was="Steigerung der Dauerfestigkeit durch Randschichtbehandlung; 1 ohne Behandlung." woher="Tabelle (Knopf TABELLE) nach Verfahren: Nitrieren, Einsatzhärten, Festwalzen, Kugelstrahlen." wofuer="Erhöht die Bauteil-Wechselfestigkeit aller Querschnitte." />}
           />
           <div className="field">
             <span className="label">Randschicht</span>
-            <Checkbox label="harte Randschicht (einsatzgehärtet, nitriert, induktiv-/flammgehärtet)" checked={p.hardLayer} onChange={(hardLayer) => set({ hardLayer })} standard={std('hardLayer', p.hardLayer)} />
+            <Checkbox label="harte Randschicht (einsatzgehärtet, nitriert, induktiv-/flammgehärtet)" checked={p.hardLayer} onChange={(hardLayer) => set({ hardLayer })} standard={std('hardLayer', p.hardLayer)} hint={<Hilfe woher="Wärmebehandlungsangabe der Zeichnung." wofuer="Zusätzlich wird gegen Anriss unter der harten Randschicht nachgewiesen (DIN 743-1)." />} />
             {p.hardLayer && (
               <NumberField
                 label={<>Randschichtfestigkeit σ<sub>B,Rand</sub></>}
@@ -162,7 +166,7 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
                 value={p.sigmaBRand}
                 min={0}
                 onChange={(sigmaBRand) => set({ sigmaBRand })}
-                hint="Für den Anrissnachweis. Bei 700…800 HV etwa 2300 N/mm², nitriert ≥ 1700 N/mm² (DIN 743-1, 5.3)."
+                hint={<Hilfe woher="Aus der Randhärte: bei 700 bis 800 HV etwa 2300 N/mm², nitriert mindestens 1700 N/mm² (DIN 743-1, 5.3)." wofuer="Anrissnachweis an der Oberfläche." />}
               />
             )}
           </div>

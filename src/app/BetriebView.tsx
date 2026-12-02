@@ -16,7 +16,7 @@ import {
 import { AchsTitel, FARBEN } from './Chart';
 import { DerivedBar, type Derived } from './Derived';
 import { fmt } from './format';
-import { Collapsible, Explain } from './help';
+import { Collapsible, Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { betriebFehler, neuerBetrieb, type Projekt } from './model';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
@@ -59,11 +59,11 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
           options={(Object.keys(NACHWEISART) as Nachweisart[]).map((value) => ({ value, label: NACHWEISART[value] }))}
           onChange={(art) => setB({ art })}
           hint={
-            <>
-              Dauerfestigkeit gilt für beliebig viele Lastwechsel. Zeitfestigkeit nutzt aus, dass das Bauteil nur eine begrenzte Zahl
-              von Lastwechseln ertragen muss. Ein Lastkollektiv fasst Betriebszustände unterschiedlicher Höhe zu einer
-              schädigungsgleichen Amplitude zusammen (DIN 743-4).
-            </>
+            <Hilfe
+              was="Dauerfestigkeit: beliebig viele Lastwechsel. Zeitfestigkeit: begrenzte Zahl von Lastwechseln. Lastkollektiv: Betriebszustände unterschiedlicher Höhe."
+              woher="Aufgabenstellung. Im Zweifel Dauerfestigkeit, sie liegt auf der sicheren Seite."
+              wofuer="Welche ertragbare Amplitude der Nachweis ansetzt (DIN 743-1 oder -4)."
+            />
           }
         />
         {b.art === 'zeit' && (
@@ -73,7 +73,7 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
             min={0}
             onChange={(NL) => setB({ NL })}
             standard={std('betrieb.NL', b.NL)}
-            hint={<>Bei umlaufender Biegung ein Lastwechsel je Umdrehung. Eingabe z. B. als 2·10^5. Ab N<sub>L</sub> ≥ N<sub>D</sub> gilt die Dauerfestigkeit.</>}
+            hint={<Hilfe was="Zahl der Lastwechsel über die Lebensdauer; bei Umlaufbiegung einer je Umdrehung." woher="Aus Drehzahl und Betriebsdauer (Rechner darunter), Eingabe z. B. als 2·10^5." wofuer={<>Erhöht die ertragbare Amplitude, solange N<sub>L</sub> unter N<sub>D</sub> liegt.</>} />}
           />
         )}
       </div>
@@ -82,12 +82,12 @@ export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<
       {b.art !== 'dauer' && (
         <>
           <div className="grid three">
-            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={b.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('betrieb.parameter.qSigma', b.parameter.qSigma)} hint="Wöhlerlinienexponent; 5 für gekerbte Rundstäbe (DIN 743-4, 4.2.1.3)." />
-            <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={b.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} standard={std('betrieb.parameter.qTau', b.parameter.qTau)} hint="Wöhlerlinienexponent; 8 für gekerbte Rundstäbe." />
-            <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={b.parameter.ND} min={0} onChange={(ND) => setP({ ND })} standard={std('betrieb.parameter.ND', b.parameter.ND)} hint="Übergang Zeit- zu Dauerfestigkeit; Normwert 10^6." />
-            <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={b.parameter.NS} min={0} onChange={(NS) => setP({ NS })} standard={std('betrieb.parameter.NS', b.parameter.NS)} hint="Übergang quasistatisch zu Zeitfestigkeit; Normwert 10^3. Darunter gilt Teil 4 nicht." />
+            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={b.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('betrieb.parameter.qSigma', b.parameter.qSigma)} hint={<Hilfe was="Neigung der Wöhlerlinie im Zeitfestigkeitsbereich." woher="Normwert 5 für gekerbte Rundstäbe (DIN 743-4)." />} />
+            <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={b.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} standard={std('betrieb.parameter.qTau', b.parameter.qTau)} hint={<Hilfe was="Neigung der Wöhlerlinie für Torsion." woher="Normwert 8 für gekerbte Rundstäbe (DIN 743-4)." />} />
+            <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={b.parameter.ND} min={0} onChange={(ND) => setP({ ND })} standard={std('betrieb.parameter.ND', b.parameter.ND)} hint={<Hilfe was="Lastspielzahl, ab der die Dauerfestigkeit gilt." woher="Normwert 10^6 (DIN 743-4)." />} />
+            <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={b.parameter.NS} min={0} onChange={(NS) => setP({ NS })} standard={std('betrieb.parameter.NS', b.parameter.NS)} hint={<Hilfe was="Untere Grenze der Zeitfestigkeit; darunter gilt Teil 4 nicht." woher="Normwert 10^3 (DIN 743-4)." />} />
             {b.art === 'kollektiv' && (
-              <NumberField label={<>Minersumme D<sub>M</sub></>} value={b.parameter.DM} min={0} onChange={(DM) => setP({ DM })} standard={std('betrieb.parameter.DM', b.parameter.DM)} hint="Empfohlen 0,3; mit eigener Erfahrung bis 1 (DIN 743-4, Gl. (8))." />
+              <NumberField label={<>Minersumme D<sub>M</sub></>} value={b.parameter.DM} min={0} onChange={(DM) => setP({ DM })} standard={std('betrieb.parameter.DM', b.parameter.DM)} hint={<Hilfe was="Schadenssumme, bei der Versagen angenommen wird." woher="Empfohlen 0,3; mit eigener Erfahrung bis 1 (DIN 743-4)." wofuer="Je kleiner, desto vorsichtiger die Kollektivrechnung." />} />
             )}
           </div>
           <Abweichungen p={b.parameter} art={b.art} />

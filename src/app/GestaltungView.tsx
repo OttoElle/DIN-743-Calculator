@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
-import { Explain } from './help';
+import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { KERB_BILD } from './Bilder';
 import { DerivedBar, type Derived } from './Derived';
@@ -460,14 +460,16 @@ function AbschnittZeile(props: {
             .filter((v) => v !== 'wellenende' || props.first || props.letzter || a.art === 'wellenende')
             .map((v) => ({ value: v, label: ART_LABEL[v] }))}
           onChange={artWechsel}
+          hint={<Hilfe was="Funktion des Abschnitts." wofuer="Rauheitsvorschlag im Nachweis und Verknüpfung mit Lager, Nabe oder Dichtung." />}
         />
-        <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} />
+        <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbreite B aus dem Katalog.' : a.art === 'nabensitz' ? 'Nabenbreite des Rads oder der Kupplung, meist etwas länger als die Nabe.' : 'Konstruktion; Lagerabstände und Lastlagen aus dem Entwurf.'} />} />
         <NumberField
           label={<>Durchmesser d{props.dStrichMax ? <span className="label-zusatz"> d′<sub>max</sub> = {fmt(props.dStrichMax, 1)}</span> : null}</>}
           unit="mm"
           value={a.d}
           min={0}
           onChange={(d) => set({ d })}
+          hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbohrung; ab 20 mm in Schritten von 5 mm.' : a.art === 'dichtung' ? 'Wellendurchmesser d₁ des Dichtrings nach DIN 3760.' : 'Mindestens d′ aus dem Entwurf, auf ein Normmaß aufgerundet; Absätze für Anlageschultern etwa 10 % größer.'} />}
         />
         {!props.letzter && (
           <>
@@ -479,11 +481,11 @@ function AbschnittZeile(props: {
                 { value: 'freistich', label: 'Absatz mit Freistich' },
               ]}
               onChange={(kind) => setU(kind === 'absatz' ? { kind, r: a.uebergang.r } : { kind, r: a.uebergang.r, t: 0.3 })}
-              hint="Nur wirksam, wenn sich der Durchmesser ändert. Der Freistich (DIN 509) liegt im kleineren Durchmesser."
+              hint={<Hilfe was="Form des Übergangs zum rechten Nachbarn; nur wirksam, wenn sich der Durchmesser ändert." woher="Freistich (DIN 509), wenn eine geschliffene Fläche bis an die Schulter reicht, z. B. am Lagersitz." wofuer="Kerbform und Formzahl im Nachweis." />}
             />
-            <NumberField label="Übergangsradius r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ ...a.uebergang, r })} hint="Richtwert r = d/20 … d/10 (Roloff/Matek)." />
+            <NumberField label="Übergangsradius r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ ...a.uebergang, r })} hint={<Hilfe woher="Richtwert d/20 bis d/10 (Roloff/Matek). Am Lagersitz kleiner als der Kantenabstand r_s des Lagers (Katalog)." wofuer="Je größer der Radius, desto kleiner die Kerbwirkung." />} />
             {a.uebergang.kind === 'freistich' && (
-              <NumberField label="Freistichtiefe t" unit="mm" value={a.uebergang.t} min={0} onChange={(t) => setU({ ...(a.uebergang as Extract<Uebergang, { kind: 'freistich' }>), t })} />
+              <NumberField label="Freistichtiefe t" unit="mm" value={a.uebergang.t} min={0} onChange={(t) => setU({ ...(a.uebergang as Extract<Uebergang, { kind: 'freistich' }>), t })} hint={<Hilfe woher="DIN 509, Form E und F: meist 0,2 bis 0,4 mm, mit Radius 0,6 bis 1,0 mm." wofuer="Kerbtiefe im kleineren Durchmesser." />} />
             )}
           </>
         )}
@@ -570,8 +572,8 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
     felder = (
       <>
         <SelectField label="Anzahl" value={e.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => set({ anzahl })} />
-        <NumberField label="Nutbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label="Nutlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} />
+        <NumberField label="Nutbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Abstand vom linken Abschnittsrand bis zum Nutanfang." woher="Meist mittig im Nabensitz, einige Millimeter vom Absatz entfernt." />} />
+        <NumberField label="Nutlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe woher="Passfederlänge nach DIN 6885-1, etwas kürzer als die Nabe; das Modul Welle-Nabe-Verbindungen schlägt sie vor." wofuer="Breite und Tiefe der Nut folgen aus dem Durchmesser (DIN 6885-1)." />} />
       </>
     );
   } else if (e.kind === 'sicherungsring') {
@@ -620,8 +622,8 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
   } else if (e.kind === 'pressverband') {
     felder = (
       <>
-        <NumberField label="Nabenbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint="Lage der linken Nabenkante. Beide Nabenkanten werden als Kerbstellen nachgewiesen (DIN 743-2, Pressverband)." />
-        <NumberField label="Nabenlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} />
+        <NumberField label="Nabenbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Lage der linken Nabenkante." wofuer="Beide Nabenkanten werden als Kerbstellen nachgewiesen (DIN 743-2)." />} />
+        <NumberField label="Nabenlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe woher="Fugenlänge aus der Zeichnung oder dem Modul Welle-Nabe-Verbindungen." />} />
       </>
     );
   } else if (e.kind === 'rundnut') {
@@ -643,7 +645,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
     felder = (
       <>
         <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={e.dL} min={0} onChange={(dL) => set({ dL })} />
+        <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={e.dL} min={0} onChange={(dL) => set({ dL })} hint={<Hilfe was="Durchmesser einer Querbohrung, z. B. für einen Stift oder Schmierkanal." woher="Zeichnung." wofuer="Kerbwirkung der Querbohrung (DIN 743-2)." />} />
       </>
     );
   } else {
@@ -658,6 +660,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
             { value: 'zahnwelle', label: 'Zahnwelle (Evolvente)' },
           ]}
           onChange={(profil) => set({ profil })}
+          hint={<Hilfe woher="Keilwelle DIN ISO 14, Zahnwelle DIN 5480; Auslegung im Modul Welle-Nabe-Verbindungen." wofuer="Kerbwirkungszahlen im Nachweis." />}
         />
         <NumberField label="Profilbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
         <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint="Länge mit voller Profiltiefe, ohne Auslauf." />

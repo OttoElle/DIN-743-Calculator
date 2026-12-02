@@ -17,7 +17,7 @@ import {
 } from '../core';
 import { DerivedBar, type Derived } from './Derived';
 import { fmt, fmtS } from './format';
-import { Explain } from './help';
+import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
 import type { Projekt } from './model';
@@ -50,8 +50,8 @@ const KATALOG_LABEL: Record<string, ReactNode> = {
   Y0: <>statischer Axialfaktor Y<sub>0</sub></>,
 };
 
-const KATALOG_HINT: Record<string, string> = {
-  f0: 'Steht im Katalog beim jeweiligen Lager (meist 12 bis 16). Damit wird die relative Axiallast f0·Fa/C0 gebildet, aus der e und Y folgen (DIN ISO 281, Tabelle 3).',
+const KATALOG_HINT: Record<string, ReactNode> = {
+  f0: <Hilfe woher="Katalog beim jeweiligen Lager (meist 12 bis 16)." wofuer="Relative Axiallast f0·Fa/C0, aus der e und Y folgen (DIN ISO 281)." />,
   alpha: 'Nenndruckwinkel, z. B. 40° bei den Reihen 72 B und 73 B, 25° bei Spindellagern. X, Y und e folgen aus DIN ISO 281, Tabelle 3.',
   e: 'Aus dem Katalog beim jeweiligen Lager. Näherung aus dem Druckwinkel: e = 1,5·tan α.',
   Y: 'Aus dem Katalog. Näherung aus dem Druckwinkel: Y = 0,4·cot α.',
@@ -92,7 +92,7 @@ function LagerEingabe(props: {
         options={BAUARTEN.map((b) => ({ value: b, label: BAUART_NAME[b], bild: LAGER_BILD[b] }))}
         onChange={(bauart) => set({ bauart, ...(bauart === 'schraegkugel' && l.alpha === undefined ? { alpha: 40 } : {}) })}
       />
-      <Field label="Kurzzeichen" hint="Nur zur Dokumentation, z. B. 6208, 7208 B, NU 208, 30208, 22208 E.">
+      <Field label="Kurzzeichen" hint={<Hilfe was="Lagerbezeichnung, z. B. 6208, 7208 B, NU 208, 30208, 22208 E." woher="Katalog des Herstellers (z. B. SKF, Schaeffler); unter dieser Bezeichnung stehen alle Werte darunter." wofuer="Nur zur Dokumentation im Bericht." />}>
         {(id) => <input id={id} value={l.bezeichnung} onChange={(e) => set({ bezeichnung: e.target.value })} placeholder="z. B. 6208" />}
       </Field>
       <div className="grid three">
@@ -101,20 +101,20 @@ function LagerEingabe(props: {
           unit="mm"
           value={l.d}
           onChange={(d) => set({ d })}
-          hint={sitz ? `Lagersitz „${sitz.name}“ in der Gestaltung: d = ${fmt(sitz.d)} mm, l = ${fmt(sitz.l)} mm.` : undefined}
+          hint={<Hilfe woher={sitz ? `Lagersitz „${sitz.name}“ der Gestaltung: d = ${fmt(sitz.d)} mm, l = ${fmt(sitz.l)} mm.` : 'Wellendurchmesser am Lagersitz; Lagerbohrungen ab 20 mm in Schritten von 5 mm.'} />}
         />
-        <NumberField label="Außen-Ø D" unit="mm" value={l.D || undefined} onChange={(D) => set({ D })} />
-        <NumberField label="Breite B" unit="mm" value={l.B || undefined} onChange={(B) => set({ B })} />
+        <NumberField label="Außen-Ø D" unit="mm" value={l.D || undefined} onChange={(D) => set({ D })} hint={<Hilfe woher="Katalog." wofuer="Gehäusebohrung und mittlerer Durchmesser für die Schmierung." />} />
+        <NumberField label="Breite B" unit="mm" value={l.B || undefined} onChange={(B) => set({ B })} hint={<Hilfe woher="Katalog." wofuer="Länge des Lagersitzes bei der Übernahme in die Gestaltung." />} />
       </div>
       <div className="grid three">
-        <NumberField label="dyn. Tragzahl C" unit="kN" value={l.C ? kN(l.C) : undefined} onChange={(v) => set({ C: v * 1000 })} hint="Aus dem Wälzlagerkatalog." />
-        <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} />
+        <NumberField label="dyn. Tragzahl C" unit="kN" value={l.C ? kN(l.C) : undefined} onChange={(v) => set({ C: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer="Lebensdauer: L10 = (C/P)^p." />} />
+        <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer={<>Statische Tragsicherheit S<sub>0</sub> = C<sub>0</sub>/P<sub>0</sub>.</>} />} />
         <NumberField
           label={<>Ermüdungsgrenzbel. C<sub>u</sub></>}
           unit="kN"
           value={l.Cu ? kN(l.Cu) : undefined}
           onChange={(v) => set({ Cu: v * 1000 })}
-          hint="Im Katalog meist als Pu angegeben. Ohne Cu wird nur die nominelle Lebensdauer L10h berechnet, nicht die erweiterte Lnmh."
+          hint={<Hilfe woher={<>Katalog, meist als P<sub>u</sub> angegeben. Leer lassen, wenn unbekannt.</>} wofuer={<>Erweiterte Lebensdauer L<sub>nmh</sub>; ohne C<sub>u</sub> nur L<sub>10h</sub>.</>} />}
         />
       </div>
       {KATALOGWERTE[l.bauart].length > 0 && (
@@ -169,7 +169,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             options={(['festlos', 'O', 'X'] as const).map((a) => ({ value: a, label: ANORDNUNG_NAME[a], bild: ANORDNUNG_BILD[a] }))}
             onChange={(anordnung) => setL({ anordnung })}
             standard={std('lagerung.anordnung', l.anordnung)}
-            hint="Fest-/Loslagerung: Das Festlager nimmt die ganze Axialkraft auf. Angestellt (O oder X): zwei Schrägkugel- oder Kegelrollenlager stützen sich gegenseitig; ihre inneren Axialkräfte werden berücksichtigt. In O-Anordnung stützt Lager A die Welle gegen +x, in X-Anordnung Lager B."
+            hint={<Hilfe was="Fest-/Loslagerung: ein Lager nimmt die ganze Axialkraft. Angestellt (O oder X): zwei Schrägkugel- oder Kegelrollenlager stützen sich gegenseitig." woher="Lagerungskonzept der Konstruktion." wofuer="Aufteilung der Axialkraft und innere Axialkräfte; in O-Anordnung stützt A gegen +x, in X-Anordnung B." />}
           />
           {p.entwurf && (
             <SelectField
@@ -180,6 +180,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
                 { value: 'eigen', label: 'eigene Eingabe' },
               ]}
               onChange={(lastQuelle) => setL({ lastQuelle })}
+              hint={<Hilfe wofuer="Aus dem Entwurf: Lagerkräfte und Faktoren werden übernommen und folgen Änderungen dort." />}
             />
           )}
           {!ausEntwurf && l.anordnung === 'festlos' && (
@@ -199,7 +200,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={p.drehzahl}
             min={0}
             onChange={(drehzahl) => set({ drehzahl })}
-            hint="Betriebsdrehzahl der Welle; gilt für die ganze Welle und steht auch in den Wellendaten."
+            hint={<Hilfe was="Betriebsdrehzahl der Welle; gilt für die ganze Welle und steht auch in den Wellendaten." wofuer="Umrechnung der Lebensdauer in Stunden." />}
           />
         </div>
         {ausEntwurf ? (
@@ -219,16 +220,16 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               unit="N"
               value={l.eigen.Ka}
               onChange={(Ka) => setL({ eigen: { ...l.eigen, Ka } })}
-              hint="Summe der äußeren Axialkräfte auf die Welle, positiv in +x-Richtung (von A nach B)."
+              hint={<Hilfe was="Summe der äußeren Axialkräfte auf die Welle, positiv in +x-Richtung (von A nach B)." woher="Zum Beispiel Axialkraft aus Schrägverzahnung." />}
             />
-            <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={l.KA} min={1} onChange={(KA) => setL({ KA })} tabelle={KA_TABELLE} standard={std('lagerung.KA', l.KA)} />
+            <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={l.KA} min={1} onChange={(KA) => setL({ KA })} tabelle={KA_TABELLE} standard={std('lagerung.KA', l.KA)} hint={<Hilfe woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Äquivalente Lagerkraft = K<sub>A</sub>·Nennkraft.</>} />} />
             <NumberField
               label="Faktor für Maximalbelastung"
               value={l.stossfaktor}
               min={1}
               onChange={(stossfaktor) => setL({ stossfaktor })}
               standard={std('lagerung.stossfaktor', l.stossfaktor)}
-              hint="Höchstlast = Faktor · KA · Nennlast, für die statische Tragsicherheit."
+              hint={<Hilfe was={<>Seltene Höchstlast geteilt durch die K<sub>A</sub>-fache Last.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." wofuer="Statische Tragsicherheit." />}
             />
           </div>
         )}
@@ -260,7 +261,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             min={0}
             onChange={(Lh) => setL({ Lh })}
             standard={std('lagerung.Lh', l.Lh)}
-            hint="Richtwerte für allgemeine Getriebe liegen etwa bei 4 000 bis 20 000 h, für Getriebe im Dauerbetrieb höher. Vorgaben der Aufgabenstellung haben Vorrang."
+            hint={<Hilfe woher="Aufgabenstellung. Richtwerte: allgemeine Getriebe etwa 4 000 bis 20 000 h, im Dauerbetrieb höher." wofuer="Grenze für den Nachweis der Lebensdauer." />}
           />
           <SelectField
             label="Zuverlässigkeit"
@@ -268,7 +269,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             options={ZUVERLAESSIGKEITEN.map((z) => ({ value: z, label: `${fmt(z)} %${z === 90 ? ' (L10)' : ''}` }))}
             onChange={(zuverlaessigkeit) => setL({ zuverlaessigkeit })}
             standard={std('lagerung.zuverlaessigkeit', l.zuverlaessigkeit)}
-            hint="Erlebenswahrscheinlichkeit; daraus folgt der Beiwert a1 nach DIN ISO 281, Tabelle 12."
+            hint={<Hilfe was="Wahrscheinlichkeit, dass ein Lager die Lebensdauer erreicht." woher="Üblich 90 % (L10); höher nur bei besonderen Anforderungen." wofuer={<>Beiwert a<sub>1</sub> (DIN ISO 281).</>} />}
           />
           <SelectField
             label="Betriebsart (statisch)"
@@ -276,7 +277,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             options={(['normal', 'leise', 'stoss'] as const).map((b) => ({ value: b, label: S0_BETRIEB_NAME[b] }))}
             onChange={(s0Betrieb) => setL({ s0Betrieb })}
             standard={std('lagerung.s0Betrieb', l.s0Betrieb)}
-            hint="Bestimmt den Richtwert der statischen Tragsicherheit S0 nach DIN ISO 76, Tabellen 4 und 5."
+            hint={<Hilfe woher="Anforderung an den Lauf; bei Getrieben meist „normaler Lauf“." wofuer={<>Geforderte statische Tragsicherheit S<sub>0</sub> (DIN ISO 76).</>} />}
           />
         </div>
         <div className="grid three">
@@ -297,12 +298,12 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
                 options={ISO_VG.map(([vg]) => ({ value: vg, label: `ISO VG ${vg}` }))}
                 onChange={(vg) => setS({ vg })}
                 standard={std('lagerung.schmierung.vg', sm.vg)}
-                hint="Bei Fettschmierung die Grundölviskosität. Umrechnung auf die Betriebstemperatur nach Ubbelohde-Walther mit typischen Werten von Mineralölen (Viskositätsindex etwa 95 bis 100)."
+                hint={<Hilfe was="Viskositätsklasse des Öls, bei Fett die Grundölviskosität." woher="Getriebehersteller oder Aufgabenstellung; Industriegetriebe meist ISO VG 220 oder 320." wofuer="Betriebsviskosität und damit die erweiterte Lebensdauer." />}
               />
-              <NumberField label="Betriebstemperatur" unit="°C" value={sm.t} onChange={(t) => setS({ t })} standard={std('lagerung.schmierung.t', sm.t)} />
+              <NumberField label="Betriebstemperatur" unit="°C" value={sm.t} onChange={(t) => setS({ t })} standard={std('lagerung.schmierung.t', sm.t)} hint={<Hilfe was="Temperatur des Lagers im Betrieb." woher="Ohne Angabe 70 °C für Getriebe." wofuer="Umrechnung der Ölviskosität." />} />
             </>
           ) : (
-            <NumberField label="Betriebsviskosität ν" unit="mm²/s" value={sm.nu} min={0} onChange={(nu) => setS({ nu })} />
+            <NumberField label="Betriebsviskosität ν" unit="mm²/s" value={sm.nu} min={0} onChange={(nu) => setS({ nu })} hint={<Hilfe was="Kinematische Viskosität bei Betriebstemperatur." woher="Datenblatt des Schmierstoffs (Viskosität-Temperatur-Diagramm)." />} />
           )}
           <NumberField
             label={<>Verunreinigungsbeiwert e<sub>C</sub></>}
@@ -311,11 +312,11 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             onChange={(eC) => setS({ eC })}
             tabelle={EC_TABELLE}
             standard={std('lagerung.schmierung.eC', sm.eC)}
-            hint="Berücksichtigt Partikel im Schmierstoff. Normale Sauberkeit (Feinfilter oder gefettet mit Deckscheiben): 0,5 bis 0,6."
+            hint={<Hilfe was="Einfluss von Partikeln im Schmierstoff." woher="Tabelle (Knopf TABELLE); normale Sauberkeit mit Feinfilter oder gefettet mit Deckscheiben: 0,5 bis 0,6." wofuer={<>Beiwert a<sub>ISO</sub> der erweiterten Lebensdauer.</>} />}
           />
         </div>
         <div className="lager-optionen">
-          <Checkbox label="Schmierstoff mit wirksamen EP-Zusätzen" checked={sm.ep} onChange={(ep) => setS({ ep })} />
+          <Checkbox label="Schmierstoff mit wirksamen EP-Zusätzen" checked={sm.ep} onChange={(ep) => setS({ ep })} hint={<Hilfe woher="Datenblatt des Öls; Getriebeöle der Klasse CLP haben sie meist." wofuer={<>Darf bei geringer Viskosität a<sub>ISO</sub> verbessern (DIN ISO 281).</>} />} />
           {kollektivDa && <Checkbox label="Lastkollektiv aus „Ermüdung“ verwenden" checked={l.kollektiv} onChange={(kollektiv) => setL({ kollektiv })} />}
         </div>
         {sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}

@@ -3,7 +3,7 @@
  */
 import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrDurchmesser, rwdrGroessen, type RwdrEingabe, type RwdrForm, type RwdrWerkstoff } from '../core';
 import { fmt } from './format';
-import { Explain } from './help';
+import { Explain, Hilfe } from './help';
 import { Badge, Checkbox, NumberField, SelectField } from './ui';
 
 export function RwdrPanel(props: {
@@ -52,7 +52,7 @@ export function RwdrPanel(props: {
             const g = groessen.find((x) => schluessel(x) === k);
             if (g) set({ d2: g.d2, b: g.b });
           }}
-          hint="DIN 3760, Tabelle 1. „alt“: nicht für Neukonstruktionen."
+          hint={<Hilfe was="Außendurchmesser d₂ und Breite b des Dichtrings; d₁ ist der Wellendurchmesser." woher="Normgrößen nach DIN 3760 passend zu d₁; „alt“ nicht für Neukonstruktionen." wofuer="Einbauraum im Gehäuse." />}
         />
         <SelectField<RwdrForm>
           label="Form"
@@ -62,6 +62,7 @@ export function RwdrPanel(props: {
             { value: 'AS', label: 'AS (mit Schutzlippe)' },
           ]}
           onChange={(form) => set({ form })}
+          hint={<Hilfe woher="Mit Schutzlippe (AS) bei Staub oder Spritzwasser von außen." />}
         />
         <SelectField<RwdrWerkstoff>
           label="Werkstoff"
@@ -71,9 +72,10 @@ export function RwdrPanel(props: {
             { value: 'FKM', label: 'FKM' },
           ]}
           onChange={(werkstoff) => set({ werkstoff })}
+          hint={<Hilfe woher="NBR ist Standard; FKM für höhere Temperaturen und Umfangsgeschwindigkeiten." wofuer="Zulässige Umfangsgeschwindigkeit und Temperatur." />}
         />
-        <SelectField label="Medium" value={r.medium} options={RWDR_MEDIEN.map((m) => ({ value: m.key, label: m.name }))} onChange={(medium) => set({ medium })} />
-        <NumberField label="Dauertemperatur" unit="°C" value={r.temperatur} onChange={(temperatur) => set({ temperatur })} />
+        <SelectField label="Medium" value={r.medium} options={RWDR_MEDIEN.map((m) => ({ value: m.key, label: m.name }))} onChange={(medium) => set({ medium })} hint={<Hilfe was="Was abgedichtet wird, meist das Getriebeöl." wofuer="Verträglichkeit mit dem Dichtungswerkstoff." />} />
+        <NumberField label="Dauertemperatur" unit="°C" value={r.temperatur} onChange={(temperatur) => set({ temperatur })} hint={<Hilfe was="Dauertemperatur an der Dichtlippe, etwa Öltemperatur." woher="Ohne Angabe wie die Lagertemperatur ansetzen." wofuer="Grenztemperatur des Dichtungswerkstoffs." />} />
         <NumberField label="Druckunterschied Δp" unit="bar" value={r.druck} min={0} onChange={(druck) => set({ druck })} hint="0 = drucklos" />
         {!props.drehzahl && <NumberField label="Drehzahl n" unit="1/min" value={props.drehzahl} min={0} onChange={props.onDrehzahl} hint="gilt für die ganze Welle" />}
         <div className="field stufe-weg">

@@ -541,3 +541,9 @@ div.hint { margin: 0.35rem 0 0; }
 /* Beschriftung mit mehreren Markierungen in schmalen Spalten umbrechen statt überlaufen */
 .field { min-width: 0; }
 .field-label { flex-wrap: wrap; row-gap: 0.15rem; }
+.field-stack { flex: 1; min-width: 0; } .field-stack select { width: 100%; }
+
+/* Ergebnis: was bei nicht erfülltem Nachweis hilft */
+.stellschrauben { margin: 0.4rem 0 0.9rem; padding: 0.5rem 0.8rem; background: var(--fail-soft); border-left: 3px solid var(--fail); border-radius: 0 3px 3px 0; font-size: 0.86rem; }
+.stellschrauben-titel { font-family: var(--mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fail); margin-bottom: 0.2rem; }
+.stellschrauben ul { margin: 0; padding-left: 1.1rem; }

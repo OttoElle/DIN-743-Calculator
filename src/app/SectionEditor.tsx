@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Icon } from './Icons';
 import { K1, type LoadType, type Notch } from '../core';
 import { GroessenDiagramm, HaighDiagramm, KerbDiagramm, RauheitDiagramm } from './Diagrams';
-import { Collapsible, Explain } from './help';
+import { Collapsible, Explain, Hilfe } from './help';
 import { NotchSketch } from './Sketch';
 import { KERB_BILD } from './Bilder';
 import { fmt } from './format';
@@ -143,6 +143,7 @@ export function SectionWizard(props: {
             <button
               className="primary"
               disabled={!result || !!fehler}
+              title="Alle Werte geprüft; der Querschnitt zählt dann als erledigt."
               onClick={() => {
                 props.onChange({ ...q, bestaetigt: true });
                 props.onConfirm();
@@ -290,11 +291,11 @@ function GeometrieEigen({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: S
       <h3>Abmessungen</h3>
       <div className="geo-layout">
       <div className="grid">
-        <NumberField label={dLabel} unit="mm" value={q.d} min={0} onChange={(d) => set({ d })} standard={std('d', q.d)} hint="Durchmesser im Nachweisquerschnitt; auf ihn beziehen sich die Nennspannungen." />
-        {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} standard={std('notch.D', n.D)} hint={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm`} />}
-        {'r' in n && <NumberField label={n.kind === 'rechtecknut' ? 'Radius im Nutgrund r' : 'Kerbradius r'} unit="mm" value={n.r} min={0} onChange={(r) => setN({ r })} standard={std('notch.r', n.r)} />}
-        {n.kind === 'rechtecknut' && <NumberField label="Nutbreite m" unit="mm" value={n.m} min={0} onChange={(m) => setN({ m })} standard={std('notch.m', n.m)} />}
-        {n.kind === 'querbohrung' && <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} standard={std('notch.dL', n.dL)} />}
+        <NumberField label={dLabel} unit="mm" value={q.d} min={0} onChange={(d) => set({ d })} standard={std('d', q.d)} hint={<Hilfe was="Durchmesser im Nachweisquerschnitt, bei Nuten im Kerbgrund." woher="Zeichnung oder Gestaltung." wofuer="Nennspannungen und geometrischer Größeneinfluss." />} />
+        {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} standard={std('notch.D', n.D)} hint={<Hilfe was="Durchmesser des größeren Nachbarabschnitts." woher="Zeichnung oder Gestaltung." wofuer={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm für die Formzahl.`} />} />}
+        {'r' in n && <NumberField label={n.kind === 'rechtecknut' ? 'Radius im Nutgrund r' : 'Kerbradius r'} unit="mm" value={n.r} min={0} onChange={(r) => setN({ r })} standard={std('notch.r', n.r)} hint={<Hilfe woher="Zeichnung; bei Sicherungsringnuten aus DIN 471, sonst Richtwert d/20 bis d/10." wofuer="Formzahl: je kleiner der Radius, desto stärker die Kerbe." />} />}
+        {n.kind === 'rechtecknut' && <NumberField label="Nutbreite m" unit="mm" value={n.m} min={0} onChange={(m) => setN({ m })} standard={std('notch.m', n.m)} hint={<Hilfe woher="Zeichnung; bei Sicherungsringnuten DIN 471." />} />}
+        {n.kind === 'querbohrung' && <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} standard={std('notch.dL', n.dL)} hint={<Hilfe woher="Zeichnung." wofuer="Verhältnis dL/d bestimmt die Kerbwirkung." />} />}
         {n.kind === 'passfeder' && (
           <SelectField label="Anzahl Passfedern" value={n.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => setN({ anzahl })} standard={std('notch.anzahl', n.anzahl)} />
         )}
@@ -311,7 +312,7 @@ function GeometrieEigen({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: S
             standard={std('notch.profil', n.profil)}
           />
         )}
-        <NumberField label="Lage x auf der Welle (optional, ab linkem Wellenende)" unit="mm" value={q.x} onChange={(x) => set({ x })} />
+        <NumberField label="Lage x auf der Welle (optional, ab linkem Wellenende)" unit="mm" value={q.x} onChange={(x) => set({ x })} hint={<Hilfe woher="Zeichnung, gemessen vom linken Wellenende wie im Entwurf." wofuer="Lasten aus dem Entwurf an dieser Stelle und Lage in der Skizze." />} />
       </div>
       <NotchSketch notch={n} d={q.d} />
       </div>
@@ -380,7 +381,7 @@ function OberflaecheSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; se
     <>
       <h3>Oberflächenrauheit im Kerbgrund</h3>
       <div className="grid">
-        <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} />
+        <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} hint={<Hilfe was="Gemittelte Rautiefe der Oberfläche im Kerbgrund." woher="Zeichnung. Steht dort Ra, gilt etwa Rz ≈ 4 bis 7·Ra (z. B. Ra 0,8 → Rz 4 bis 6,3). Ohne Angabe die Knöpfe nach Bearbeitung." wofuer={<>Rauheitsfaktor K<sub>F</sub> senkt die Dauerfestigkeit.</>} />} />
       </div>
       <div className="chips">
         {RZ_TYPISCH.map((t) => (
@@ -426,11 +427,11 @@ function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; o
         <SelectField label="Verlauf" value={l.verlauf} options={props.verlaeufe.map((v) => ({ value: v.v, label: v.label }))} onChange={(verlauf) => props.onChange({ ...l, verlauf })} hint={hilfe} standard={props.std('verlauf', l.verlauf)} />
         {l.verlauf === 'allgemein' ? (
           <>
-            <NumberField label="Mittelwert" unit={props.einheit} value={l.mittel} onChange={(mittel) => props.onChange({ ...l, mittel })} />
-            <NumberField label="Amplitude" unit={props.einheit} value={l.amplitude} min={0} onChange={(amplitude) => props.onChange({ ...l, amplitude })} />
+            <NumberField label="Mittelwert" unit={props.einheit} value={l.mittel} onChange={(mittel) => props.onChange({ ...l, mittel })} hint={<Hilfe was="Zeitlicher Mittelwert der Schnittgröße in diesem Querschnitt." />} />
+            <NumberField label="Amplitude" unit={props.einheit} value={l.amplitude} min={0} onChange={(amplitude) => props.onChange({ ...l, amplitude })} hint={<Hilfe was="Halbe Schwingbreite um den Mittelwert." />} />
           </>
         ) : l.verlauf !== 'keine' ? (
-          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} standard={props.std('wert', l.wert)} />
+          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} standard={props.std('wert', l.wert)} hint={<Hilfe was="Schnittgröße an dieser Stelle der Welle, schon mit K_A." woher="Biegemoment- und Torsionsverlauf, z. B. aus dem Entwurf oder einer eigenen Rechnung." />} />
         ) : null}
       </div>
       {l.verlauf !== 'keine' && (
@@ -497,7 +498,7 @@ function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set:
           min={1}
           onChange={(stossfaktor) => set({ stossfaktor })}
           standard={std('stossfaktor', q.stossfaktor)}
-          hint="Maximalwert = Faktor · (|Mittelwert| + Amplitude), z. B. Anfahr- oder Stoßfaktor. Er geht in den Nachweis gegen bleibende Verformung ein."
+          hint={<Hilfe was="Seltene Höchstlast: Maximalwert = Faktor · (|Mittelwert| + Amplitude)." woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." wofuer="Nachweis gegen bleibende Verformung." />}
         />}
         <SelectField
           label="Beanspruchungsfall"
@@ -508,7 +509,7 @@ function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set:
           ]}
           onChange={(lastfall) => set({ lastfall })}
           standard={std('lastfall', q.lastfall)}
-          hint="Fall 2 gilt, wenn alle Lasten bei Überlast gemeinsam steigen, was bei Getriebewellen üblich ist. Im Zweifel ist Fall 2 bei nicht negativer Mittelspannung zulässig (DIN 743-1, 4.3)."
+          hint={<Hilfe was="Wie sich Mittel- und Ausschlagspannung bei Überlast verhalten." woher="Fall 2, wenn alle Lasten gemeinsam steigen, bei Getriebewellen üblich. Im Zweifel Fall 2 bei nicht negativer Mittelspannung (DIN 743-1, 4.3)." wofuer="Ertragbare Amplitude im Dauerfestigkeitsschaubild." />}
         />
       </div>
       <AbgeleitetLast p={p} q={q} />

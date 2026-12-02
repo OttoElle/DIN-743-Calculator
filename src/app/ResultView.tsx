@@ -69,6 +69,8 @@ export function ResultView({ result: r, art }: { result: CrossSectionResult; art
         <Badge ok={r.ok}>{r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}</Badge> Maßgebend ist der Nachweis gegen {massgebend.name}.
       </p>
 
+      {!r.ok && <Stellschrauben r={r} cols={cols} dauer={massgebend.name !== 'bleibende Verformung'} />}
+
       {r.notes.length > 0 && (
         <ul className="notes">
           {r.notes.map((n, i) => (
@@ -180,5 +182,33 @@ function Teil4Tabelle({ r, cols }: { r: CrossSectionResult; cols: LoadType[] }) 
         </div>
       )}
     </>
+  );
+}
+
+/** Hinweise, womit sich ein nicht erfüllter Nachweis verbessern lässt, nach dem maßgebenden Einfluss geordnet */
+function Stellschrauben({ r, cols, dauer }: { r: CrossSectionResult; cols: LoadType[]; dauer: boolean }) {
+  const c = r.components;
+  const tipps: React.ReactNode[] = [];
+  if (dauer) {
+    const betaMax = Math.max(...cols.map((l) => c[l].notch.beta ?? 1));
+    const KF = Math.min(...cols.map((l) => c[l].notch.KF ?? 1));
+    if (betaMax > 1.8) tipps.push(<>Kerbe entschärfen: größerer Übergangsradius, kleinerer Absatz (D/d) oder Entlastungskerbe (β = {fmt(betaMax)}).</>);
+    if (KF < 0.9) tipps.push(<>Feinere Oberfläche im Kerbgrund, z. B. geschliffen statt gedreht (K<sub>F</sub> = {fmt(KF)}).</>);
+    tipps.push(<>Größerer Durchmesser: die Spannungen sinken mit d³.</>);
+    tipps.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);
+    if (r.components[cols[0]].KV <= 1) tipps.push(<>Randschicht verfestigen (Festwalzen, Kugelstrahlen, Nitrieren), K<sub>V</sub> in den Wellendaten.</>);
+  } else {
+    tipps.push(<>Faktor für Maximalbelastung prüfen; er geht hier direkt ein.</>);
+    tipps.push(<>Größerer Durchmesser oder Werkstoff mit höherer Streckgrenze.</>);
+  }
+  return (
+    <div className="stellschrauben">
+      <div className="stellschrauben-titel">Was hilft</div>
+      <ul>
+        {tipps.map((t, i) => (
+          <li key={i}>{t}</li>
+        ))}
+      </ul>
+    </div>
   );
 }

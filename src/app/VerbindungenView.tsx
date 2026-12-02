@@ -19,12 +19,13 @@ import {
 } from '../core';
 import { DerivedBar, type Derived } from './Derived';
 import { fmt, fmtS } from './format';
-import { Explain } from './help';
+import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import type { Projekt } from './model';
 import { markierer, type StandardMarke } from './standard';
 import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
 import { Badge, BildWahl, Checkbox, Field, NumberField, SelectField, type Wertetabelle } from './ui';
+import { KA_TABELLE } from './tabellen';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
 const LAGE = [
@@ -57,7 +58,7 @@ function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfW
         min={0}
         onChange={(R) => props.onChange({ ...w, R })}
         standard={std(`${props.teil}.R`, w.R)}
-        hint="Aus dem Werkstoffnormblatt für die vorliegende Abmessung. Bei Gusseisen mit Lamellengraphit die Zugfestigkeit."
+        hint={<Hilfe woher="Werkstoffnorm für die vorliegende Abmessung; bei Gusseisen mit Lamellengraphit die Zugfestigkeit." wofuer={<>Zulässige Flächenpressung p<sub>zul</sub> = f<sub>S</sub>·R<sub>e</sub>.</>} />}
       />
       <NumberField
         label={<>Stützfaktor f<sub>S</sub></>}
@@ -65,7 +66,7 @@ function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfW
         min={1}
         onChange={(fS) => props.onChange({ ...w, fS })}
         standard={std(`${props.teil}.fS`, w.fS)}
-        hint={sf ? `DIN 6892, Tabelle B.1: ${sf.fS[0] === sf.fS[1] ? fmt(sf.fS[0]) : `${fmt(sf.fS[0])} bis ${fmt(sf.fS[1])}`}${sf.fS[0] !== sf.fS[1] ? '; bei ungenügender Kenntnis des Werkstoffs der kleinere Wert' : ''}.` : undefined}
+        hint={sf ? <Hilfe was="Stützwirkung bei örtlich begrenzter Pressung." woher={`DIN 6892, Tabelle B.1: ${sf.fS[0] === sf.fS[1] ? fmt(sf.fS[0]) : `${fmt(sf.fS[0])} bis ${fmt(sf.fS[1])}`}${sf.fS[0] !== sf.fS[1] ? '; bei ungenügender Kenntnis des Werkstoffs der kleinere Wert' : ''}.`} /> : undefined}
       />
     </div>
   );
@@ -205,7 +206,7 @@ function VerbindungKarte(props: {
               value={v.lastId ?? ''}
               options={[{ value: '', label: 'keine (eigene Lage)' }, ...lasten.map((x) => ({ value: x.id, label: `${x.name} (x = ${fmt(x.x)} mm)` }))]}
               onChange={(lastId) => set({ lastId: lastId || undefined, lastQuelle: lastId ? v.lastQuelle : 'eigen' })}
-              hint="Die Nabe sitzt an dieser Last des Entwurfs: Von dort kommen Lage und Drehmoment."
+              hint={<Hilfe was="Die Last des Entwurfs, an der die Nabe sitzt (Zahnrad, Kupplung)." wofuer="Von dort kommen Lage und Drehmoment." />}
             />
           )}
           {el ? (
@@ -234,7 +235,7 @@ function VerbindungKarte(props: {
             min={0}
             onChange={(D) => set({ D })}
             standard={std('D', v.D)}
-            hint="Bei abgesetzter Nabe der Ersatzdurchmesser (DIN 6892, Gl. (16)), bei Zahnrädern etwa der Fußkreis bzw. der Steg. Beim Pressverband möglichst QA = d/D ≤ 0,5."
+            hint={<Hilfe was="Außendurchmesser der Nabe." woher="Zeichnung des Rads; bei Zahnrädern etwa der Fußkreis bzw. der Steg, bei abgesetzter Nabe der Ersatzdurchmesser (DIN 6892)." wofuer="Nabenspannungen; beim Pressverband möglichst d/D ≤ 0,5." />}
           />
           {v.art === 'passfeder' && (
             <>
@@ -257,7 +258,7 @@ function VerbindungKarte(props: {
                   { value: 'AB', label: 'kombiniert (AB)', bild: PASSFEDER_BILD.AB },
                 ]}
                 onChange={(form) => set({ form })}
-                hint="Nur der prismatische Teil trägt: rundstirnig ltr = l − b, geradstirnig ltr = l, kombiniert ltr = l − b/2."
+                hint={<Hilfe woher="Zeichnung; meist rundstirnig (Form A) in einer gefrästen Nut." wofuer={<>Tragende Länge: rundstirnig l<sub>tr</sub> = l − b, geradstirnig l<sub>tr</sub> = l, kombiniert l − b/2.</>} />}
               />
               <NumberField
                 label="Nabenlänge"
@@ -265,7 +266,7 @@ function VerbindungKarte(props: {
                 value={v.nabenlaenge}
                 min={0}
                 onChange={(nabenlaenge) => set({ nabenlaenge })}
-                hint="Tragende Länge der Nabennut. 0, wenn die Passfeder ganz in der Nabe liegt. Ragt die Passfeder heraus, trägt sie in der Welle höchstens 1·b über die Nabe hinaus mit."
+                hint={<Hilfe was="Tragende Länge der Nabennut; 0, wenn die Passfeder ganz in der Nabe liegt." woher="Nabenbreite aus der Zeichnung." wofuer="Ragt die Passfeder heraus, trägt sie in der Welle höchstens 1·b über die Nabe hinaus mit." />}
               />
               <SelectField
                 label="Lastein- bzw. -ableitung"
@@ -273,10 +274,10 @@ function VerbindungKarte(props: {
                 options={LAGE}
                 onChange={(a0Rel) => set({ a0Rel })}
                 standard={std('a0Rel', v.a0Rel)}
-                hint="Abstand a0 zwischen der Stelle, an der die Nabe das Moment ein- oder ableitet (z. B. Mitte Zahnkranz), und dem Beginn der Kraftübertragung zwischen Welle und Passfeder (DIN 6892, Bild 3). Ein großer Abstand („hinten“) ist günstig."
+                hint={<Hilfe was="Wo die Nabe das Moment ein- oder ableitet (z. B. Mitte Zahnkranz), bezogen auf die Passfeder." woher="Lage des Zahnkranzes zur Nut in der Zeichnung; ohne Kenntnis „Mitte“." wofuer="Ungleichmäßige Lastverteilung Kλ; „hinten“ ist günstig (DIN 6892)." />}
               />
-              <NumberField label={<>Fase Wellennut s<sub>1</sub></>} unit="mm" value={v.s1} min={0} onChange={(s1) => set({ s1 })} />
-              <NumberField label={<>Fase Nabennut s<sub>2</sub></>} unit="mm" value={v.s2} min={0} onChange={(s2) => set({ s2 })} />
+              <NumberField label={<>Fase Wellennut s<sub>1</sub></>} unit="mm" value={v.s1} min={0} onChange={(s1) => set({ s1 })} hint={<Hilfe was="Fase oder Rundung an der Nutkante; 0 ohne." woher="Zeichnung oder DIN 6885-1." wofuer="Verkleinert die tragende Nuttiefe." />} />
+              <NumberField label={<>Fase Nabennut s<sub>2</sub></>} unit="mm" value={v.s2} min={0} onChange={(s2) => set({ s2 })} hint={<Hilfe was="Fase oder Rundung an der Nutkante der Nabe; 0 ohne." woher="Zeichnung oder DIN 6885-1." wofuer="Verkleinert die tragende Nuttiefe." />} />
             </>
           )}
         </div>
@@ -331,9 +332,9 @@ function VerbindungKarte(props: {
           )}
           {!ausEntwurf && (
             <>
-              <NumberField label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" value={v.Mtnenn} min={0} onChange={(Mtnenn) => set({ Mtnenn })} />
-              <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={v.KA} min={1} onChange={(KA) => set({ KA })} />
-              <NumberField label="Faktor für Maximalbelastung" value={v.stossfaktor} min={1} onChange={(stossfaktor) => set({ stossfaktor })} hint="Mtmax = Faktor · KA · Mtnenn." />
+              <NumberField label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" value={v.Mtnenn} min={0} onChange={(Mtnenn) => set({ Mtnenn })} hint={<Hilfe woher="Aufgabenstellung oder aus der Leistung: T = 9550·P/n (P in kW, n in 1/min)." />} />
+              <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={v.KA} min={1} onChange={(KA) => set({ KA })} tabelle={KA_TABELLE} hint={<Hilfe woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." />} />
+              <NumberField label="Faktor für Maximalbelastung" value={v.stossfaktor} min={1} onChange={(stossfaktor) => set({ stossfaktor })} hint={<Hilfe was={<>Seltenes Spitzenmoment: M<sub>tmax</sub> = Faktor · K<sub>A</sub> · M<sub>tnenn</sub>.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." />} />
             </>
           )}
           {v.art === 'passfeder' && (
@@ -344,7 +345,7 @@ function VerbindungKarte(props: {
                 value={v.MtRmin}
                 min={0}
                 onChange={(MtRmin) => set({ MtRmin })}
-                hint="Kleinstes Rutschmoment einer Übermaßpassung nach DIN 7190-1 für die nutfreie Bohrung. 0 bei Spiel- oder Übergangspassung."
+                hint={<Hilfe was="Moment, das die Passung schon durch Reibung überträgt; 0 bei Spiel- oder Übergangspassung." woher="Pressverbandsrechnung nach DIN 7190-1 für die nutfreie Bohrung." wofuer="Entlastet die Passfeder." />}
               />
               <NumberField
                 label={<>Lastspitzen N<sub>L</sub></>}
@@ -352,7 +353,7 @@ function VerbindungKarte(props: {
                 min={0}
                 onChange={(NL) => set({ NL })}
                 standard={std('NL', v.NL)}
-                hint="Anzahl der Spitzenmomente (Anfahren, Blockieren) über die ganze Lebensdauer. Ab 10⁸ ist fL = 1; seltene Spitzen erlauben bis zum 1,5-fachen."
+                hint={<Hilfe was="Anzahl der Spitzenmomente (Anfahren, Blockieren) über die Lebensdauer." woher="Schätzung, z. B. Anläufe pro Tag mal Betriebstage; ohne Kenntnis 10⁸ (sichere Seite)." wofuer={<>Lastspitzenfaktor f<sub>L</sub>: ab 10⁸ gilt 1, seltene Spitzen erlauben bis 1,5.</>} />}
               />
               {(ausEntwurf ? e.eingabe?.MtmaxRueck : v.wechselnd) ? (
                 <NumberField
@@ -360,7 +361,7 @@ function VerbindungKarte(props: {
                   value={v.NW}
                   min={0}
                   onChange={(NW) => set({ NW })}
-                  hint="Anzahl der Richtungswechsel des Moments über die Lebensdauer; fW = 2·NW^−0,1 ≤ 1 (DIN 6892, Gl. (25)). Bei einer Kurbel zwei Wechsel je Umdrehung."
+                  hint={<Hilfe was="Anzahl der Richtungswechsel des Moments über die Lebensdauer." woher="Bei einer Kurbel zwei Wechsel je Umdrehung, also 2·60·n·Lh." wofuer={<>Lastrichtungswechselfaktor f<sub>W</sub> = 2·N<sub>W</sub><sup>−0,1</sup> ≤ 1 (DIN 6892).</>} />}
                 />
               ) : null}
             </>
@@ -372,7 +373,7 @@ function VerbindungKarte(props: {
               value={v.pv.Fax}
               min={0}
               onChange={(Fax) => set({ pv: { ...v.pv, Fax } })}
-              hint="Zusätzlich über die Fuge zu übertragende Axialkraft (z. B. aus Schrägverzahnung), mit KA. Sie wird mit der Umfangskraft zur resultierenden Rutschkraft zusammengesetzt (Roloff/Matek Gl. 12.9)."
+              hint={<Hilfe was={<>Axialkraft, die zusätzlich über die Fuge geht, mit K<sub>A</sub>.</>} woher="Zum Beispiel Axialkraft der Schrägverzahnung aus dem Entwurf." wofuer="Wird mit der Umfangskraft zur Rutschkraft zusammengesetzt (Roloff/Matek)." />}
             />
           )}
         </div>
@@ -420,7 +421,7 @@ function PassfederTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsEr
           min={1}
           onChange={(fSWelle) => set({ fSWelle })}
           standard={std('fSWelle', v.fSWelle)}
-          hint="Der Wellenwerkstoff kommt aus den Wellendaten (Re = σS). DIN 6892, Tabelle B.1: 1,3 bis 1,7."
+          hint={<Hilfe woher={<>DIN 6892, Tabelle B.1: 1,3 bis 1,7. Der Wellenwerkstoff kommt aus den Wellendaten (R<sub>e</sub> = σ<sub>S</sub>).</>} />}
         />
       </div>
       <h3>Ergebnis</h3>
@@ -507,24 +508,24 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
         />
         {pv.passung === 'iso' ? (
           <>
-            <SelectField label="Bohrung" value={pv.bohrungGrad} options={IT_GRADE.filter((g) => g >= 5 && g <= 9).map((g) => ({ value: g, label: `H${g}` }))} onChange={(bohrungGrad) => setP({ bohrungGrad })} />
+            <SelectField label="Bohrung" value={pv.bohrungGrad} options={IT_GRADE.filter((g) => g >= 5 && g <= 9).map((g) => ({ value: g, label: `H${g}` }))} onChange={(bohrungGrad) => setP({ bohrungGrad })} hint={<Hilfe woher="Zeichnung; Standard ist H7 (Einheitsbohrung)." />} />
             <SelectField
               label="Welle"
               value={pv.wellenfeld}
               options={(felder.includes(pv.wellenfeld) ? felder : [pv.wellenfeld, ...felder]).map((f) => ({ value: f, label: f }))}
               onChange={(wellenfeld) => setP({ wellenfeld })}
-              hint="Toleranzfeld der Welle nach ISO 286-1. Empfohlene Paarungen: H6 mit Grad 5, H7 mit Grad 6, H8 mit Grad 7 (Roloff/Matek)."
+              hint={<Hilfe was="Toleranzfeld der Welle nach ISO 286." woher="Zeichnung; für Presspassungen z. B. H7/s6 oder H7/u6. Paarungen: H6 mit Grad 5, H7 mit 6, H8 mit 7." wofuer="Größt- und Kleinstübermaß." />}
             />
           </>
         ) : (
           <>
-            <NumberField label={<>Höchstübermaß U<sub>g</sub></>} unit="µm" value={pv.Ug} onChange={(Ug) => setP({ Ug })} />
-            <NumberField label={<>Mindestübermaß U<sub>k</sub></>} unit="µm" value={pv.Uk} onChange={(Uk) => setP({ Uk })} />
+            <NumberField label={<>Höchstübermaß U<sub>g</sub></>} unit="µm" value={pv.Ug} onChange={(Ug) => setP({ Ug })} hint={<Hilfe woher="Größtmaß Welle minus Kleinstmaß Bohrung." wofuer="Spannungen in Nabe und Welle." />} />
+            <NumberField label={<>Mindestübermaß U<sub>k</sub></>} unit="µm" value={pv.Uk} onChange={(Uk) => setP({ Uk })} hint={<Hilfe woher="Kleinstmaß Welle minus Größtmaß Bohrung." wofuer="Übertragbares Moment (Rutschsicherheit)." />} />
           </>
         )}
-        <NumberField label={<>Rautiefe Nabe R<sub>zA</sub></>} unit="µm" value={pv.RzA} min={0} onChange={(RzA) => setP({ RzA })} tabelle={RZ_TABELLE} standard={std('pv.RzA', pv.RzA)} />
-        <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} />
-        <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint="0 bei Vollwelle." />
+        <NumberField label={<>Rautiefe Nabe R<sub>zA</sub></>} unit="µm" value={pv.RzA} min={0} onChange={(RzA) => setP({ RzA })} tabelle={RZ_TABELLE} standard={std('pv.RzA', pv.RzA)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+        <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+        <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
       </div>
 
       <h3>Werkstoffe und Sicherheiten</h3>
@@ -534,7 +535,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
           value={pv.nabeArt}
           options={Object.keys(PV_WERKSTOFFE).map((k) => ({ value: k, label: PV_WERKSTOFF_NAME[k] }))}
           onChange={(nabeArt) => setP({ nabeArt, nu: nabeArt.startsWith('gj') ? 0.1 : pv.nu, tAzul: nabeArt === 'stahl' ? pv.tAzul : 350 })}
-          hint="E-Modul, Querdehnzahl und Ausdehnungskoeffizient nach DIN 7190-1, Tabelle 7. Die Welle ist aus Stahl (Werkstoff aus den Wellendaten)."
+          hint={<Hilfe woher="Zeichnung des Rads." wofuer="E-Modul, Querdehnzahl und Ausdehnungskoeffizient (DIN 7190-1). Die Welle ist aus Stahl." />}
         />
         <Field label="Bezeichnung">{(id) => <input id={id} value={pv.nabeName} onChange={(ev) => setP({ nabeName: ev.target.value })} />}</Field>
         <NumberField
@@ -544,15 +545,16 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
           min={0}
           onChange={(nabeRe) => setP({ nabeRe })}
           standard={std('pv.nabeRe', pv.nabeRe)}
-          hint={sproede ? 'Spröder Werkstoff: nur rein elastische Auslegung; die Sicherheit bezieht sich auf die Zugfestigkeit.' : 'Untere Streckgrenze bzw. Rp0,2 für die Abmessung der Nabe.'}
+          hint={<Hilfe woher={sproede ? 'Werkstoffnorm; spröder Werkstoff, daher nur elastische Auslegung gegen die Zugfestigkeit.' : <>Werkstoffnorm: untere Streckgrenze bzw. R<sub>p0,2</sub> für die Abmessung der Nabe.</>} wofuer="Zulässige Spannung in der Nabe." />}
         />
-        <NumberField label={<>Sicherheit Nabe S<sub>PA</sub></>} value={pv.SPA} min={1} onChange={(SPA) => setP({ SPA })} standard={std('pv.SPA', pv.SPA)} hint="Soll-Sicherheit gegen plastische Dehnung (bei sprödem Werkstoff gegen Bruch). Die Beispiele der Norm verwenden 1,1 bis 1,25." />
-        <NumberField label={<>Sicherheit Welle S<sub>PI</sub></>} value={pv.SPI} min={1} onChange={(SPI) => setP({ SPI })} standard={std('pv.SPI', pv.SPI)} hint="Soll-Sicherheit der Welle; sie darf kleiner sein als die der Nabe, wenn Anschlussteile die Verformung behindern." />
+        <NumberField label={<>Sicherheit Nabe S<sub>PA</sub></>} value={pv.SPA} min={1} onChange={(SPA) => setP({ SPA })} standard={std('pv.SPA', pv.SPA)} hint={<Hilfe was="Sicherheit der Nabe gegen plastische Dehnung (spröde: gegen Bruch)." woher="Die Beispiele der Norm verwenden 1,1 bis 1,25." />} />
+        <NumberField label={<>Sicherheit Welle S<sub>PI</sub></>} value={pv.SPI} min={1} onChange={(SPI) => setP({ SPI })} standard={std('pv.SPI', pv.SPI)} hint={<Hilfe was="Sicherheit der Welle gegen plastische Dehnung." woher="Wie die Nabe; kleiner zulässig, wenn Anschlussteile die Verformung behindern." />} />
         <NumberField
           label={<>Haftbeiwert ν<sub>r</sub></>}
           value={pv.nu}
           min={0}
           onChange={(nu) => setP({ nu })}
+          hint={<Hilfe was="Reibwert in der Fuge in Umfangs- und Längsrichtung." woher="Tabelle (Knopf TABELLE) nach Werkstoffpaarung und Fügeart." wofuer="Übertragbares Moment." />}
           standard={std('pv.nu', pv.nu)}
           tabelle={HAFT_TABELLE}
         />
@@ -562,7 +564,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
           min={1}
           onChange={(Sr) => setP({ Sr })}
           standard={std('pv.Sr', pv.Sr)}
-          hint="Soll-Sicherheit gegen Rutschen mit KA·Tnenn; etwa 1,5 bei ruhender bis 2 bei wechselnder Belastung (Roloff/Matek). Mit dem Spitzenmoment muss die Verbindung mindestens halten (S ≥ 1)."
+          hint={<Hilfe was={<>Sicherheit gegen Rutschen mit K<sub>A</sub>·T<sub>nenn</sub>.</>} woher="Etwa 1,5 bei ruhender bis 2 bei wechselnder Belastung (Roloff/Matek)." wofuer="Erforderliches Mindestübermaß; mit dem Spitzenmoment muss S ≥ 1 bleiben." />}
         />
       </div>
       <Checkbox
@@ -582,11 +584,12 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
             { value: 'laengs', label: 'Längspressverband (Einpressen)', bild: FUEGE_BILD.laengs },
           ]}
           onChange={(fuegeart) => setP({ fuegeart })}
+          hint={<Hilfe woher="Querpressverband: Nabe erwärmen oder Welle unterkühlen, übliche Wahl. Längspressverband: kalt einpressen, nur bei kleinen Übermaßen." wofuer="Haftbeiwert und Fügetemperatur bzw. Einpresskraft." />}
         />
         {pv.fuegeart === 'quer' ? (
           <>
-            <NumberField label="zulässige Temperatur Nabe" unit="°C" value={pv.tAzul} min={20} onChange={(tAzul) => setP({ tAzul })} tabelle={TEMP_TABELLE} standard={std('pv.tAzul', pv.tAzul)} />
-            <NumberField label="Temperatur der Welle" unit="°C" value={pv.tI} onChange={(tI) => setP({ tI })} hint="20 °C ohne Unterkühlen; Trockeneis −78 °C, flüssiger Stickstoff −196 °C." />
+            <NumberField label="zulässige Temperatur Nabe" unit="°C" value={pv.tAzul} min={20} onChange={(tAzul) => setP({ tAzul })} tabelle={TEMP_TABELLE} standard={std('pv.tAzul', pv.tAzul)} hint={<Hilfe was="Höchste Temperatur, auf die die Nabe zum Fügen erwärmt werden darf." woher="Tabelle (Knopf TABELLE) nach Werkstoff und Wärmebehandlung." wofuer="Prüfung, ob sich die Nabe weit genug aufweiten lässt." />} />
+            <NumberField label="Temperatur der Welle" unit="°C" value={pv.tI} onChange={(tI) => setP({ tI })} hint={<Hilfe woher="20 °C ohne Unterkühlen; Trockeneis −78 °C, flüssiger Stickstoff −196 °C." wofuer="Fügespiel beim Querpressverband." />} />
           </>
         ) : (
           <NumberField
@@ -700,12 +703,12 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
               { value: 'mittel', label: 'mittlere Reihe' },
             ]}
             onChange={(reihe) => setW({ reihe })}
-            hint="Gewählt wird das größte Profil, dessen Außendurchmesser D höchstens dem Wellendurchmesser entspricht."
+            hint={<Hilfe woher="Leichte Reihe für feste Naben, mittlere für verschiebbare oder stark belastete." wofuer="Gewählt wird das größte Profil, dessen Außendurchmesser höchstens dem Wellendurchmesser entspricht." />}
           />
         ) : (
           <>
-            <SelectField label="Modul m" value={pw.m} options={DIN5480_MODULN.map((m) => ({ value: m, label: `${fmt(m)} mm` }))} onChange={(m) => setW({ m, z: 0 })} hint="Kleine Moduln sind günstiger; angestrebt etwa 30 Zähne, nicht unter 13 (Roloff/Matek)." />
-            <NumberField label="Zähnezahl z" value={pw.z} min={0} onChange={(z) => setW({ z: Math.round(z) })} hint="0: größte Zähnezahl mit nicht negativer Profilverschiebung. Vor der Fertigung mit DIN 5480-2 abgleichen." />
+            <SelectField label="Modul m" value={pw.m} options={DIN5480_MODULN.map((m) => ({ value: m, label: `${fmt(m)} mm` }))} onChange={(m) => setW({ m, z: 0 })} hint={<Hilfe woher="Kleine Moduln sind günstiger; angestrebt etwa 30 Zähne, nicht unter 13 (Roloff/Matek)." wofuer="Zähnezahl und Profilhöhe." />} />
+            <NumberField label="Zähnezahl z" value={pw.z} min={0} onChange={(z) => setW({ z: Math.round(z) })} hint={<Hilfe was="0: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung abgleichen." />} />
           </>
         )}
         <Field label="Nabenwerkstoff">{(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}</Field>
@@ -717,7 +720,7 @@ function ProfilTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgeb
           onChange={(S) => setW({ S })}
           standard={std('pw.S', pw.S)}
           tabelle={PROFIL_S_TABELLE}
-          hint="pzul = Re/S des schwächeren Werkstoffs (Nabe aus GJL: Rm/S). Wechselt das Drehmoment die Richtung oder treten Stöße auf, gelten deutlich höhere Werte."
+          hint={<Hilfe woher="Tabelle (Knopf TABELLE); bei Richtungswechsel des Moments oder Stößen deutlich höher." wofuer={<>p<sub>zul</sub> = R<sub>e</sub>/S des schwächeren Werkstoffs (GJL: R<sub>m</sub>/S).</>} />}
         />
       </div>
 
