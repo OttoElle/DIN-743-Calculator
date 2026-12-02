@@ -28,8 +28,11 @@ export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => 
     lo = Math.min(lo, w.x!);
     hi = Math.max(hi, w.x!);
   }
-  const s = (VB - 2 * RAND) / (hi - lo);
-  const X = (x: number) => RAND + (x - lo) * s;
+  const dmax = Math.max(1, ...(g?.abschnitte.map((a) => a.d) ?? [1]));
+  // maßstäblich: gleicher Maßstab für Längen und Durchmesser, die Wellenhöhe ist auf 90 Einheiten begrenzt
+  const s = Math.min((VB - 2 * RAND) / (hi - lo), 90 / dmax);
+  const x0 = (VB - (hi - lo) * s) / 2;
+  const X = (x: number) => x0 + (x - lo) * s;
   const status = kerbstellenStatus(p);
   const klick = (qid: string | undefined, kid: string) => {
     if (qid) props.onOeffnen(qid);
@@ -45,11 +48,10 @@ export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => 
     return { ...st, px, r };
   });
   const nReihen = Math.max(1, reihen.length);
-  const dmax = Math.max(1, ...(g?.abschnitte.map((a) => a.d) ?? [1]));
-  const hWelle = 64;
+  const hWelle = dmax * s;
   const top = 10 + nReihen * 20 + 8;
   const yM = top + hWelle / 2;
-  const R = (d: number) => (d / dmax) * (hWelle / 2);
+  const R = (d: number) => (d / 2) * s;
   const unten = top + hWelle + 8;
   const hoehe = unten + (frei.length ? 26 : 4);
 
