@@ -504,6 +504,8 @@ export interface Projekt {
   Smin: number;
   /** Angaben für den Bericht */
   bearbeiter?: string;
+  /** Teile, die nicht in den Bericht sollen: Modulschlüssel oder `q:<id>` für Querschnitte */
+  berichtAus?: string[];
   bemerkung?: string;
   /** optionaler Entwurf (Lager, Lasten, Schnittgrößen) */
   entwurf?: Entwurf;

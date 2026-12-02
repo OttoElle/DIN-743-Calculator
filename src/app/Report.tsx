@@ -3,6 +3,7 @@
  */
 import { Fragment, type ReactNode } from 'react';
 import { Icon } from './Icons';
+import { Checkbox } from './ui';
 import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
@@ -310,6 +311,17 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
   const ergebnisse = p.querschnitte.map((q) => ({ q, ...berechne(p, q) }));
   const alleOk = ergebnisse.length > 0 && ergebnisse.every((e) => e.result && !e.fehler && e.result.ok);
   const datum = new Date().toLocaleDateString('de-DE');
+  const aus = new Set(p.berichtAus ?? []);
+  const mit = (k: string) => !aus.has(k);
+  const umschalten = (k: string) => onChange({ ...p, berichtAus: aus.has(k) ? [...aus].filter((x) => x !== k) : [...aus, k] });
+  const teile: { k: string; label: string; da: boolean }[] = [
+    { k: 'betrieb', label: 'Ermüdung (Teil 4)', da: !!p.betrieb && p.betrieb.art !== 'dauer' },
+    { k: 'entwurf', label: 'Entwurf', da: !!p.entwurf },
+    { k: 'gestaltung', label: 'Gestaltung', da: !!p.gestaltung },
+    { k: 'uebersicht', label: 'Übersicht Nachweis', da: true },
+    { k: 'lagerung', label: 'Lagerung', da: !!p.lagerung },
+    { k: 'verbindungen', label: 'Welle-Nabe-Verbindungen', da: !!p.verbindungen?.length },
+  ];
 
   return (
     <div className="report-wrap">
@@ -325,6 +337,24 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
         <button className="primary" onClick={() => window.print()}>
           <Icon name="print" /> Drucken / als PDF speichern
         </button>
+        <fieldset className="bericht-umfang">
+          <legend>Umfang</legend>
+          <div className="bericht-umfang-gruppe">
+            {teile
+              .filter((t) => t.da)
+              .map((t) => (
+                <Checkbox key={t.k} label={t.label} checked={mit(t.k)} onChange={() => umschalten(t.k)} />
+              ))}
+          </div>
+          {p.querschnitte.length > 0 && (
+            <div className="bericht-umfang-gruppe">
+              <span className="r-muted">Querschnitte:</span>
+              {querschnittListe(p).map(({ q, kennung }) => (
+                <Checkbox key={q.id} label={`${kennung} ${q.name}`} checked={mit(`q:${q.id}`)} onChange={() => umschalten(`q:${q.id}`)} />
+              ))}
+            </div>
+          )}
+        </fieldset>
       </div>
 
       <article className="report">
@@ -352,11 +382,12 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
             <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07{p.betrieb && p.betrieb.art !== 'dauer' ? ', DIN 743-4:2012-12' : ''}</td></tr>
           </tbody>
         </table>
-        {p.betrieb && p.betrieb.art !== 'dauer' && <BetriebBericht p={p} />}
+        {p.betrieb && p.betrieb.art !== 'dauer' && mit('betrieb') && <BetriebBericht p={p} />}
 
-        {p.entwurf && <EntwurfBericht p={p} />}
-        {p.gestaltung && <GestaltungBericht p={p} />}
+        {p.entwurf && mit('entwurf') && <EntwurfBericht p={p} />}
+        {p.gestaltung && mit('gestaltung') && <GestaltungBericht p={p} />}
 
+        {mit('uebersicht') && (<>
         <h2 className="r-h2">Übersicht</h2>
         <table className="r-overview">
           <thead>
@@ -391,13 +422,16 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
               ? 'Alle Querschnitte erfüllen den Festigkeitsnachweis.'
               : 'Mindestens ein Querschnitt erfüllt den Nachweis nicht oder ist unvollständig.'}
         </p>
+        </>)}
 
-        {querschnittListe(p).map(({ q, kennung }) => (
-          <Querschnittsbericht key={q.id} p={p} q={q} nr={kennung} />
-        ))}
+        {querschnittListe(p)
+          .filter(({ q }) => mit(`q:${q.id}`))
+          .map(({ q, kennung }) => (
+            <Querschnittsbericht key={q.id} p={p} q={q} nr={kennung} />
+          ))}
 
-        {p.lagerung && <LagerBericht p={p} />}
-        {p.verbindungen && <VerbindungenBericht p={p} />}
+        {p.lagerung && mit('lagerung') && <LagerBericht p={p} />}
+        {p.verbindungen && mit('verbindungen') && <VerbindungenBericht p={p} />}
 
         <footer className="r-footer">
           Erstellt mit ShaftCheck. Die Berechnung ersetzt keine fachkundige Prüfung.

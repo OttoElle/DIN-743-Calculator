@@ -26,6 +26,7 @@ import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
 import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
 import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
+import { LebensdauerDiagramm } from './ergebnisDiagramme';
 import { Befunde } from './befund';
 import { Bereiche, Kopf } from './bereiche';
 import { lagerBefunde } from './lagerBefund';
@@ -373,6 +374,9 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           <>
             <LagerTabelle l={l} r={r} />
             <Befunde befunde={lagerBefunde(l, r)} />
+            <div className="diagramm-klein">
+              <LebensdauerDiagramm p={p} />
+            </div>
             {l.anordnung !== 'festlos' && (
               <ul className="notes">
                 <li className="info">

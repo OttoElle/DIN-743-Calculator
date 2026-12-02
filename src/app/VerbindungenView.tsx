@@ -35,6 +35,7 @@ import { Befunde } from './befund';
 import { verbindungBefunde } from './verbindungBefund';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { NabenWerkstoffTabelle } from './werkstoffWahl';
+import { LaengenDiagramm, UebermassDiagramm } from './ergebnisDiagramme';
 import { KeilwellenTabelle, ZahnwellenTabelle } from './profilWahl';
 import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
@@ -426,6 +427,12 @@ function VerbindungKarte(props: {
           {v.art === 'pressverband' && <PressverbandTeil v={v} d={d} e={e} set={set} />}
           {v.art === 'profil' && <ProfilTeil v={v} d={d} dFrei={!el} e={e} set={set} />}
         </VStd.Provider>
+        {e.ok !== undefined && <Kopf id="diagramm" titel="Auslastung über der Länge" />}
+        {e.ok !== undefined && (
+          <div className="diagramm-klein">
+            <LaengenDiagramm p={p} v={v} el={el} />
+          </div>
+        )}
         </Bereiche>)}
       </div>
     </section>
@@ -562,6 +569,9 @@ function UebermassVorschlag(props: { x: PressverbandEingabe; d: number; aktiv?: 
       ) : (
         <p className="hint">Keine Normpassung H6/5, H7/6 oder H8/7 passt in dieses Fenster; eigene Übermaße eintragen oder die Auslegung ändern.</p>
       )}
+      <div className="diagramm-klein">
+        <UebermassDiagramm x={props.x} />
+      </div>
     </div>
   );
 }

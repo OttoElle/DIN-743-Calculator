@@ -615,3 +615,7 @@ div.hint { margin: 0.35rem 0 0; }
 .zeilen-wahl .table-wrap { max-height: 26rem; overflow-y: auto; }
 .zeilen-wahl thead th { position: sticky; top: 0; background: var(--surface-2); z-index: 1; }
 .zeilen-wahl .zeilen-gruppe th { text-transform: none; letter-spacing: normal; font-size: 0.76rem; font-weight: 600; }
+.bericht-umfang { flex: 1 1 100%; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.4rem 0.75rem 0.5rem; margin: 0; display: grid; gap: 0.35rem; }
+.bericht-umfang legend { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 0 0.3rem; }
+.bericht-umfang-gruppe { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; align-items: center; font-size: 0.85rem; }
+.diagramm-klein { max-width: 560px; margin: 0.5rem 0 1rem; }
