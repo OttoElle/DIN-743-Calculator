@@ -4,8 +4,9 @@
 import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrDurchmesser, rwdrGroessen, type RwdrEingabe, type RwdrForm, type RwdrWerkstoff } from '../core';
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
-import { Badge, Checkbox, NumberField, SelectField, Uebernommen } from './ui';
-import { Befunde } from './befund';
+import { Checkbox, NumberField, SelectField, Uebernommen } from './ui';
+import { Ergebnis } from './ergebnis';
+import { rwdrKriterien } from './kriterien';
 import { rwdrBefunde } from './rwdrBefund';
 
 export function RwdrPanel(props: {
@@ -86,27 +87,26 @@ export function RwdrPanel(props: {
         </div>
       </div>
 
-      <ul className="notes">
-        {e.pruefungen.map((p) => (
-          <li key={p.name} className={p.ok && !p.vorbehalt ? 'info' : 'warn'}>
-            <Badge ok={p.ok}>{p.name}</Badge> {p.text}
-          </li>
-        ))}
-      </ul>
-      <Befunde befunde={rwdrBefunde(r, e, d, n)} />
-
-      <p className="muted">
-        {rwdrBezeichnung(r.form, { d1: d, d2: r.d2, b: r.b }, r.werkstoff)} · n<sub>max</sub> ≈ {fmt(e.nmax, 0)} 1/min drucklos
-      </p>
-      <h4>Welle an der Lauffläche</h4>
-      <ul className="rwdr-welle">
-        <li>Ø{fmt(d)} {w.toleranz}, Gehäusebohrung H8</li>
-        <li>{w.rauheit}</li>
-        <li>≥ {w.haerte} HRC, Einhärtetiefe ≥ 0,3 mm</li>
-        {w.lauf && <li>Laufflächenbereich ≥ {fmt(w.lauf.eMin)} mm (Dichtkante bei {fmt(w.lauf.e)} mm)</li>}
-        <li>Einführschräge d₁ − d₃ ≥ {fmt(w.fase)} mm unter 15° … 30° (oder Radius ≥ {fmt(w.fase)} mm)</li>
-        <li>Rundlauf ≤ {fmt(w.rundlauf, 2)} mm{n > 0 ? ` bei ${fmt(n, 0)} 1/min` : ''}</li>
-      </ul>
+      <Ergebnis
+        kriterien={rwdrKriterien(e)}
+        befunde={rwdrBefunde(r, e, d, n)}
+        berechnet={
+          <>
+            <p className="muted">
+              {rwdrBezeichnung(r.form, { d1: d, d2: r.d2, b: r.b }, r.werkstoff)} · n<sub>max</sub> ≈ {fmt(e.nmax, 0)} 1/min drucklos
+            </p>
+            <h4>Welle an der Lauffläche</h4>
+            <ul className="rwdr-welle">
+              <li>Ø{fmt(d)} {w.toleranz}, Gehäusebohrung H8</li>
+              <li>{w.rauheit}</li>
+              <li>≥ {w.haerte} HRC, Einhärtetiefe ≥ 0,3 mm</li>
+              {w.lauf && <li>Laufflächenbereich ≥ {fmt(w.lauf.eMin)} mm (Dichtkante bei {fmt(w.lauf.e)} mm)</li>}
+              <li>Einführschräge d₁ − d₃ ≥ {fmt(w.fase)} mm unter 15° … 30° (oder Radius ≥ {fmt(w.fase)} mm)</li>
+              <li>Rundlauf ≤ {fmt(w.rundlauf, 2)} mm{n > 0 ? ` bei ${fmt(n, 0)} 1/min` : ''}</li>
+            </ul>
+          </>
+        }
+      />
 
       <Explain title="Woher die Werte stammen">
         Größen, Einsatzgrenzen und Anforderungen nach DIN 3760:1996-09. Die zulässige Umfangsgeschwindigkeit bei drucklosem Betrieb

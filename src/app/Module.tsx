@@ -5,14 +5,12 @@
 import { useState, type ReactNode } from 'react';
 import { kontur } from '../core';
 import { entwurfKennwerte, istDynamisch, lagerMax } from './EntwurfView';
-import { fmt, fmtS } from './format';
+import { fmt } from './format';
 import { gestaltungAnlegen, gestaltungLoeschen } from './GestaltungView';
 import { Icon, type IconName } from './Icons';
 import { kerbLabel, ZEIT_LABEL } from './labels';
 import {
-  berechne,
   deffWirksam,
-  ermuedung,
   exportiere,
   gestaltungKerbstellen,
   loeseEntwurf,
@@ -21,11 +19,11 @@ import {
   querschnittListe,
   type Welle,
 } from './model';
-import { Badge } from './ui';
+import { Auslastung, StatusBadge } from './ui';
+import { pruefstellen, zusammenfassung, type Pruefstelle } from './pruefstellen';
 import { BAUART_NAME } from '../core';
-import { lagerErgebnis, lagerungAnlegen } from './lagerModel';
-import { ART_NAME, rechneVerbindung, verbindungen, verbindungenAnlegen, verbindungenStatus } from './passfederModel';
-import { SymErm } from './BetriebView';
+import { lagerungAnlegen } from './lagerModel';
+import { ART_NAME, verbindungen, verbindungenAnlegen } from './passfederModel';
 import { WellenUmriss } from './WellenUmriss';
 import { href, type Modul } from './navigation';
 export { href, type Modul };
@@ -45,24 +43,6 @@ export const modulTitel = (m: Modul) => MODULE.find((x) => x.key === m)!.titel;
 
 function angelegt(p: Welle, m: Modul) {
   return m === 'entwurf' ? !!p.entwurf : m === 'gestaltung' ? !!p.gestaltung : m === 'lagerung' ? !!p.lagerung : m === 'verbindungen' ? !!p.verbindungen : true;
-}
-
-/** Ergebnis aller Querschnitte: kleinste Sicherheiten und Gesamtstatus */
-function nachweisStatus(p: Welle) {
-  let SD = Infinity;
-  let SF = Infinity;
-  let offen = 0;
-  let ok = true;
-  for (const q of p.querschnitte) {
-    const { result, fehler } = berechne(p, q);
-    if (!result || fehler || !q.bestaetigt) offen++;
-    if (result && !fehler) {
-      SD = Math.min(SD, ermuedung(result).S);
-      SF = Math.min(SF, result.SF);
-      ok = ok && result.ok;
-    }
-  }
-  return { SD, SF, offen, ok, n: p.querschnitte.length };
 }
 
 /** Kurzinfo eines Moduls für die Kopfzeile */
@@ -93,67 +73,73 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
     const l = g.abschnitte.reduce((s, a) => s + a.l, 0);
     return (
       <>
-        {g.abschnitte.length} Abschnitte · L {fmt(l, 1)} mm · {gestaltungKerbstellen(p).length} Kerbstellen
+        {g.abschnitte.length} Abschnitte · L {fmt(l, 1)} mm · {gestaltungKerbstellen(p).length} Kerbstellen{maxAuslastung(p, m)}
       </>
     );
   }
   if (m === 'lagerung') {
     const l = p.lagerung;
     if (!l) return 'nicht angelegt';
-    const r = lagerErgebnis(p);
     const name = (k: 'A' | 'B') => l[k].bezeichnung || BAUART_NAME[l[k].bauart];
-    if (!r || r.fehler) return `${name('A')} · ${name('B')} · unvollständig`;
     return (
       <>
-        {name('A')} · {name('B')} · min L<sub>h</sub> {fmt(Math.min(r.A.Lh, r.B.Lh), 0)} h · min S<sub>0</sub> {fmtS(Math.min(r.A.statisch.S0, r.B.statisch.S0))}
+        {name('A')} · {name('B')}{maxAuslastung(p, m)}
       </>
     );
   }
   if (m === 'verbindungen') {
     if (!p.verbindungen) return 'nicht angelegt';
-    const s = verbindungenStatus(p);
-    if (!s.n) return 'keine Verbindung';
+    const n = p.verbindungen.length;
+    if (!n) return 'keine Verbindung';
     return (
       <>
-        {s.n} Verbindung{s.n === 1 ? '' : 'en'}
-        {Number.isFinite(s.Smin) && <> · max. Auslastung {fmt(100 / s.Smin, 0)} %</>}
+        {n} Verbindung{n === 1 ? '' : 'en'}{maxAuslastung(p, m)}
       </>
     );
   }
-  const s = nachweisStatus(p);
-  if (!s.n) return 'keine Querschnitte';
+  const n = p.querschnitte.length;
+  if (!n) return 'keine Querschnitte';
   return (
     <>
-      {s.n} Querschnitt{s.n === 1 ? '' : 'e'}
-      {Number.isFinite(s.SD) && (
-        <>
-          {' '}· min <SymErm teil4={p.nachweis.ermuedung === 'teil4'} /> {fmtS(s.SD)} · min S<sub>F</sub> {fmtS(s.SF)}
-        </>
-      )}
+      {n} Querschnitt{n === 1 ? '' : 'e'}{maxAuslastung(p, m)}
     </>
   );
 }
 
-function LagerBadge({ p }: { p: Welle }) {
-  const r = lagerErgebnis(p);
-  if (!r) return null;
-  if (r.fehler) return <span className="badge open">offen</span>;
-  return <Badge ok={r.ok}>{r.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>;
+/** Prüfstellen eines Moduls (RWDR gehören zur Gestaltung) */
+const PRUEF_MODUL: Partial<Record<Modul, Pruefstelle['modul']>> = { lagerung: 'lagerung', verbindungen: 'verbindungen', gestaltung: 'gestaltung', nachweis: 'nachweis' };
+function modulPruefstellen(p: Welle, m: Modul): Pruefstelle[] {
+  const k = PRUEF_MODUL[m];
+  return k && angelegt(p, m) ? pruefstellen(p).filter((x) => x.modul === k) : [];
 }
 
-function VerbindungenBadge({ p }: { p: Welle }) {
-  if (!p.verbindungen) return null;
-  const s = verbindungenStatus(p);
-  if (!s.n) return null;
-  if (s.offen) return <span className="badge open">{s.offen} offen</span>;
-  return <Badge ok={s.ok}>{s.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>;
+/** Status eines Moduls aus seinen Prüfstellen, auf allen Karten gleich */
+function ModulStatus({ p, m }: { p: Welle; m: Modul }) {
+  const s = zusammenfassung(modulPruefstellen(p, m));
+  return <StatusBadge status={s.status} anzahl={s.anzahl} n={s.n} />;
 }
 
-function NachweisBadge({ p }: { p: Welle }) {
-  const s = nachweisStatus(p);
-  if (!s.n) return null;
-  if (s.offen) return <span className="badge open">{s.offen} offen</span>;
-  return <Badge ok={s.ok}>{s.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>;
+/** Status aller Prüfstellen einer Welle */
+function GesamtStatus({ p }: { p: Welle }) {
+  const s = zusammenfassung(pruefstellen(p));
+  return <StatusBadge status={s.status} anzahl={s.anzahl} n={s.n} />;
+}
+
+/** höchste Auslastung eines Moduls als Zusatz in der Kopfzeile */
+function maxAuslastung(p: Welle, m: Modul): ReactNode {
+  const a = zusammenfassung(modulPruefstellen(p, m)).auslastung;
+  return a === undefined ? null : <> · max. Auslastung <Auslastung wert={a} /></>;
+}
+
+/** Zeilen der Prüfstellen eines Moduls für die aufgeklappte Karte */
+function pruefZeilen(p: Welle, m: Modul, info: (x: Pruefstelle, i: number) => ReactNode): [ReactNode, ReactNode][] {
+  return modulPruefstellen(p, m).map((x, i) => [
+    `${x.kennung}${x.name && x.name !== x.kennung ? ` · ${x.name}` : ''}`,
+    <>
+      {info(x, i)}
+      {x.auslastung !== undefined && <> · {x.kriterium ? `${x.kriterium} ` : ''}<Auslastung wert={x.auslastung} /></>} <StatusBadge status={x.status} />
+    </>,
+  ]);
 }
 
 /** Ausführlichere Übersicht eines Moduls im aufgeklappten Zustand */
@@ -191,48 +177,25 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
       ['Kontur', kontur(g.abschnitte).map(({ abschnitt: a }) => `Ø${fmt(a.d)}×${fmt(a.l)}`).join(' · ') || 'leer'],
       ['Bohrungen', [b?.links && 'von links', b?.rechts && 'von rechts'].filter(Boolean).join(', ') || 'keine'],
       ['Kerbstellen', gestaltungKerbstellen(p).map((k, i) => `K${i + 1} ${kerbLabel(k.notch.kind)}`).join(', ') || 'keine'],
+      ...pruefZeilen(p, m, () => 'Radial-Wellendichtring'),
     ];
   }
   if (m === 'lagerung') {
     const l = p.lagerung!;
-    const r = lagerErgebnis(p);
-    return (['A', 'B'] as const).map((k) => [
-      `Lager ${k}`,
-      <>
-        {BAUART_NAME[l[k].bauart]}
-        {l[k].bezeichnung && ` ${l[k].bezeichnung}`}, d = {fmt(l[k].d)} mm
-        {r && !r.fehler ? (
-          <>
-            {' '}· L<sub>{r[k].leben?.Lnmh !== undefined ? 'nmh' : '10h'}</sub> {fmt(r[k].Lh, 0)} h · S<sub>0</sub> {fmtS(r[k].statisch.S0)}
-          </>
-        ) : (
-          ' · unvollständig'
-        )}
-      </>,
-    ]);
-  }
-  if (m === 'verbindungen') {
-    return verbindungen(p).map(({ v, el }) => {
-      const r = rechneVerbindung(p, v, el);
-      return [v.name, <>{ART_NAME[v.art]}, d = {fmt(el?.d ?? v.d)} mm, l = {fmt(el?.l ?? v.l)} mm{r.auslastung !== undefined ? <> · Auslastung {fmt(100 * r.auslastung, 0)} %</> : ' · unvollständig'}</>];
+    return pruefZeilen(p, m, (_x, i) => {
+      const k = i === 0 ? 'A' : 'B';
+      return `${BAUART_NAME[l[k].bauart]}, d = ${fmt(l[k].d)} mm`;
     });
   }
-  return querschnittListe(p).map(({ q, w: qw, kennung }) => {
-    const { result, fehler } = berechne(p, q);
-    return [
-      `${kennung} · ${qw.name}`,
-      <>
-        {kerbLabel(qw.notch.kind)}, d = {fmt(qw.d)} mm
-        {result && !fehler ? (
-          <>
-            {' '}· <SymErm teil4={!!result.teil4} /> {fmtS(ermuedung(result).S)} · S<sub>F</sub> {fmtS(result.SF)}
-          </>
-        ) : (
-          ' · unvollständig'
-        )}
-      </>,
-    ];
-  });
+  if (m === 'verbindungen') {
+    const liste = verbindungen(p);
+    return pruefZeilen(p, m, (_x, i) => {
+      const { v, el } = liste[i];
+      return `${ART_NAME[v.art]}, d = ${fmt(el?.d ?? v.d)} mm, l = ${fmt(el?.l ?? v.l)} mm`;
+    });
+  }
+  const liste = querschnittListe(p);
+  return pruefZeilen(p, m, (_x, i) => `${kerbLabel(liste[i].w.notch.kind)}, d = ${fmt(liste[i].w.d)} mm`);
 }
 
 /** Übersichtskarte eines Moduls auf der Wellenseite */
@@ -253,9 +216,7 @@ function ModulKarte({ p, m, set }: { p: Welle; m: (typeof MODULE)[number]; set: 
           <span className="fold-meta">{da ? modulMeta(p, m.key) : m.zweck}</span>
         </button>
         <div className="qs-status">
-          {m.key === 'nachweis' && <NachweisBadge p={p} />}
-          {m.key === 'lagerung' && <LagerBadge p={p} />}
-          {m.key === 'verbindungen' && <VerbindungenBadge p={p} />}
+          <ModulStatus p={p} m={m.key} />
           {da ? (
             <a className="button" href={href(p.id, m.key)}>
               <Icon name="oeffnen" /> Öffnen
@@ -408,7 +369,7 @@ export function WellenListe(props: {
                 </button>
               )}
               <div className="qs-status">
-                <NachweisBadge p={p} />
+                <GesamtStatus p={p} />
                 <a className="button primary" href={href(p.id)}>
                   <Icon name="oeffnen" /> Öffnen
                 </a>

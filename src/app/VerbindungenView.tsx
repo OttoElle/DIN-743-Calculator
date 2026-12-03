@@ -28,13 +28,15 @@ import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { uid, type Welle, type Zeitverlauf } from './model';
 import { markierer, type StandardMarke } from './standard';
-import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, lastwechsel, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
+import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, lastwechsel, verbindungStandardPasst, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
+import { BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
 import { ZEIT_LABEL } from './labels';
 import { Befunde } from './befund';
+import { Ergebnis } from './ergebnis';
+import { verbindungPruefstellen, type Pruefstelle } from './pruefstellen';
 import { verbindungBefunde } from './verbindungBefund';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { NabenWerkstoffTabelle } from './werkstoffWahl';
@@ -109,49 +111,6 @@ function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; 
   );
 }
 
-function ErgebnisTabelle({ r }: { r: NonNullable<VerbindungsErgebnis['r']> }) {
-  const zeilen: [string, typeof r.welle][] = [
-    ['Welle', r.welle],
-    ['Nabe', r.nabe],
-    ['Passfeder', r.feder],
-  ];
-  return (
-    <div className="table-wrap">
-      <table className="values lager-tabelle">
-        <thead>
-          <tr>
-            <th />
-            <th className="num">p<sub>eq</sub></th>
-            <th className="num">f<sub>W</sub>·p<sub>zul</sub></th>
-            <th className="num">S<sub>eq</sub></th>
-            <th className="num">p<sub>max</sub></th>
-            <th className="num">f<sub>L</sub>·p<sub>zul</sub></th>
-            <th className="num">S<sub>max</sub></th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {zeilen.map(([name, t]) => (
-            <tr key={name}>
-              <th scope="row">{name}</th>
-              <td className="num">{r.ohneEq ? '–' : fmt(t.p_eq, 0)}</td>
-              <td className="num">{fmt(t.fW * t.pzul, 0)}</td>
-              <td className="num">{fmtS(t.SFeq)}</td>
-              <td className="num">{r.ohneMax ? '–' : fmt(t.p_max, 0)}</td>
-              <td className="num">{fmt(t.fL * t.pzul, 0)}</td>
-              <td className="num">{fmtS(t.SFmax)}</td>
-              <td>
-                <Badge ok={t.SFeq >= 1 && t.SFmax >= 1}>{t.SFeq >= 1 && t.SFmax >= 1 ? 'erfüllt' : 'nicht erfüllt'}</Badge>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="hint">Pressungen in N/mm². Nachweis erfüllt, wenn p ≤ f·p<sub>zul</sub>, also S ≥ 1 (DIN 6892, Gl. (19), (20)).</p>
-    </div>
-  );
-}
-
 /** berechnete Zwischenwerte einer Verbindung */
 export function passfederItems(e: VerbindungsErgebnis): Derived[] {
   const r = e.r!;
@@ -176,6 +135,7 @@ export function passfederItems(e: VerbindungsErgebnis): Derived[] {
 }
 
 function VerbindungKarte(props: {
+  pruefstelle: Pruefstelle;
   p: Welle;
   v: Verbindung;
   el?: WnvElement;
@@ -223,21 +183,17 @@ function VerbindungKarte(props: {
     <section className="card verbindung">
       <div className="card-body">
         <div className="lager-kopf">
-          <h3>{titel}</h3>
+          <h3>
+            <span className="k-tag">{props.pruefstelle.kennung}</span> {titel}
+          </h3>
           <div className="actions">
-            {e.ok !== undefined && <Badge ok={e.ok}>{e.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge>}
+            <PruefStatusKopf {...props.pruefstelle} />
             <ListenWerkzeug was="Verbindung" i={props.i} n={props.n} onVerschieben={props.onVerschieben} onDuplizieren={props.onDuplizieren} zu={zu} onEinklappen={umschalten} onLoeschen={props.onRemove} />
           </div>
         </div>
         {!zu && (<Bereiche schluessel={`v:${v.id}`}>
 
-        <StandardLeiste std={v.standard} obj={v} passt={(pfad) => {
-            if (pfad.startsWith('pv.')) return v.art === 'pressverband';
-            if (pfad.startsWith('pw.')) return v.art === 'profil';
-            if (pfad === 'nabe.R') return v.art !== 'pressverband';
-            if (pfad.startsWith('feder.') || ['a0Rel', 'NL', 'fSWelle', 'nabe.fS'].includes(pfad)) return v.art === 'passfeder';
-            return true;
-          }} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Verbindung>)} />
+        <StandardLeiste std={v.standard} obj={v} passt={verbindungStandardPasst(p, v, el)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Verbindung>)} />
         <Kopf titel="Art und Maße" info={`${ART_NAME[v.art]} · d = ${fmt(d, 0)} mm`} />
         <BildWahl
           label="Art"
@@ -479,16 +435,6 @@ function Fehler({ e }: { e: VerbindungsErgebnis }) {
   return <NochEinzugeben meldungen={[e.fehler]} />;
 }
 
-function Hinweise({ liste }: { liste: string[] }) {
-  return liste.length ? (
-    <ul className="notes">
-      {liste.map((h) => (
-        <li key={h} className="info">{h}</li>
-      ))}
-    </ul>
-  ) : null;
-}
-
 function PassfederTeil({ v, e, set }: { v: Verbindung; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
   const std = useContext(VStd);
   return (
@@ -510,10 +456,7 @@ function PassfederTeil({ v, e, set }: { v: Verbindung; e: VerbindungsErgebnis; s
       <Fehler e={e} />
       {e.r && (
         <>
-          <ErgebnisTabelle r={e.r} />
-          <Befunde befunde={verbindungBefunde(e)} />
-          <DerivedBar items={passfederItems(e)} />
-          <Hinweise liste={e.r.hinweise} />
+          <Ergebnis kriterien={e.kriterien ?? []} befunde={verbindungBefunde(e)} berechnet={<DerivedBar items={passfederItems(e)} />} hinweise={e.r.hinweise} />
         </>
       )}
     </Bereiche>
@@ -729,38 +672,40 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
       <Fehler e={e} />
       {r && x && (
         <>
-          <div className="table-wrap">
-            <table className="values lager-tabelle">
-              <thead>
-                <tr>
-                  <th />
-                  <th className="num">Übermaß U in µm</th>
-                  <th className="num">wirksam U<sub>w</sub> in µm</th>
-                  <th className="num">Fugendruck p in N/mm²</th>
-                  <th>Nabe</th>
-                </tr>
-              </thead>
-              <tbody>
-                {([['kleinstes', x.Uk, r.min], ['größtes', x.Ug, r.max]] as const).map(([name, U, z]) => (
-                  <tr key={name}>
-                    <th scope="row">{name}</th>
-                    <td className="num">{fmt(U, 1)}</td>
-                    <td className="num">{fmt(z.Uw, 1)}</td>
-                    <td className="num">{fmt(z.p, 1)}</td>
-                    <td>{ZUSTAND[z.zustand]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="lager-optionen">
-            <Badge ok={r.okFestigkeit}>Festigkeit {r.okFestigkeit ? 'erfüllt' : 'nicht erfüllt'}</Badge>
-            <Badge ok={r.okRutschen}>Rutschen {r.okRutschen ? 'erfüllt' : 'nicht erfüllt'}</Badge>
-            {x.fuegeart === 'quer' && <Badge ok={r.okFuegen}>Fügen {r.okFuegen ? 'möglich' : 'nicht möglich'}</Badge>}
-          </div>
-          <DerivedBar items={pressverbandItems(e)} />
-          <Befunde befunde={verbindungBefunde(e)} />
-          <Hinweise liste={r.hinweise} />
+          <Ergebnis
+            kriterien={e.kriterien ?? []}
+            befunde={verbindungBefunde(e)}
+            berechnet={
+              <>
+                <div className="table-wrap">
+                  <table className="values lager-tabelle">
+                    <thead>
+                      <tr>
+                        <th />
+                        <th className="num">Übermaß U in µm</th>
+                        <th className="num">wirksam U<sub>w</sub> in µm</th>
+                        <th className="num">Fugendruck p in N/mm²</th>
+                        <th>Nabe</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {([['kleinstes', x.Uk, r.min], ['größtes', x.Ug, r.max]] as const).map(([name, U, z]) => (
+                        <tr key={name}>
+                          <th scope="row">{name}</th>
+                          <td className="num">{fmt(U, 1)}</td>
+                          <td className="num">{fmt(z.Uw, 1)}</td>
+                          <td className="num">{fmt(z.p, 1)}</td>
+                          <td>{ZUSTAND[z.zustand]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <DerivedBar items={pressverbandItems(e)} />
+              </>
+            }
+            hinweise={r.hinweise}
+          />
         </>
       )}
     </Bereiche>
@@ -879,11 +824,7 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: 
       <Fehler e={e} />
       {r && e.pw && (
         <>
-          <DerivedBar
-            items={profilItems(e)}
-          />
-          <Befunde befunde={verbindungBefunde(e)} />
-          <Hinweise liste={r.hinweise} />
+          <Ergebnis kriterien={e.kriterien ?? []} befunde={verbindungBefunde(e)} berechnet={<DerivedBar items={profilItems(e)} />} hinweise={r.hinweise} />
         </>
       )}
     </Bereiche>
@@ -907,6 +848,7 @@ export function profilItems(e: VerbindungsErgebnis): Derived[] {
 /** Bearbeitungsseite des Moduls Verbindungen */
 export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const liste = verbindungen(p);
+  const stellen = verbindungPruefstellen(p);
   const gespeichert = p.verbindungen ?? [];
   const speichere = (v: Verbindung) => set({ verbindungen: gespeichert.map((x) => (x.id === v.id ? v : x)) });
   const neu = (v: Verbindung) => set({ verbindungen: [...gespeichert, { ...v, standard: verbindungStandard(v) }] });
@@ -945,6 +887,7 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
       {liste.map(({ v, el }, i) => (
         <VerbindungKarte
           key={v.id}
+          pruefstelle={stellen[i]}
           p={p}
           v={v}
           el={el}

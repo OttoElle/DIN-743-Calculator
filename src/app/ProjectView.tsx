@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './Icons';
-import { BetriebGrunddaten, NachweisEinstellungenAbschnitt, SymErm } from './BetriebView';
+import { BetriebGrunddaten, NachweisEinstellungenAbschnitt } from './BetriebView';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
@@ -11,8 +11,9 @@ import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
 import { berechne, deffWirksam, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
-import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
-import { Badge, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, Uebernommen } from './ui';
+import { SCHRITTE, SectionWizard } from './SectionEditor';
+import { Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
+import { querschnittPruefstellen, type Pruefstelle } from './pruefstellen';
 import { href } from './navigation';
 import { WellenWerkstoffTabelle } from './werkstoffWahl';
 import { Bereiche, Kopf } from './bereiche';
@@ -237,7 +238,7 @@ export function NachweisSeite(props: {
   };
   const updateQ = (q: Querschnitt) => set({ querschnitte: p.querschnitte.map((x) => (x.id === q.id ? q : x)) });
   const duplicate = (q: Querschnitt) => {
-    const copy = { ...structuredClone(q), id: uid(), name: `${q.name} (Kopie)`, bestaetigt: false };
+    const copy = { ...structuredClone(q), id: uid(), name: `${q.name} (Kopie)`, fortschritt: undefined };
     const i = p.querschnitte.indexOf(q);
     set({ querschnitte: [...p.querschnitte.slice(0, i + 1), copy, ...p.querschnitte.slice(i + 1)] });
     zeige(copy.id, 'bearbeiten', true);
@@ -248,13 +249,14 @@ export function NachweisSeite(props: {
   };
 
 
-  /** nächster noch nicht bestätigter Querschnitt nach Nr. i (danach wieder von vorn) */
+  /** nächster Querschnitt nach Nr. i, der noch nicht erfüllt ist (danach wieder von vorn) */
   const liste = querschnittListe(p);
+  const stellen = querschnittPruefstellen(p);
   const naechsterOffen = (i: number) => {
     const n = liste.length;
     for (let k = 1; k < n; k++) {
-      const { q, w } = liste[(i + k) % n];
-      if (!q.bestaetigt) return { id: q.id, name: w.name };
+      const j = (i + k) % n;
+      if (stellen[j].status !== 'erfuellt') return { id: liste[j].q.id, name: liste[j].w.name };
     }
     return undefined;
   };
@@ -296,6 +298,7 @@ export function NachweisSeite(props: {
         <QuerschnittKarte
           key={q.id}
           kennung={kennung}
+          pruefstelle={stellen[i]}
           p={p}
           q={q}
           ansicht={ansicht[q.id] ?? 'zu'}
@@ -330,6 +333,7 @@ function scrollZu(id: string) {
 
 function QuerschnittKarte(props: {
   kennung: string;
+  pruefstelle: Pruefstelle;
   p: Welle;
   q: Querschnitt;
   ansicht: Ansicht;
@@ -341,9 +345,6 @@ function QuerschnittKarte(props: {
   onRemove: () => void;
 }) {
   const { p, q, ansicht } = props;
-  const { result, fehler } = berechne(p, q);
-  const status = schrittStatus(p, q);
-  const fertig = status.filter(Boolean).length;
   const offen = ansicht !== 'zu';
 
   return (
@@ -358,15 +359,7 @@ function QuerschnittKarte(props: {
           </span>
         </button>
         <div className="qs-status">
-          {result && !fehler ? (
-            <>
-              <span className="s-val"><SymErm teil4={!!result.teil4} /> {fmtS(ermuedung(result).S)}</span>
-              <span className="s-val">S<sub>F</sub> {fmtS(result.SF)}</span>
-              {q.bestaetigt ? <Badge ok={result.ok}>{result.ok ? 'erfüllt' : 'nicht erfüllt'}</Badge> : <span className="badge open">in Bearbeitung</span>}
-            </>
-          ) : (
-            <span className="badge open">{fertig} von 4 Schritten</span>
-          )}
+          <PruefStatusKopf {...props.pruefstelle} />
           {ansicht !== 'bearbeiten' && (
             <button className="primary" onClick={() => props.setAnsicht('bearbeiten')}>
               <Icon name="oeffnen" /> Öffnen

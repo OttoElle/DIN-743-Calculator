@@ -33,6 +33,7 @@ import {
 } from '../core';
 import { dStrichFunktion, innendurchmesser, lastspiele, loeseEntwurf, rauheitAbschnitt, uid, werkstoff, type EntwurfLast, type Gestaltung, type Welle, type Zeitverlauf } from './model';
 import { eintraege, type Standardwerte } from './standard';
+import { hoechstens, massgebendesKriterium, mindestens, pruefung, type Kriterium } from './kriterien';
 
 export interface PfWerkstoffEingabe {
   gruppe: PassfederWerkstoffGruppe;
@@ -352,9 +353,16 @@ export interface VerbindungsErgebnis {
   fehler?: string;
   /** Herkunft des Moments */
   momentQuelle?: string;
-  /** Nachweis erfüllt; kleinste Sicherheit bezogen auf ihren Sollwert (≥ 1 erfüllt) */
+  /** Nachweiskriterien (Ist, Soll, Auslastung) */
+  kriterien?: Kriterium[];
+  /** Nachweis erfüllt; höchste Auslastung der Kriterien (≤ 1 erfüllt) */
   ok?: boolean;
   auslastung?: number;
+}
+
+/** Ergebnis mit Kriterien: erfüllt, wenn alle erfüllt; Auslastung des maßgebenden Kriteriums */
+function mitKriterien<T extends VerbindungsErgebnis>(e: T, kriterien: Kriterium[]): T {
+  return { ...e, kriterien, ok: kriterien.every((k) => k.ok), auslastung: massgebendesKriterium(kriterien)?.auslastung };
 }
 
 interface Moment {
@@ -374,6 +382,19 @@ function momentVon(p: Welle, v: Verbindung, el?: WnvElement): Moment | { fehler:
   }
   if (!(m.Mtnenn > 0)) return { fehler: 'Das Drehmoment fehlt.', momentQuelle: m.momentQuelle };
   return m;
+}
+
+/** Welche Standardwerte einer Verbindung gerade sichtbar sind (für Standardleiste und Status) */
+export function verbindungStandardPasst(p: Welle, v: Verbindung, el?: WnvElement) {
+  const ausEntwurf = v.lastQuelle === 'entwurf' && !!p.entwurf && (!!el || !!v.lastId);
+  return (pfad: string) => {
+    if (pfad.startsWith('pv.')) return v.art === 'pressverband';
+    if (pfad.startsWith('pw.')) return v.art === 'profil';
+    if (pfad === 'nabe.R') return v.art !== 'pressverband';
+    if ((pfad === 'KA' || pfad === 'stossfaktor') && ausEntwurf) return false;
+    if (pfad.startsWith('feder.') || ['a0Rel', 'NL', 'fSWelle', 'nabe.fS'].includes(pfad)) return v.art === 'passfeder';
+    return true;
+  };
 }
 
 /** Zahl der Lastrichtungswechsel über die Lebensdauer */
@@ -440,8 +461,13 @@ function rechnePassfeder(p: Welle, v: Verbindung, el: WnvElement | undefined, mo
   };
   if (!(v.D > d)) return { fehler: 'Der Nabenaußendurchmesser muss größer als d sein.', momentQuelle };
   const r = passfeder(eingabe);
-  const S = Math.min(...[r.welle, r.nabe, r.feder].flatMap((t) => [t.SFeq, t.SFmax]));
-  return { eingabe, r, momentQuelle, ok: r.ok, auslastung: 1 / S };
+  const teile: [string, typeof r.welle][] = [['Welle', r.welle], ['Nabe', r.nabe], ['Passfeder', r.feder]];
+  const o = { einheit: 'N/mm²', digits: 0 };
+  const kriterien = teile.flatMap(([name, t]) => [
+    ...(r.ohneEq ? [] : [hoechstens(`${name}: Flächenpressung p_eq ≤ f_W·p_zul`, t.p_eq, t.fW * t.pzul, { ...o, quelle: 'DIN 6892, Gl. (19)' })]),
+    ...(r.ohneMax ? [] : [hoechstens(`${name}: Flächenpressung p_max ≤ f_L·p_zul`, t.p_max, t.fL * t.pzul, { ...o, quelle: 'DIN 6892, Gl. (20)' })]),
+  ]);
+  return mitKriterien({ eingabe, r, momentQuelle }, kriterien);
 }
 
 /** Übermaße der Passung in µm */
@@ -508,8 +534,19 @@ function rechnePressverband(p: Welle, v: Verbindung, el: WnvElement | undefined,
     n: p.drehzahl ?? 0,
   };
   const r = pressverband(eingabe);
-  const ausl = Math.max(pv.Sr / r.SrEq, 1 / r.SrMax, r.max.zustand === 'elastisch' ? r.max.p / Math.min(r.pzulA, r.pzulI) : r.okFestigkeit ? 1 : 2);
-  return { pv: { eingabe, r, passung: U.text }, momentQuelle, ok: r.ok, auslastung: ausl };
+  const pzul = Math.min(r.pzulA, r.pzulI);
+  const festigkeit =
+    r.max.zustand === 'elastisch-plastisch'
+      ? { ...hoechstens('Festigkeit: plastischer Anteil der Nabe', r.max.qPA!, 0.3, { digits: 2, quelle: 'DIN 7190-1, Gl. (35) bis (41)' }), ok: r.okFestigkeit }
+      : { ...hoechstens('Festigkeit: Fugendruck p_max ≤ p_zul', r.max.p, pzul, { einheit: 'N/mm²', digits: 1, quelle: 'DIN 7190-1, Gl. (15) bis (17)' }), ok: r.okFestigkeit };
+  const kriterien = [
+    festigkeit,
+    mindestens('Rutschen mit K_A·T: Sicherheit S_r', r.SrEq, eingabe.Sr, { sicherheit: true, quelle: 'DIN 7190-1, Gl. (1), (2)' }),
+    mindestens('Rutschen mit T_max: Sicherheit', r.SrMax, 1, { sicherheit: true, quelle: 'DIN 7190-1, Gl. (1)' }),
+    ...(r.min.zustand === 'spiel' ? [pruefung('Mindestübermaß', false, 'nach der Glättung kein wirksames Übermaß')] : []),
+    ...(eingabe.fuegeart === 'quer' ? [hoechstens('Fügen: Fügetemperatur der Nabe', r.tAerf, eingabe.tAzul, { einheit: '°C', digits: 0, quelle: 'DIN 7190-1, Gl. (50) bis (53), Tabelle 8' })] : []),
+  ];
+  return mitKriterien({ pv: { eingabe, r, passung: U.text }, momentQuelle }, kriterien);
 }
 
 function rechneProfil(p: Welle, v: Verbindung, el: WnvElement | undefined, mo: Moment): VerbindungsErgebnis {
@@ -536,7 +573,9 @@ function rechneProfil(p: Welle, v: Verbindung, el: WnvElement | undefined, mo: M
   }
   if (!(l > 0)) return { fehler: 'Die Länge fehlt.', momentQuelle };
   const r = profilwelle(eingabe);
-  return { pw: { eingabe, r, bezeichnung }, momentQuelle, ok: r.ok, auslastung: Math.max(1 / r.SEq, 1 / r.SMax) };
+  const o = { einheit: 'N/mm²', digits: 0, quelle: 'Roloff/Matek Gl. 12.3' };
+  const kriterien = [hoechstens('Flankenpressung p_eq ≤ p_zul', r.pEq, eingabe.pzul, o), hoechstens('Flankenpressung p_max ≤ p_zul', r.pMax, eingabe.pzul, o)];
+  return mitKriterien({ pw: { eingabe, r, bezeichnung }, momentQuelle }, kriterien);
 }
 
 export function verbindungenAnlegen(): Partial<Welle> {

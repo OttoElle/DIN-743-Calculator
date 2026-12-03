@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt } from './format';
+import { STATUS_TEXT, type PruefStatus } from './labels';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
 import { Hilfe, InfoButton, useInfo } from './help';
 import { geaenderteStandardKeys, offeneStandardKeys, ohne, zuruecksetzen, type StandardMarke, type Standardwerte } from './standard';
@@ -409,6 +410,35 @@ export function Checkbox(props: { label: ReactNode; checked: boolean; onChange: 
 
 export function Badge(props: { ok: boolean; children: ReactNode }) {
   return <span className={props.ok ? 'badge ok' : 'badge fail'}>{props.children}</span>;
+}
+
+/** Status einer Prüfstelle oder eines Moduls, überall gleich dargestellt; bei mehreren Prüfstellen mit Anzahl */
+export function StatusBadge(props: { status?: PruefStatus; anzahl?: number; n?: number }) {
+  const { status, anzahl = 1, n = 1 } = props;
+  if (!status) return null;
+  const klasse = status === 'erfuellt' ? 'badge ok' : status === 'nicht' ? 'badge fail' : status === 'standard' ? 'badge std' : 'badge open';
+  const text = STATUS_TEXT[status];
+  return <span className={klasse}>{n > 1 && status !== 'erfuellt' ? `${anzahl} ${status === 'standard' ? 'mit Standardwerten' : text}` : text}</span>;
+}
+
+/** Kopfzeilen-Status einer Prüfstelle: maßgebende Auslastung und Status */
+export function PruefStatusKopf(props: { status: PruefStatus; auslastung?: number; kriterium?: string }) {
+  return (
+    <>
+      {props.auslastung !== undefined && (
+        <span className="s-val" title={props.kriterium ? `maßgebend: ${props.kriterium}` : undefined}>
+          <Auslastung wert={props.auslastung} />
+        </span>
+      )}
+      <StatusBadge status={props.status} />
+    </>
+  );
+}
+
+/** Auslastung in Prozent (Soll / Ist der maßgebenden Sicherheit) */
+export function Auslastung({ wert }: { wert?: number }) {
+  if (wert === undefined || !Number.isFinite(wert)) return null;
+  return <span className={wert > 1 + 1e-9 ? 'auslastung zu-hoch' : 'auslastung'}>{fmt(100 * wert, 0)} %</span>;
 }
 
 /** Meldungen der Rechenkerne, die nur ein leeres Feld bedeuten („… fehlt.“, „… muss größer als 0 sein.“) → Feldname */

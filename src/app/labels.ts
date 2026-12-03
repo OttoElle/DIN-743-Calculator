@@ -68,3 +68,13 @@ export const VERLAEUFE: { v: Verlauf; label: string; hilfe: string }[] = [
   { v: 'schwellend', label: ZEIT_LABEL.schwellend, hilfe: 'Last schwankt zwischen 0 und Wert.' },
   { v: 'allgemein', label: 'Mittelwert ± Amplitude', hilfe: 'Allgemeiner Verlauf, Mittelwert und Amplitude getrennt eingeben.' },
 ];
+
+/** Status einer Prüfstelle, in allen Modulen gleich */
+export type PruefStatus = 'unvollstaendig' | 'nicht' | 'standard' | 'erfuellt';
+
+export const STATUS_TEXT: Record<PruefStatus, string> = {
+  unvollstaendig: 'unvollständig',
+  nicht: 'nicht erfüllt',
+  standard: 'Standardwerte offen',
+  erfuellt: 'erfüllt',
+};

@@ -1,11 +1,12 @@
 import type { CrossSectionResult, LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG } from './labels';
-import { ermuedung, type BauteilArt } from './model';
+import { ermuedung, querschnittKriterien, type BauteilArt } from './model';
+import { Ergebnis } from './ergebnis';
+import type { ReactNode } from 'react';
 import { NACHWEISART } from './BetriebView';
 import { fmtN } from './format';
-import { Badge } from './ui';
-import { Befunde, type Befund } from './befund';
+import type { Befund } from './befund';
 
 interface Row {
   label: React.ReactNode;
@@ -15,7 +16,7 @@ interface Row {
   digits?: number;
 }
 
-export function ResultView({ result: r, art }: { result: CrossSectionResult; art: BauteilArt }) {
+export function ResultView({ result: r, art, diagramme }: { result: CrossSectionResult; art: BauteilArt; diagramme?: ReactNode }) {
   const aktiv = (['zd', 'b', 't'] as LoadType[]).filter((l) => {
     const c = r.components[l];
     return (art === 'welle' || l !== 't') && (c.m !== 0 || c.a !== 0 || c.max !== 0);
@@ -48,94 +49,76 @@ export function ResultView({ result: r, art }: { result: CrossSectionResult; art
   ];
 
   const nachweise = [
-    { name: ermuedung(r).name, S: ermuedung(r).S, ref: ermuedung(r).ref },
-    { name: 'bleibende Verformung', S: r.SF, ref: 'DIN 743-1, Gl. (25)' },
-    ...(r.SA !== undefined ? [{ name: 'Anriss der Randschicht', S: r.SA, ref: 'DIN 743-1, Gl. (28)' }] : []),
+    { name: ermuedung(r).name, S: ermuedung(r).S },
+    { name: 'bleibende Verformung', S: r.SF },
+    ...(r.SA !== undefined ? [{ name: 'Anriss der Randschicht', S: r.SA }] : []),
   ];
-  const massgebend = nachweise.reduce((a, b) => (b.S < a.S ? b : a));
+
+  const berechnet = (
+      <div className="result">
+        {r.teil4 && <Teil4Tabelle r={r} cols={cols} />}
+
+        <h3>Werkstoff</h3>
+        <div className="table-wrap">
+          <table className="values">
+            <tbody>
+              <tr><td>K<sub>1</sub>(d<sub>eff</sub>) für σ<sub>B</sub></td><td className="num">{fmt(r.K1B)}</td><td className="ref">743-2 Gl. ({r.k1GleichungB})</td></tr>
+              <tr><td>K<sub>1</sub>(d<sub>eff</sub>) für σ<sub>S</sub></td><td className="num">{fmt(r.K1S)}</td><td className="ref">743-2 Gl. ({r.k1GleichungS})</td></tr>
+              <tr><td>σ<sub>B</sub>(d) in N/mm²</td><td className="num">{fmt(r.sigmaBd, 1)}</td><td className="ref">σ<sub>B</sub>(d<sub>B</sub>) · K<sub>1</sub></td></tr>
+              <tr><td>σ<sub>S</sub>(d) in N/mm²</td><td className="num">{fmt(r.sigmaSd, 1)}</td><td className="ref">σ<sub>S</sub>(d<sub>B</sub>) · K<sub>1</sub></td></tr>
+              {r.rho !== undefined && <tr><td>Strukturradius ρ* in mm</td><td className="num">{fmt(r.rho, 4)}</td><td className="ref">743-2 Abschn. 4.2.4</td></tr>}
+              <tr><td>Vergleichsmittelspannung σ<sub>mv</sub> in N/mm²</td><td className="num">{fmt(r.sigmaMv, 1)}</td><td className="ref">743-1 Gl. (23)</td></tr>
+              <tr><td>Vergleichsmittelspannung τ<sub>mv</sub> in N/mm²</td><td className="num">{fmt(r.tauMv, 1)}</td><td className="ref">743-1 Gl. (24)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Rechengang je Beanspruchungsart</h3>
+        <div className="table-wrap">
+          <table className="values">
+            <thead>
+              <tr>
+                <th>Größe</th>
+                {cols.map((l) => (
+                  <th key={l} className="num">{BEANSPRUCHUNG[l]}</th>
+                ))}
+                <th>Quelle</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows
+                .filter((row) => cols.some((l) => row.value(l) !== undefined))
+                .map((row, i) => (
+                  <tr key={i}>
+                    <td>
+                      {row.label}
+                      {row.unit && <span className="muted"> in {row.unit}</span>}
+                    </td>
+                    {cols.map((l) => {
+                      const v = row.value(l);
+                      return (
+                        <td key={l} className="num">
+                          {typeof v === 'number' ? fmt(v, row.digits ?? 3) : (v ?? '–')}
+                        </td>
+                      );
+                    })}
+                    <td className="ref">{row.ref}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+  );
 
   return (
-    <div className="result">
-      <div className="result-cards">
-        {nachweise.map((n) => (
-          <div key={n.name} className={n.S >= r.Smin ? 'result-card ok' : 'result-card fail'}>
-            <div className="result-label">Sicherheit gegen {n.name}</div>
-            <div className="result-value">{fmtS(n.S)}</div>
-            <div className="result-ref">
-              {n.ref} · S<sub>min</sub> = {fmtS(r.Smin)}
-            </div>
-          </div>
-        ))}
-      </div>
-      <p>
-        <Badge ok={r.ok}>{r.ok ? 'Nachweis erfüllt' : 'Nachweis nicht erfüllt'}</Badge> Maßgebend ist der Nachweis gegen {massgebend.name}.
-      </p>
-
-      <Befunde befunde={nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, cols, n.name, n.S))} />
-
-      {r.notes.length > 0 && (
-        <ul className="notes">
-          {r.notes.map((n, i) => (
-            <li key={i} className={n.level}>
-              {n.text}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {r.teil4 && <Teil4Tabelle r={r} cols={cols} />}
-
-      <h3>Werkstoff</h3>
-      <div className="table-wrap">
-        <table className="values">
-          <tbody>
-            <tr><td>K<sub>1</sub>(d<sub>eff</sub>) für σ<sub>B</sub></td><td className="num">{fmt(r.K1B)}</td><td className="ref">743-2 Gl. ({r.k1GleichungB})</td></tr>
-            <tr><td>K<sub>1</sub>(d<sub>eff</sub>) für σ<sub>S</sub></td><td className="num">{fmt(r.K1S)}</td><td className="ref">743-2 Gl. ({r.k1GleichungS})</td></tr>
-            <tr><td>σ<sub>B</sub>(d) in N/mm²</td><td className="num">{fmt(r.sigmaBd, 1)}</td><td className="ref">σ<sub>B</sub>(d<sub>B</sub>) · K<sub>1</sub></td></tr>
-            <tr><td>σ<sub>S</sub>(d) in N/mm²</td><td className="num">{fmt(r.sigmaSd, 1)}</td><td className="ref">σ<sub>S</sub>(d<sub>B</sub>) · K<sub>1</sub></td></tr>
-            {r.rho !== undefined && <tr><td>Strukturradius ρ* in mm</td><td className="num">{fmt(r.rho, 4)}</td><td className="ref">743-2 Abschn. 4.2.4</td></tr>}
-            <tr><td>Vergleichsmittelspannung σ<sub>mv</sub> in N/mm²</td><td className="num">{fmt(r.sigmaMv, 1)}</td><td className="ref">743-1 Gl. (23)</td></tr>
-            <tr><td>Vergleichsmittelspannung τ<sub>mv</sub> in N/mm²</td><td className="num">{fmt(r.tauMv, 1)}</td><td className="ref">743-1 Gl. (24)</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h3>Rechengang je Beanspruchungsart</h3>
-      <div className="table-wrap">
-        <table className="values">
-          <thead>
-            <tr>
-              <th>Größe</th>
-              {cols.map((l) => (
-                <th key={l} className="num">{BEANSPRUCHUNG[l]}</th>
-              ))}
-              <th>Quelle</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows
-              .filter((row) => cols.some((l) => row.value(l) !== undefined))
-              .map((row, i) => (
-                <tr key={i}>
-                  <td>
-                    {row.label}
-                    {row.unit && <span className="muted"> in {row.unit}</span>}
-                  </td>
-                  {cols.map((l) => {
-                    const v = row.value(l);
-                    return (
-                      <td key={l} className="num">
-                        {typeof v === 'number' ? fmt(v, row.digits ?? 3) : (v ?? '–')}
-                      </td>
-                    );
-                  })}
-                  <td className="ref">{row.ref}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Ergebnis
+      kriterien={querschnittKriterien(r)}
+      befunde={nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, cols, n.name, n.S))}
+      diagramme={diagramme}
+      hinweise={r.notes.map((n) => ({ art: n.level, text: n.text }))}
+      berechnet={berechnet}
+    />
   );
 }
 

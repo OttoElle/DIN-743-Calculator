@@ -32,6 +32,7 @@ import {
 import { neueLagerauslegung, type Lagerauslegung } from './lagerModel';
 import { neueVerbindung, type Verbindung } from './passfederModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
+import { mindestens, type Kriterium } from './kriterien';
 
 export type BauteilArt = 'welle' | 'achse';
 
@@ -76,8 +77,6 @@ export interface Querschnitt {
   /** Faktor für Maximalbelastung (Anfahr-/Stoßfaktor), Maximalwert = Faktor · (|Mittelwert| + Amplitude) */
   stossfaktor: number;
   lastfall: LoadCase;
-  /** vom Nutzer als fertig bestätigt */
-  bestaetigt?: boolean;
   /** Index des höchsten Schritts, über den der Nutzer bereits hinausgegangen ist (−1: keiner) */
   fortschritt?: number;
   /** noch nicht geänderte Standardwerte (Pfad → vorbelegter Wert), siehe standard.ts */
@@ -774,6 +773,17 @@ export function ermuedung(r: CrossSectionResult): { S: number; name: string; ref
     return { S: r.teil4.S, name: 'Ermüdungsbruch', ref: `DIN 743-4, Gl. (${zeit ? 15 : 16})`, teil4: true };
   }
   return { S: r.SD, name: 'Dauerbruch', ref: 'DIN 743-1, Gl. (2)', teil4: false };
+}
+
+/** Nachweiskriterien eines Querschnitts: Sicherheiten gegen Ermüdung, Fließen und ggf. Anriss der Randschicht */
+export function querschnittKriterien(r: CrossSectionResult): Kriterium[] {
+  const e = ermuedung(r);
+  const o = { sicherheit: true };
+  return [
+    mindestens(`Sicherheit gegen ${e.name}`, e.S, r.Smin, { ...o, quelle: e.ref }),
+    mindestens('Sicherheit gegen bleibende Verformung', r.SF, r.Smin, { ...o, quelle: 'DIN 743-1, Gl. (25)' }),
+    ...(r.SA !== undefined ? [mindestens('Sicherheit gegen Anriss der Randschicht', r.SA, r.Smin, { ...o, quelle: 'DIN 743-1, Gl. (28)' })] : []),
+  ];
 }
 
 /** Fehler in den Angaben nach DIN 743-4 */

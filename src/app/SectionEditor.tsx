@@ -25,8 +25,8 @@ export function schrittStatus(p: Welle, q: Querschnitt): boolean[] {
   const ofl = q.oberflaeche.Rz > 0;
   const { result, fehler } = berechne(p, q);
   const last = !!result && !fehler;
-  const weiter = q.bestaetigt ? 3 : (q.fortschritt ?? -1);
-  return [geo && weiter >= 0, ofl && weiter >= 1, last && weiter >= 2, !!q.bestaetigt && geo && ofl && last];
+  const weiter = q.fortschritt ?? -1;
+  return [geo && weiter >= 0, ofl && weiter >= 1, last && weiter >= 2, weiter >= 3 && geo && ofl && last];
 }
 
 /** Anzahl der ungeprüften Standardwerte je Schritt (nur sichtbare Eingaben) */
@@ -119,19 +119,24 @@ export function SectionWizard(props: {
         {schritt === 3 &&
           (result && !fehler ? (
             <>
-              <ResultView result={result} art={p.art} />
-              <Collapsible summary="Dauerfestigkeitsschaubild">
-                <Explain title="So liest man das Schaubild">
-                  Die Kurve zeigt, welche Spannungsamplitude das Bauteil bei einer bestimmten Mittelspannung dauerhaft erträgt. Je
-                  weiter der rote Betriebspunkt unter der Kurve liegt, desto größer ist die Sicherheit. Bei großer Mittelspannung
-                  begrenzt die Fließgrenze die Kurve.
-                </Explain>
-                <div className="chart-grid">
-                  {(['b', 't', 'zd'] as LoadType[]).map((l) => (
-                    <HaighDiagramm key={l} result={result} load={l} />
-                  ))}
-                </div>
-              </Collapsible>
+              <ResultView
+                result={result}
+                art={p.art}
+                diagramme={
+                  <Collapsible summary="Dauerfestigkeitsschaubild">
+                    <Explain title="So liest man das Schaubild">
+                      Die Kurve zeigt, welche Spannungsamplitude das Bauteil bei einer bestimmten Mittelspannung dauerhaft erträgt. Je
+                      weiter der rote Betriebspunkt unter der Kurve liegt, desto größer ist die Sicherheit. Bei großer Mittelspannung
+                      begrenzt die Fließgrenze die Kurve.
+                    </Explain>
+                    <div className="chart-grid">
+                      {(['b', 't', 'zd'] as LoadType[]).map((l) => (
+                        <HaighDiagramm key={l} result={result} load={l} />
+                      ))}
+                    </div>
+                  </Collapsible>
+                }
+              />
             </>
           ) : (
             <NochEinzugeben meldungen={[fehler]} />
@@ -154,13 +159,12 @@ export function SectionWizard(props: {
             <button
               className="primary"
               disabled={!result || !!fehler}
-              title="Alle Werte geprüft; der Querschnitt zählt dann als erledigt."
               onClick={() => {
-                props.onChange({ ...q, bestaetigt: true });
+                props.onChange({ ...q, fortschritt: 3 });
                 props.onConfirm();
               }}
             >
-              <Icon name="check" /> {props.naechster ? <>Bestätigen, weiter zu „{props.naechster}“</> : 'Querschnitt bestätigen'}
+              <Icon name="check" /> {props.naechster ? <>Fertig, weiter zu „{props.naechster}“</> : 'Fertig'}
             </button>
           )}
         </div>

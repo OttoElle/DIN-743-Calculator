@@ -1,0 +1,112 @@
+/**
+ * Prüfstellen aller Module nach einem Muster: Kennung, Name, Status und Auslastung (maßgebende Sicherheit
+ * bezogen auf ihren Sollwert, 1 = gerade erfüllt). Modulkarten, Modulseiten und Bericht lesen nur diese Liste.
+ */
+import { kontur, pruefeRwdr } from '../core';
+import { massgebendesKriterium, rwdrKriterien, type Kriterium } from './kriterien';
+import { lagerErgebnis, lagerKriterien, lagerStandardPasst } from './lagerModel';
+import { berechne, querschnittKriterien, querschnittListe, type Welle } from './model';
+import type { Modul } from './navigation';
+import { rechneVerbindung, verbindungen, verbindungStandardPasst } from './passfederModel';
+import { offeneStandards } from './SectionEditor';
+import { offeneStandardKeys } from './standard';
+import type { PruefStatus } from './labels';
+export { STATUS_TEXT, type PruefStatus } from './labels';
+
+
+export interface Pruefstelle {
+  modul: Extract<Modul, 'lagerung' | 'verbindungen' | 'gestaltung' | 'nachweis'>;
+  /** Kennung wie in der App (K1, Q1, Lager A, V1, D1) */
+  kennung: string;
+  name: string;
+  status: PruefStatus;
+  /** maßgebende Auslastung (Soll / Ist), > 1 nicht erfüllt */
+  auslastung?: number;
+  /** maßgebendes Kriterium */
+  kriterium?: string;
+  offeneStandards: number;
+  fehler?: string;
+}
+
+/** Auslastung und Kriterium des maßgebenden Kriteriums */
+function ausKriterien(k: Kriterium[]): { auslastung?: number; kriterium?: string } {
+  const m = massgebendesKriterium(k);
+  return { auslastung: m?.auslastung, kriterium: m?.name };
+}
+
+function status(fehler: string | undefined, ok: boolean | undefined, offen: number): PruefStatus {
+  if (fehler || ok === undefined) return 'unvollstaendig';
+  if (!ok) return 'nicht';
+  return offen > 0 ? 'standard' : 'erfuellt';
+}
+
+export function querschnittPruefstellen(p: Welle): Pruefstelle[] {
+  return querschnittListe(p).map(({ q, w, kennung }) => {
+    const { result, fehler } = berechne(p, q);
+    const offen = offeneStandards(p, q).reduce((a, b) => a + b, 0);
+    const basis = { modul: 'nachweis' as const, kennung, name: w.name, offeneStandards: offen };
+    if (!result || fehler) return { ...basis, status: 'unvollstaendig' as const, fehler: fehler ?? 'unvollständig' };
+    return { ...basis, ...ausKriterien(querschnittKriterien(result)), status: status(undefined, result.ok, offen) };
+  });
+}
+
+export function lagerPruefstellen(p: Welle): Pruefstelle[] {
+  const l = p.lagerung;
+  if (!l) return [];
+  const r = lagerErgebnis(p);
+  const offen = offeneStandardKeys(l.standard, l, lagerStandardPasst(p, l)).length;
+  return (['A', 'B'] as const).map((k) => {
+    const basis = { modul: 'lagerung' as const, kennung: `Lager ${k}`, name: l[k].bezeichnung || `Lager ${k}`, offeneStandards: offen };
+    if (!r || r.fehler) return { ...basis, status: 'unvollstaendig' as const, fehler: r?.fehler ?? 'unvollständig' };
+    const s = r[k];
+    return { ...basis, ...ausKriterien(lagerKriterien(r, k)), status: status(undefined, s.okLeben && s.okStatisch, offen) };
+  });
+}
+
+export function verbindungPruefstellen(p: Welle): Pruefstelle[] {
+  return verbindungen(p).map(({ v, el }, i) => {
+    const r = rechneVerbindung(p, v, el);
+    const offen = offeneStandardKeys(v.standard, v, verbindungStandardPasst(p, v, el)).length;
+    return {
+      modul: 'verbindungen' as const,
+      kennung: `V${i + 1}`,
+      name: v.name,
+      offeneStandards: offen,
+      status: status(r.fehler, r.ok, offen),
+      ...ausKriterien(r.kriterien ?? []),
+      fehler: r.fehler,
+    };
+  });
+}
+
+export function rwdrPruefstellen(p: Welle): Pruefstelle[] {
+  const g = p.gestaltung;
+  if (!g) return [];
+  const n = p.drehzahl;
+  return kontur(g.abschnitte)
+    .filter((s) => s.abschnitt.art === 'dichtung' && s.abschnitt.rwdr)
+    .map(({ abschnitt: a }, i) => {
+      const basis = { modul: 'gestaltung' as const, kennung: `D${i + 1}`, name: a.name, offeneStandards: 0 };
+      if (!n) return { ...basis, status: 'unvollstaendig' as const, fehler: 'Drehzahl fehlt in den Grunddaten' };
+      const k = rwdrKriterien(pruefeRwdr(a.rwdr!, a.d, n, a.l));
+      return { ...basis, ...ausKriterien(k), status: status(undefined, k.every((x) => x.ok), 0) };
+    });
+}
+
+/** alle Prüfstellen der Welle in Modulreihenfolge */
+export function pruefstellen(p: Welle): Pruefstelle[] {
+  return [...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...querschnittPruefstellen(p)];
+}
+
+/** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */
+export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: PruefStatus; anzahl: number; auslastung?: number } {
+  const rang: PruefStatus[] = ['unvollstaendig', 'nicht', 'standard', 'erfuellt'];
+  const st = rang.find((s) => liste.some((x) => x.status === s));
+  const werte = liste.filter((x) => x.auslastung !== undefined && Number.isFinite(x.auslastung)).map((x) => x.auslastung!);
+  return {
+    n: liste.length,
+    status: st,
+    anzahl: st ? liste.filter((x) => x.status === st).length : 0,
+    auslastung: werte.length ? Math.max(...werte) : undefined,
+  };
+}

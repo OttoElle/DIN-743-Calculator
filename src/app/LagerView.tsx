@@ -17,18 +17,19 @@ import {
   type Sauberkeit,
 } from '../core';
 import { DerivedBar, type Derived } from './Derived';
-import { fmt, fmtS } from './format';
+import { fmt } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
+import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagerKriterien, lagersitz, lagerStandardPasst, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
 import type { Welle } from './model';
 import { markierer } from './standard';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
-import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, Uebernommen, type Wertetabelle } from './ui';
+import { BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
 import { LebensdauerDiagramm } from './ergebnisDiagramme';
-import { Befunde } from './befund';
+import { Ergebnis } from './ergebnis';
+import { lagerPruefstellen } from './pruefstellen';
 import { Bereiche, Kopf } from './bereiche';
 import { lagerBefunde } from './lagerBefund';
 
@@ -87,11 +88,14 @@ function LagerEingabe(props: {
         <h3>
           Lager {props.k} <span className="muted">{props.rolle}</span>
         </h3>
-        {props.onKopie && (
-          <button onClick={props.onKopie} title="Bauart und Katalogwerte von Lager A übernehmen">
-            <Icon name="copy" /> wie A
-          </button>
-        )}
+        <div className="actions">
+          <PruefStatusKopf {...lagerPruefstellen(props.p)[props.k === 'A' ? 0 : 1]} />
+          {props.onKopie && (
+            <button onClick={props.onKopie} title="Bauart und Katalogwerte von Lager A übernehmen">
+              <Icon name="copy" /> wie A
+            </button>
+          )}
+        </div>
       </div>
       <BildWahl
         label="Bauart"
@@ -177,14 +181,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
           Gestaltung. Tragzahlen und Kennwerte stehen im Wälzlagerkatalog des Herstellers.
         </Explain>
 
-        <StandardLeiste std={l.standard} obj={l} passt={(k) => {
-            if (k === 'schmierung.sauberkeit') return false;
-            const f0 = /^([AB])\.f0$/.exec(k);
-            if (f0) return KATALOGWERTE[l[f0[1] as 'A' | 'B'].bauart].includes('f0');
-            if (k.startsWith('schmierung.') && !erweitert) return false;
-            if (k === 'schmierung.vg' || k === 'schmierung.t') return sm.eingabe === 'vg';
-            return true;
-          }} setze={(standard) => setL({ standard })} patch={(x) => setL(x as Partial<Lagerauslegung>)} />
+        <StandardLeiste std={l.standard} obj={l} passt={lagerStandardPasst(p, l)} setze={(standard) => setL({ standard })} patch={(x) => setL(x as Partial<Lagerauslegung>)} />
         <Kopf titel="Lagerung und Lasten" info={`${ANORDNUNG_NAME[l.anordnung]}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
         <div className="grid three">
           <BildWahl
@@ -343,29 +340,34 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
           <FehlendeLagerwerte p={p} r={r} />
         ) : (
           <>
-            <LagerTabelle l={l} r={r} />
-            <Befunde befunde={lagerBefunde(l, r)} />
-            <div className="diagramm-klein">
-              <LebensdauerDiagramm p={p} />
-            </div>
-            {l.anordnung !== 'festlos' && (
-              <ul className="notes">
-                <li className="info">
-                  Innere Axialkräfte im Zustand mit der größten Axialkraft: {fmt(r.axial.innenA, 0)} N an A, {fmt(r.axial.innenB, 0)} N an B. Lager {r.axial.I} nimmt die
-                  äußere Axialkraft auf; {r.axial.fall === 1 ? `es trägt sie zusammen mit der inneren Axialkraft von Lager ${r.axial.I === 'A' ? 'B' : 'A'}.` : `Lager ${r.axial.I === 'A' ? 'B' : 'A'} wird durch die innere Axialkraft von Lager ${r.axial.I} belastet.`}
-                </li>
-              </ul>
-            )}
-            {(['A', 'B'] as const).map((k) => (
-              <DerivedBar key={k} titel={`Lager ${k}`} items={lagerItems(r[k], r.n)} />
-            ))}
-            {[...r.A.hinweise.map((h) => `Lager A: ${h}`), ...r.B.hinweise.map((h) => `Lager B: ${h}`)].length > 0 && (
-              <ul className="notes">
-                {[...r.A.hinweise.map((h) => `Lager A: ${h}`), ...r.B.hinweise.map((h) => `Lager B: ${h}`)].map((h) => (
-                  <li key={h} className="info">{h}</li>
-                ))}
-              </ul>
-            )}
+            <Ergebnis
+              kriterien={[...lagerKriterien(r, 'A'), ...lagerKriterien(r, 'B')]}
+              befunde={lagerBefunde(l, r)}
+              berechnet={
+                <>
+                  <LagerTabelle l={l} r={r} />
+                  {(['A', 'B'] as const).map((k) => (
+                    <DerivedBar key={k} titel={`Lager ${k}`} items={lagerItems(r[k], r.n)} />
+                  ))}
+                </>
+              }
+              diagramme={
+                <div className="diagramm-klein">
+                  <LebensdauerDiagramm p={p} />
+                </div>
+              }
+              hinweise={[
+                ...(l.anordnung !== 'festlos'
+                  ? [
+                      `Innere Axialkräfte im Zustand mit der größten Axialkraft: ${fmt(r.axial.innenA, 0)} N an A, ${fmt(r.axial.innenB, 0)} N an B. Lager ${r.axial.I} nimmt die äußere Axialkraft auf; ${
+                        r.axial.fall === 1 ? `es trägt sie zusammen mit der inneren Axialkraft von Lager ${r.axial.I === 'A' ? 'B' : 'A'}.` : `Lager ${r.axial.I === 'A' ? 'B' : 'A'} wird durch die innere Axialkraft von Lager ${r.axial.I} belastet.`
+                      }`,
+                    ]
+                  : []),
+                ...r.A.hinweise.map((h) => `Lager A: ${h}`),
+                ...r.B.hinweise.map((h) => `Lager B: ${h}`),
+              ]}
+            />
           </>
         )}
         </Bereiche>
@@ -400,12 +402,6 @@ function LagerTabelle({ l, r }: { l: Lagerauslegung; r: NonNullable<ReturnType<t
           {zeile(<>C / C<sub>erf</sub> in kN</>, (s) => (s.leben ? `${fmt(s.lager.C / 1000, 1)} / ${fmt((s.leben.Peq * ((r.LhSoll * 60 * r.n) / 1e6 / s.leben.a1) ** (1 / s.leben.p)) / 1000, 1)}` : '–'))}
           {zeile(<>L<sub>10h</sub> in h</>, (s) => fmt(s.leben?.L10h, 0))}
           {zeile(<>L<sub>nmh</sub> in h</>, (s) => (s.leben?.Lnmh !== undefined ? fmt(s.leben.Lnmh, 0) : '–'))}
-          {zeile(
-            <>Lebensdauer ≥ {fmt(r.LhSoll, 0)} h</>,
-            (s) => <Badge ok={s.okLeben}>{s.okLeben ? 'erfüllt' : 'nicht erfüllt'}</Badge>,
-          )}
-          {zeile(<>S<sub>0</sub> / Richtwert</>, (s) => `${fmtS(s.statisch.S0)} ≥ ${fmtS(s.statisch.S0min)}`)}
-          {zeile('statisch', (s) => <Badge ok={s.okStatisch}>{s.okStatisch ? 'erfüllt' : 'nicht erfüllt'}</Badge>)}
         </tbody>
       </table>
     </div>

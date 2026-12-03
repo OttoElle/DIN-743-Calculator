@@ -29,7 +29,6 @@ const v1Projekt = {
       },
       stossfaktor: 1.5,
       lastfall: 2,
-      bestaetigt: true,
     },
     { id: 'q2', name: 'Nut', d: 40, notch: { kind: 'passfeder', anzahl: 1 } },
   ],
@@ -46,7 +45,6 @@ describe('Speichern und Laden', () => {
     expect(q1.d).toBe(45);
     expect(q1.lasten.Mt.wert).toBe(400);
     expect(q1.stossfaktor).toBe(1.5);
-    expect(q1.bestaetigt).toBe(true);
     expect(q1.lastQuelle).toBe('eigen');
     expect(q2.notch).toEqual({ kind: 'passfeder', anzahl: 1 });
     expect(q2.oberflaeche.Rz).toBeGreaterThan(0);

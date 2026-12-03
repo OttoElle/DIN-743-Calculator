@@ -7,6 +7,7 @@ import {
   aequivalenteBelastung,
   axialkraefte,
   istAnstellbar,
+  KATALOGWERTE,
   a1Beiwert,
   kontur,
   lebensdauerExponent,
@@ -25,6 +26,7 @@ import {
   type StatischAequivalent,
 } from '../core';
 import { kollektivAnteile, loeseEntwurf, type Welle } from './model';
+import { mindestens, type Kriterium } from './kriterien';
 import { eintraege, type Standardwerte } from './standard';
 
 export interface LagerSchmierung {
@@ -94,6 +96,29 @@ export function lagersitz(p: Welle, k: 'A' | 'B') {
     else if (frei.length >= 2 || (frei.length === 1 && andere)) stueck = k === 'A' ? frei[0] : frei[frei.length - 1];
   }
   return stueck ? { id: stueck.abschnitt.id, d: stueck.abschnitt.d, l: stueck.abschnitt.l, name: stueck.abschnitt.name, x0: stueck.x0, x1: stueck.x1 } : undefined;
+}
+
+/** Welche Standardwerte der Lagerung gerade sichtbar sind (für Standardleiste und Status) */
+export function lagerStandardPasst(p: Welle, l: Lagerauslegung) {
+  const ausEntwurf = l.lastQuelle === 'entwurf' && !!p.entwurf;
+  return (k: string) => {
+    if (k === 'schmierung.sauberkeit') return false;
+    if ((k === 'KA' || k === 'stossfaktor') && ausEntwurf) return false;
+    const f0 = /^([AB])\.f0$/.exec(k);
+    if (f0) return KATALOGWERTE[l[f0[1] as 'A' | 'B'].bauart].includes('f0');
+    if (k.startsWith('schmierung.') && l.rechnung !== 'erweitert') return false;
+    if (k === 'schmierung.vg' || k === 'schmierung.t') return l.schmierung.eingabe === 'vg';
+    return true;
+  };
+}
+
+/** Nachweiskriterien einer Lagerstelle: Lebensdauer und statische Tragsicherheit */
+export function lagerKriterien(r: LagerErgebnis, k: 'A' | 'B'): Kriterium[] {
+  const s = r[k];
+  return [
+    mindestens(`Lager ${k}: Lebensdauer L${s.leben?.Lnmh !== undefined ? 'nmh' : '10h'}`, s.Lh, r.LhSoll, { einheit: 'h', digits: 0, quelle: 'DIN ISO 281', ok: s.okLeben }),
+    mindestens(`Lager ${k}: statische Tragsicherheit S0`, s.statisch.S0, s.statisch.S0min, { sicherheit: true, quelle: 'DIN ISO 76', ok: s.okStatisch }),
+  ];
 }
 
 export function neueLagerauslegung(p: Welle): Lagerauslegung {
