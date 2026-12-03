@@ -25,6 +25,7 @@ import {
 } from './model';
 import { Lastfaktoren } from './Lastfaktoren';
 import { Ergebnis } from './ergebnis';
+import { LagerZeichen } from './wellenZeichnung';
 import { ZEIT_LABEL } from './labels';
 import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste } from './ui';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
@@ -516,15 +517,7 @@ function Skizze({ e, X, y0 }: { e: Entwurf; X: (x: number) => number; y0: number
   const { tags, reihen, tagH } = lastTags(e, X);
   const ya = y0 + reihen * REIHE + 36;
   const xs = [e.xA, e.xB, ...e.lasten.map((l) => l.x)];
-  const lager = (x: number, name: string, fest: boolean) => (
-    <g key={name}>
-      <path d={`M${X(x)} ${ya + 4} l-8 14 h16 z`} fill={fest ? 'var(--text)' : 'var(--surface)'} stroke="var(--text)" strokeWidth={1.2} />
-      {!fest && <line x1={X(x) - 10} x2={X(x) + 10} y1={ya + 22} y2={ya + 22} stroke="var(--text)" strokeWidth={1.2} />}
-      <text x={X(x)} y={ya + 38} textAnchor="middle" className="verlauf-name">
-        {name}
-      </text>
-    </g>
-  );
+  const lager = (x: number, name: string, fest: boolean) => <LagerZeichen key={name} x={X(x)} y={ya + 4} fest={fest} name={name} />;
   // Koordinatensystem: x nach rechts, y nach oben, z aus der Zeichenebene heraus
   const ox = 36;
   const oy = ya + 22;

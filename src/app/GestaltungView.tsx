@@ -42,6 +42,7 @@ import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
 import type { Befund } from './befund';
 import { Ergebnis } from './ergebnis';
+import { KerbTag, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug } from './liste';
 
@@ -754,7 +755,6 @@ const VB = 900;
 const RAND = 24;
 
 /** Maßstäbliche Wellenskizze mit Mindestkontur, Lagern, Lasten und Kerbstellen */
-type KonturStueck = ReturnType<typeof kontur>[number];
 
 /** Abschnitte dünner als der Richtdurchmesser d′ als Befund */
 function gestaltungBefunde(p: Welle, g: Gestaltung, duenn: Set<string>, dStrich?: (x: number) => number): Befund[] {
@@ -829,40 +829,6 @@ function lastBeschriftung(lasten: { id: string; x: number; name: string }[], X: 
 }
 
 /** Radius des Übergangs zum rechten Nachbarn (Freistich vereinfacht als Radius) */
-const uebergangsRadius = (a: Abschnitt) => Math.max(0, a.uebergang.r);
-
-/** Obere Außenkontur als Pfad; an Absätzen liegt der Radius in der Kehle am kleineren Durchmesser */
-function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) => number): string {
-  if (!k.length) return '';
-  const P = (x: number, r: number) => `${X(x).toFixed(2)} ${Y(r).toFixed(2)}`;
-  let d = `M${P(k[0].x0, 0)} L${P(k[0].x0, k[0].dl / 2)}`;
-  k.forEach(({ abschnitt: a, x1, dr }, i) => {
-    const nk = k[i + 1];
-    const n = nk?.abschnitt;
-    const ra = dr / 2;
-    if (!n || nk.dl === dr || a.art === 'kegel' || n.art === 'kegel') {
-      d += ` L${P(x1, ra)}`;
-      if (!n) d += ` L${P(x1, 0)}`;
-      return;
-    }
-    const rn = nk.dl / 2;
-    const r = Math.min(uebergangsRadius(a), Math.abs(rn - ra), Math.min(a.l, n.l));
-    const sx = (v: number) => Math.abs(X(v) - X(0));
-    const rx = sx(r);
-    if (rn > ra) {
-      // Absatz nach oben: Kehle links der Stufe
-      d += ` L${P(x1 - r, ra)}`;
-      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 0 ${P(x1, ra + r)}`;
-      d += ` L${P(x1, rn)}`;
-    } else {
-      // Absatz nach unten: Kehle rechts der Stufe
-      d += ` L${P(x1, ra)} L${P(x1, rn + r)}`;
-      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 0 ${P(x1 + r, rn)}`;
-    }
-  });
-  return d;
-}
-
 /** Lage der Radienbeschriftung je Absatz */
 function radien(k: KonturStueck[]) {
   const out: { id: string; x: number; y: number; r: number; links: boolean }[] = [];
@@ -879,13 +845,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
   const { p, g, ks, duenn, dStrich } = props;
   const k = kontur(g.abschnitte);
   const laenge = k.length ? k[k.length - 1].x1 : 0;
-  let lo = 0;
-  let hi = Math.max(laenge, 1);
-  if (p.entwurf) {
-    const [a, b] = entwurfBereich(p.entwurf);
-    lo = Math.min(lo, a);
-    hi = Math.max(hi, b);
-  }
+  const [lo, hi] = wellenBereich(p);
   const s = (VB - 2 * RAND) / (hi - lo);
   const X = (x: number) => RAND + (x - lo) * s;
   const dmax = Math.max(1, ...g.abschnitte.map((a) => a.d));
@@ -1050,7 +1010,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
           </g>
         )}
         {/* Mittellinie */}
-        <line x1={X(lo)} x2={X(hi)} y1={yM} y2={yM} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={0.8} />
+        <Mittellinie x1={X(lo)} x2={X(hi)} y={yM} />
         {/* Mindestkontur */}
         {dPts.length > 0 && (
           <>
@@ -1062,10 +1022,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
           <>
             {[{ x: e.xA, n: 'A', fest: e.festlager === 'A' }, { x: e.xB, n: 'B', fest: e.festlager === 'B' }].map((l) => {
               return (
-                <g key={l.n}>
-                  <path d={`M${X(l.x)} ${yM + 1} l-7 13 h14 z`} fill={l.fest ? 'var(--text)' : 'var(--surface)'} stroke="var(--text)" strokeWidth={1.2} />
-                  <text x={X(l.x) + 11} y={yM + 13} className="verlauf-name">{l.n}</text>
-                </g>
+                <LagerZeichen key={l.n} x={X(l.x)} y={yM + 1} fest={l.fest} name={l.n} nameRechts />
               );
             })}
             {lb.map(({ l, cx, w, r }) => (
@@ -1083,9 +1040,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
           const y = oben - 18 - reihe[i] * 20;
           return (
             <g key={kk.id} className={hk === null ? 'kerb-tag' : hk === i ? 'kerb-tag aktiv' : 'kerb-tag gedimmt'} onMouseEnter={() => setHk(i)} onMouseLeave={() => setHk(null)}>
-              <line x1={X(kk.x)} x2={X(kk.x)} y1={y + 15} y2={yM} stroke="#b42318" strokeDasharray="3 3" strokeWidth={0.9} />
-              <rect className={`marker-tag ${kStatus[i]?.status ?? ''}`} x={X(kk.x) - 13} y={y} width={26} height={15} rx={3} />
-              <text className="marker-label" x={X(kk.x)} y={y + 11} textAnchor="middle">K{i + 1}</text>
+              <KerbTag x={X(kk.x)} y={y} yBis={yM} text={`K${i + 1}`} status={kStatus[i]?.status} linie="#b42318" />
             </g>
           );
         })}

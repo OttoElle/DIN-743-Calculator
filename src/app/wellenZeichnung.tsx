@@ -1,0 +1,124 @@
+/**
+ * Gemeinsame Bausteine aller Wellenzeichnungen (Wellenseite, Entwurf, Gestaltung, Nachweis): x-Bereich, Kontur mit
+ * Übergangsradien, Mittellinie, Lagerzeichen und Kerbstellen-Tags. Jedes Modul setzt daraus seine Ebenen zusammen.
+ */
+import type { ReactNode } from 'react';
+import { kontur, type Abschnitt } from '../core';
+import { entwurfBereich, type Welle } from './model';
+
+export type KonturStueck = ReturnType<typeof kontur>[number];
+
+/** x-Bereich einer Zeichnung: Kontur der Gestaltung, Lager und Lasten des Entwurfs und weitere Stellen */
+export function wellenBereich(p: Welle, weitere: number[] = []): [number, number] {
+  const k = p.gestaltung ? kontur(p.gestaltung.abschnitte) : [];
+  let lo = 0;
+  let hi = Math.max(k.length ? k[k.length - 1].x1 : 0, 1);
+  if (p.entwurf) {
+    const [a, b] = entwurfBereich(p.entwurf);
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, b);
+  }
+  for (const x of weitere) {
+    lo = Math.min(lo, x);
+    hi = Math.max(hi, x);
+  }
+  return [lo, hi];
+}
+
+const uebergangsRadius = (a: Abschnitt) => Math.max(0, a.uebergang.r);
+
+/** Umriss der oberen Konturhälfte mit Übergangsradien, von der Mittellinie links bis zur Mittellinie rechts */
+export function konturPfad(k: KonturStueck[], X: (x: number) => number, Y: (r: number) => number): string {
+  if (!k.length) return '';
+  const P = (x: number, r: number) => `${X(x).toFixed(2)} ${Y(r).toFixed(2)}`;
+  let d = `M${P(k[0].x0, 0)} L${P(k[0].x0, k[0].dl / 2)}`;
+  k.forEach(({ abschnitt: a, x1, dr }, i) => {
+    const nk = k[i + 1];
+    const n = nk?.abschnitt;
+    const ra = dr / 2;
+    if (!n || nk.dl === dr || a.art === 'kegel' || n.art === 'kegel') {
+      d += ` L${P(x1, ra)}`;
+      if (!n) d += ` L${P(x1, 0)}`;
+      return;
+    }
+    const rn = nk.dl / 2;
+    const r = Math.min(uebergangsRadius(a), Math.abs(rn - ra), Math.min(a.l, n.l));
+    const rx = Math.abs(X(r) - X(0));
+    // Bogenrichtung hängt davon ab, ob Y nach oben (obere Hälfte) oder unten (gespiegelt) zeigt
+    const sweep = Y(1) < Y(0) ? 0 : 1;
+    if (rn > ra) {
+      // Absatz nach oben: Kehle links der Stufe
+      d += ` L${P(x1 - r, ra)}`;
+      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 ${sweep} ${P(x1, ra + r)}`;
+      d += ` L${P(x1, rn)}`;
+    } else {
+      // Absatz nach unten: Kehle rechts der Stufe
+      d += ` L${P(x1, ra)} L${P(x1, rn + r)}`;
+      if (r > 0) d += ` A${rx.toFixed(2)} ${rx.toFixed(2)} 0 0 ${sweep} ${P(x1 + r, rn)}`;
+    }
+  });
+  return d;
+}
+
+/**
+ * Wellenkontur: gefüllte Abschnitte und Umriss. Halbschnitt (nur obere Hälfte bis zur Mittellinie) oder ganze Welle.
+ * füllung je Abschnitt erlaubt Hervorhebungen (z. B. zu dünne Abschnitte).
+ */
+export function WellenKontur(props: {
+  k: KonturStueck[];
+  X: (x: number) => number;
+  yM: number;
+  /** Maßstab in Einheiten je mm (radial wie axial) */
+  s: number;
+  halb?: boolean;
+  fuellung?: (a: Abschnitt) => string;
+  strich?: number;
+  children?: ReactNode;
+}) {
+  const { k, X, yM, s, halb } = props;
+  const Yo = (r: number) => yM - r * s;
+  const Yu = (r: number) => yM + r * s;
+  const fill = props.fuellung ?? (() => 'var(--surface-2)');
+  const w = props.strich ?? 1.2;
+  return (
+    <g className="wellen-kontur">
+      {k.map(({ abschnitt: a, x0, x1, dl, dr }) => (
+        <path key={a.id} d={`M${X(x0)} ${Yo(dl / 2)} L${X(x1)} ${Yo(dr / 2)} V${halb ? yM : Yu(dr / 2)} L${X(x0)} ${halb ? yM : Yu(dl / 2)} Z`} fill={fill(a)} stroke="none" />
+      ))}
+      {props.children}
+      <path d={konturPfad(k, X, Yo)} fill="none" stroke="var(--text)" strokeWidth={w} />
+      {!halb && <path d={konturPfad(k, X, Yu)} fill="none" stroke="var(--text)" strokeWidth={w} />}
+    </g>
+  );
+}
+
+/** Mittellinie (Strich-Punkt) */
+export function Mittellinie({ x1, x2, y }: { x1: number; x2: number; y: number }) {
+  return <line x1={x1} x2={x2} y1={y} y2={y} stroke="var(--muted)" strokeDasharray="14 3 2 3" strokeWidth={0.8} />;
+}
+
+/** Lagerzeichen: Dreieck, Festlager gefüllt, Loslager offen mit Strich */
+export function LagerZeichen({ x, y, fest, name, nameRechts }: { x: number; y: number; fest: boolean; name: string; nameRechts?: boolean }) {
+  return (
+    <g>
+      <path d={`M${x} ${y} l-7 13 h14 z`} fill={fest ? 'var(--text)' : 'var(--surface)'} stroke="var(--text)" strokeWidth={1.2} />
+      {!fest && <line x1={x - 9} x2={x + 9} y1={y + 17} y2={y + 17} stroke="var(--text)" strokeWidth={1.2} />}
+      <text x={nameRechts ? x + 11 : x} y={nameRechts ? y + 12 : y + 32} textAnchor={nameRechts ? 'start' : 'middle'} className="verlauf-name">
+        {name}
+      </text>
+    </g>
+  );
+}
+
+/** Kerbstellen-Tag mit Linie bis zur Welle; status färbt den Rahmen (angelegt, kritisch, offen) */
+export function KerbTag({ x, y, yBis, text, status, linie }: { x: number; y: number; yBis: number; text: string; status?: string; linie?: string }) {
+  return (
+    <>
+      <line x1={x} x2={x} y1={y + 15} y2={yBis} stroke={linie ?? (status === 'angelegt' ? '#b42318' : status === 'kritisch' ? '#c2410c' : 'var(--muted)')} strokeDasharray="3 3" strokeWidth={0.9} />
+      <rect className={`marker-tag ${status ?? ''}`} x={x - 14} y={y} width={28} height={15} rx={2} />
+      <text className="marker-label" x={x} y={y + 11} textAnchor="middle">
+        {text}
+      </text>
+    </>
+  );
+}
