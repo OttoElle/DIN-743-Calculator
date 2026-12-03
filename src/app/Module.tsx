@@ -24,6 +24,7 @@ import { pruefstellen, zusammenfassung, type Pruefstelle } from './pruefstellen'
 import { BAUART_NAME } from '../core';
 import { lagerungAnlegen } from './lagerModel';
 import { ART_NAME, verbindungen, verbindungenAnlegen } from './passfederModel';
+import { verformungAnlegen, verformungsDaten } from './verformungModel';
 import { WellenUmriss } from './WellenUmriss';
 import { href, type Modul } from './navigation';
 export { href, type Modul };
@@ -35,6 +36,7 @@ export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boo
   { key: 'lagerung', titel: 'Lagerung', icon: 'lager', optional: true, zweck: 'Lebensdauer und statische Sicherheit der Wälzlager' },
   { key: 'verbindungen', titel: 'Welle-Nabe-Verbindungen', icon: 'verbindung', optional: true, zweck: 'Passfeder, Pressverband oder Profilwelle auslegen' },
   { key: 'gestaltung', titel: 'Gestaltung', icon: 'gestaltung', optional: true, zweck: 'Wellenkontur festlegen; die Kerbstellen für den Nachweis entstehen daraus' },
+  { key: 'verformung', titel: 'Verformung', icon: 'verformung', optional: true, zweck: 'Durchbiegung, Neigung in den Lagern, Verdrehung und biegekritische Drehzahl' },
   { key: 'nachweis', titel: 'Nachweis', icon: 'nachweis' },
 ];
 
@@ -42,7 +44,7 @@ export const modulTitel = (m: Modul) => MODULE.find((x) => x.key === m)!.titel;
 
 
 function angelegt(p: Welle, m: Modul) {
-  return m === 'entwurf' ? !!p.entwurf : m === 'gestaltung' ? !!p.gestaltung : m === 'lagerung' ? !!p.lagerung : m === 'verbindungen' ? !!p.verbindungen : true;
+  return m === 'entwurf' ? !!p.entwurf : m === 'gestaltung' ? !!p.gestaltung : m === 'lagerung' ? !!p.lagerung : m === 'verbindungen' ? !!p.verbindungen : m === 'verformung' ? !!p.verformung : true;
 }
 
 /** Kurzinfo eines Moduls für die Kopfzeile */
@@ -97,6 +99,16 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
       </>
     );
   }
+  if (m === 'verformung') {
+    if (!p.verformung) return 'nicht angelegt';
+    const r = verformungsDaten(p).ergebnis;
+    if (!r) return 'unvollständig';
+    return (
+      <>
+        {verformungsDaten(p).mitLasten && <>f<sub>max</sub> {fmt(r.fMax, 3)} mm · </>}n<sub>krit</sub> {fmt(r.nKrit, 0)} 1/min{maxAuslastung(p, m)}
+      </>
+    );
+  }
   const n = p.querschnitte.length;
   if (!n) return 'keine Querschnitte';
   return (
@@ -107,7 +119,7 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
 }
 
 /** Prüfstellen eines Moduls (RWDR gehören zur Gestaltung) */
-const PRUEF_MODUL: Partial<Record<Modul, Pruefstelle['modul']>> = { lagerung: 'lagerung', verbindungen: 'verbindungen', gestaltung: 'gestaltung', nachweis: 'nachweis' };
+const PRUEF_MODUL: Partial<Record<Modul, Pruefstelle['modul']>> = { lagerung: 'lagerung', verbindungen: 'verbindungen', gestaltung: 'gestaltung', verformung: 'verformung', nachweis: 'nachweis' };
 function modulPruefstellen(p: Welle, m: Modul): Pruefstelle[] {
   const k = PRUEF_MODUL[m];
   return k && angelegt(p, m) ? pruefstellen(p).filter((x) => x.modul === k) : [];
@@ -194,6 +206,15 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
       return `${ART_NAME[v.art]}, d = ${fmt(el?.d ?? v.d)} mm, l = ${fmt(el?.l ?? v.l)} mm`;
     });
   }
+  if (m === 'verformung') {
+    const d = verformungsDaten(p);
+    const v = p.verformung!;
+    return [
+      ['Lager', d.eingabe ? `A bei ${fmt(d.eingabe.xA)} mm, B bei ${fmt(d.eingabe.xB)} mm (${d.lagerQuelle === 'entwurf' ? 'Entwurf' : 'Lagersitze'})` : (d.fehler ?? '–')],
+      ['Zusatzmassen', v.zusatzmassen.length ? v.zusatzmassen.map((z) => `${z.name} ${fmt(z.m)} kg`).join(', ') : 'keine'],
+      ...pruefZeilen(p, m, () => ''),
+    ];
+  }
   const liste = querschnittListe(p);
   return pruefZeilen(p, m, (_x, i) => `${kerbLabel(liste[i].w.notch.kind)}, d = ${fmt(liste[i].w.d)} mm`);
 }
@@ -229,6 +250,10 @@ function ModulKarte({ p, m, set }: { p: Welle; m: (typeof MODULE)[number]; set: 
             <button onClick={() => anlegen(verbindungenAnlegen())} title="Verbindungen an den Lasten des Entwurfs oder aus der Gestaltung">
               <Icon name="plus" /> Anlegen
             </button>
+          ) : m.key === 'verformung' ? (
+            <button onClick={() => anlegen(verformungAnlegen(p))} title="Braucht die Kontur aus der Gestaltung; Lager und Lasten kommen aus dem Entwurf">
+              <Icon name="plus" /> Anlegen
+            </button>
           ) : m.key === 'entwurf' ? (
             <button onClick={() => anlegen(entwurfAnlegen())}>
               <Icon name="plus" /> Anlegen
@@ -255,8 +280,8 @@ function ModulKarte({ p, m, set }: { p: Welle; m: (typeof MODULE)[number]; set: 
               <button
                 className="danger"
                 onClick={() => {
-                  if (!window.confirm(m.key === 'lagerung' ? 'Lager löschen?' : m.key === 'verbindungen' ? 'Welle-Nabe-Verbindungen löschen?' : `${m.titel} löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Werte.`)) return;
-                  set(m.key === 'entwurf' ? { entwurf: undefined } : m.key === 'lagerung' ? { lagerung: undefined } : m.key === 'verbindungen' ? { verbindungen: undefined } : gestaltungLoeschen(p));
+                  if (!window.confirm(m.key === 'lagerung' ? 'Lager löschen?' : m.key === 'verbindungen' ? 'Welle-Nabe-Verbindungen löschen?' : m.key === 'verformung' ? 'Verformung löschen?' : `${m.titel} löschen? Verknüpfte Querschnitte behalten ihre zuletzt übernommenen Werte.`)) return;
+                  set(m.key === 'entwurf' ? { entwurf: undefined } : m.key === 'lagerung' ? { lagerung: undefined } : m.key === 'verbindungen' ? { verbindungen: undefined } : m.key === 'verformung' ? { verformung: undefined } : gestaltungLoeschen(p));
                   setOffen(false);
                 }}
               >

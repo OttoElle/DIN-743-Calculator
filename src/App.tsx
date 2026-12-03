@@ -10,6 +10,7 @@ import { GestaltungSeite } from './app/GestaltungView';
 import { href, MODULE, ModulAktionen, ModulKopf, modulTitel, WellenListe, WellenSeite, type Modul } from './app/Module';
 import { Report } from './app/Report';
 import { LagerSeite } from './app/LagerView';
+import { VerformungSeite } from './app/VerformungView';
 import { VerbindungenSeite } from './app/VerbindungenView';
 import { beispielWelle } from './app/beispiel';
 
@@ -172,7 +173,7 @@ export default function App() {
 /** Inhalt einer Modulseite: Kopf mit Pfad zurück zur Welle, darunter nur dieses Modul */
 function ModulInhalt({ p, modul, qid, onChange }: { p: Welle; modul: Modul; qid?: string; onChange: (p: Welle) => void }) {
   const set = (patch: Partial<Welle>) => onChange({ ...p, ...patch });
-  const fehlt = (modul === 'entwurf' && !p.entwurf) || (modul === 'gestaltung' && !p.gestaltung) || (modul === 'lagerung' && !p.lagerung) || (modul === 'verbindungen' && !p.verbindungen);
+  const fehlt = (modul === 'entwurf' && !p.entwurf) || (modul === 'gestaltung' && !p.gestaltung) || (modul === 'lagerung' && !p.lagerung) || (modul === 'verbindungen' && !p.verbindungen) || (modul === 'verformung' && !p.verformung);
   // Stand beim Öffnen, für „Verwerfen“
   const [start] = useState(p);
   const [runde, setRunde] = useState(0);
@@ -213,6 +214,8 @@ function ModulInhalt({ p, modul, qid, onChange }: { p: Welle; modul: Modul; qid?
         <LagerSeite p={p} set={set} />
       ) : modul === 'verbindungen' ? (
         <VerbindungenSeite p={p} set={set} />
+      ) : modul === 'verformung' ? (
+        <VerformungSeite p={p} set={set} />
       ) : (
         <NachweisSeite projekt={p} onChange={onChange} initialOffen={qid} />
       )}

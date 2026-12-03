@@ -27,6 +27,8 @@ import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrGroessen
 import { rechneVerbindung, verbindungen, type Verbindung, type VerbindungsErgebnis } from './passfederModel';
 import { passfederItems, pressverbandItems, profilItems } from './VerbindungenView';
 import type { Derived } from './Derived';
+import { drehzahlKriterien, verformungKriterien, verformungsDaten } from './verformungModel';
+import { BiegelinieSkizze, verformungItems } from './VerformungView';
 
 const SYM: Record<LoadType, { s: ReactNode }> = {
   zd: { s: <>σ<sub>zd</sub></> },
@@ -49,6 +51,7 @@ function normenListe(p: Welle): string[] {
   const g = p.gestaltung;
   if (g?.abschnitte.some((a) => a.elemente.some((e) => e.kind === 'sicherungsring'))) l.push('DIN 471 (Sicherungsringe für Wellen)');
   if (g?.abschnitte.some((a) => a.art === 'dichtung' && a.rwdr)) l.push('DIN 3760 (Radial-Wellendichtringe)');
+  if (p.verformung) l.push('Roloff/Matek Maschinenelemente (Verformung von Wellen, biegekritische Drehzahl nach Rayleigh); Grenzwerte als Richtwerte');
   return l;
 }
 
@@ -343,6 +346,7 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
     { k: 'lagerung', label: 'Lagerung', da: !!p.lagerung },
     { k: 'verbindungen', label: 'Welle-Nabe-Verbindungen', da: !!p.verbindungen?.length },
     { k: 'gestaltung', label: 'Gestaltung', da: !!p.gestaltung },
+    { k: 'verformung', label: 'Verformung', da: !!p.verformung },
     { k: 'betrieb', label: 'Ermüdung (Teil 4)', da: !!b4 },
   ];
 
@@ -449,6 +453,7 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
         {p.lagerung && mit('lagerung') && <LagerBericht p={p} />}
         {p.verbindungen && mit('verbindungen') && <VerbindungenBericht p={p} />}
         {p.gestaltung && mit('gestaltung') && <GestaltungBericht p={p} />}
+        {p.verformung && mit('verformung') && <VerformungBericht p={p} />}
 
         <h2 className="r-h2">Nachweis nach DIN 743</h2>
         <table className="r-kv">
@@ -875,6 +880,38 @@ function VerbindungenBericht({ p }: { p: Welle }) {
           </Fragment>
         );
       })}
+    </section>
+  );
+}
+
+function VerformungBericht({ p }: { p: Welle }) {
+  const v = p.verformung!;
+  const d = verformungsDaten(p);
+  const k = [...verformungKriterien(p, d), ...drehzahlKriterien(p, d)];
+  return (
+    <section className="r-section">
+      <h2 className="r-h2">Verformung und biegekritische Drehzahl</h2>
+      <table className="r-kv">
+        <tbody>
+          <tr><td>Grundlagen</td><td>Kontur aus der Gestaltung, {d.lagerQuelle === 'gestaltung' ? 'Lager in der Mitte der Lagersitze' : <>Lager und Lasten (Nennwerte ohne K<sub>A</sub>) aus dem Entwurf</>}; E = {n(v.E, 0)} N/mm², G = {n(v.G, 0)} N/mm², ρ = {n(v.rho)} kg/dm³</td></tr>
+          <tr><td>Zusatzmassen</td><td>{v.zusatzmassen.length ? v.zusatzmassen.map((z) => `${z.name} ${n(z.m)} kg bei x = ${n(z.x)} mm`).join('; ') : 'keine'}</td></tr>
+          <tr><td>Grenzwerte</td><td>f<sub>zul</sub> = l/{n(v.fZulTeiler, 0)}, β<sub>A,zul</sub> = {n(v.neigungA)}′, β<sub>B,zul</sub> = {n(v.neigungB)}′{v.phiPruefen && <>, φ′<sub>zul</sub> = {n(v.phiZul)} °/m</>}, n ≤ {n(v.nAbstand)}·n<sub>krit</sub> (Richtwerte)</td></tr>
+        </tbody>
+      </table>
+      {d.fehler ? (
+        <p className="r-muted">Nicht berechnet: {d.fehler}</p>
+      ) : (
+        <>
+          <ItemTabelle items={verformungItems(p, d)} />
+          <BiegelinieSkizze p={p} d={d} />
+          {k.map((x) => (
+            <p key={x.name} className={x.ok ? 'r-fazit ok' : 'r-fazit fail'}>
+              {mitIndizes(x.name)}: {n(x.ist, x.digits)}{x.einheit ? ` ${x.einheit}` : ''} {x.ok ? '≤' : '>'} {n(x.soll, x.digits)}{x.einheit ? ` ${x.einheit}` : ''}
+            </p>
+          ))}
+          {d.hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}
+        </>
+      )}
     </section>
   );
 }

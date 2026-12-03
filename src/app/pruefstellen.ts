@@ -11,12 +11,13 @@ import { rechneVerbindung, verbindungen, verbindungStandardPasst } from './passf
 import { offeneStandards } from './SectionEditor';
 import { offeneStandardKeys } from './standard';
 import type { PruefStatus } from './labels';
+import { drehzahlKriterien, verformungKriterien, verformungsDaten, verformungStandardPasst } from './verformungModel';
 export { STATUS_TEXT, type PruefStatus } from './labels';
 
 
 export interface Pruefstelle {
-  modul: Extract<Modul, 'lagerung' | 'verbindungen' | 'gestaltung' | 'nachweis'>;
-  /** Kennung wie in der App (K1, Q1, Lager A, V1, D1) */
+  modul: Extract<Modul, 'lagerung' | 'verbindungen' | 'gestaltung' | 'verformung' | 'nachweis'>;
+  /** Kennung wie in der App (K1, Q1, Lager A, V1, D1, F1) */
   kennung: string;
   name: string;
   status: PruefStatus;
@@ -93,9 +94,26 @@ export function rwdrPruefstellen(p: Welle): Pruefstelle[] {
     });
 }
 
+/** Verformung (F1) und biegekritische Drehzahl (F2) */
+export function verformungPruefstellen(p: Welle): Pruefstelle[] {
+  const v = p.verformung;
+  if (!v) return [];
+  const d = verformungsDaten(p);
+  const offen = offeneStandardKeys(v.standard, v, verformungStandardPasst(v)).length;
+  const stelle = (kennung: string, name: string, k: Kriterium[], fehler: string | undefined): Pruefstelle => {
+    const basis = { modul: 'verformung' as const, kennung, name, offeneStandards: offen };
+    if (fehler) return { ...basis, status: 'unvollstaendig', fehler };
+    return { ...basis, ...ausKriterien(k), status: status(undefined, k.every((x) => x.ok), offen) };
+  };
+  return [
+    stelle('F1', 'Verformung', verformungKriterien(p, d), d.fehler ?? (d.mitLasten ? undefined : 'Lasten fehlen (Entwurf)')),
+    stelle('F2', 'Biegekritische Drehzahl', drehzahlKriterien(p, d), d.fehler ?? (p.drehzahl ? undefined : 'Drehzahl fehlt in den Grunddaten')),
+  ];
+}
+
 /** alle Prüfstellen der Welle in Modulreihenfolge */
 export function pruefstellen(p: Welle): Pruefstelle[] {
-  return [...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...querschnittPruefstellen(p)];
+  return [...lagerPruefstellen(p), ...verbindungPruefstellen(p), ...rwdrPruefstellen(p), ...verformungPruefstellen(p), ...querschnittPruefstellen(p)];
 }
 
 /** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */

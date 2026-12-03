@@ -11,9 +11,9 @@ export { Hinweise, type Hinweis };
 
 /** Symbolschreibweise im Namen: p_eq → p<sub>eq</sub>, f_W·p_zul → f<sub>W</sub>·p<sub>zul</sub> */
 export function mitIndizes(text: string): ReactNode {
-  const teile = text.split(/([A-Za-zστϑ]+_[A-Za-z0-9,]+)/);
+  const teile = text.split(/([A-Za-zα-ωΑ-Ω]+_[A-Za-z0-9,]+)/);
   return teile.map((t, i) => {
-    const m = /^([A-Za-zστϑ]+)_([A-Za-z0-9,]+)$/.exec(t);
+    const m = /^([A-Za-zα-ωΑ-Ω]+)_([A-Za-z0-9,]+)$/.exec(t);
     return m ? (
       <span key={i}>
         {m[1]}
