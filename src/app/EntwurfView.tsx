@@ -6,7 +6,6 @@ import { verlaufsPunkte, zahnkraefte, type Balkenergebnis, type Schnittgroessen 
 import { AchsTitel, FARBEN, platziere, randpunkt, ticks, type Rect } from './Chart';
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
-import { Icon } from './Icons';
 import { DerivedBar, type Derived } from './Derived';
 import {
   alpha0An,
@@ -25,10 +24,11 @@ import {
   type Zeitverlauf,
 } from './model';
 import { Lastfaktoren } from './Lastfaktoren';
+import { Ergebnis } from './ergebnis';
 import { ZEIT_LABEL } from './labels';
 import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste } from './ui';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
-import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
+import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug, verschiebe } from './liste';
 import { kopiereStandard, markierer, type StandardMarke } from './standard';
 
 const LAST_ART: Record<EntwurfLast['art'], string> = {
@@ -158,19 +158,16 @@ export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>
               }}
             />
           ))}
-          <div className="actions">
-            {(['zahnrad', 'kraft', 'moment'] as const).map((art) => (
-              <button
-                key={art}
-                onClick={() => {
-                  const neu = neueLast(art, (e.xA + e.xB) / 2, e.lasten);
-                  setE({ lasten: [...e.lasten, neu], standard: { ...e.standard, ...lastStandard(neu) } });
-                }}
-              >
-                <Icon name="plus" /> {LAST_ART[art]}
-              </button>
-            ))}
-          </div>
+          <Hinzufuegen
+            frei={(['zahnrad', 'kraft', 'moment'] as const).map((art) => ({
+              key: art,
+              label: LAST_ART[art],
+              onClick: () => {
+                const neu = neueLast(art, (e.xA + e.xB) / 2, e.lasten);
+                setE({ lasten: [...e.lasten, neu], standard: { ...e.standard, ...lastStandard(neu) } });
+              },
+            }))}
+          />
 
           <Kopf titel="Faktoren" info={`KA = ${fmt(e.KA)} · Maximalbelastung ${fmt(e.stossfaktor)} · S für d′ ${fmt(e.SD)}`} />
           <div className="grid">
@@ -195,19 +192,21 @@ export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>
             </div>
           </div>
 
+          <Kopf titel="Ergebnis" info={kw ? `Mb,max ${fmt(Math.abs(kw.Mb.v), 0)} Nm · d′max ${fmt(kw.d.v, 1)} mm` : undefined} />
           <NochEinzugeben meldungen={[fehler]} />
           {ergebnis && kw && (
-            <>
-              {ergebnis.hinweise.map((h) => (
-                <p key={h} className="warn-box">{h}</p>
-              ))}
-              <Kopf id="lagerkraefte" titel={<>Lagerkräfte (Höchstwerte, ohne K<sub>A</sub>)</>} />
-              <Lagerkraefte l={ergebnis} dynamisch={istDynamisch(e)} />
-
-              <Kopf titel="Verläufe" info={kw ? `Mb,max ${fmt(Math.abs(kw.Mb.v), 0)} Nm · d′max ${fmt(kw.d.v, 1)} mm` : undefined} />
-              <Verlaeufe p={p} e={e} l={ergebnis} />
-              <DerivedBar items={entwurfItems(p, e, ergebnis, kw)} />
-            </>
+            <Ergebnis
+              kriterien={[]}
+              berechnet={
+                <>
+                  <h3>Lagerkräfte (Höchstwerte, ohne K<sub>A</sub>)</h3>
+                  <Lagerkraefte l={ergebnis} dynamisch={istDynamisch(e)} />
+                  <DerivedBar items={entwurfItems(p, e, ergebnis, kw)} />
+                </>
+              }
+              diagramme={<Verlaeufe p={p} e={e} l={ergebnis} />}
+              hinweise={ergebnis.hinweise.map((text) => ({ art: 'warn' as const, text }))}
+            />
           )}
           </Bereiche>
         </div>

@@ -21,7 +21,7 @@ import { Icon } from './Icons';
 import { betriebFehler, betriebTeil4, kollektivFehler, KOLLEKTIV_VORGABE, lastspiele, type KollektivAnteil, type NachweisEinstellungen, type Welle } from './model';
 import { href } from './navigation';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
-import { HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardTag, Uebernommen } from './ui';
+import { Hinweise, HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardTag, Uebernommen } from './ui';
 import { markierer, type StandardMarke } from './standard';
 
 export const NACHWEISART: Record<Nachweisart, string> = {
@@ -143,9 +143,7 @@ export function NachweisEinstellungenAbschnitt({ p, set }: { p: Welle; set: (pat
           {b && <Abweichungen p={e.parameter} art={b.art} />}
           <NochEinzugeben meldungen={[fehler]} />
           {!fehler && b?.art === 'kollektiv' && KA !== 1 && (
-            <ul className="notes"><li className="info">
-              Im Entwurf ist K<sub>A</sub> = {fmt(KA)} eingestellt. Ein Lastkollektiv beschreibt den Betrieb bereits; in der Regel ist dann K<sub>A</sub> = 1.
-            </li></ul>
+            <Hinweise liste={[{ art: 'info', text: <>Im Entwurf ist K<sub>A</sub> = {fmt(KA)} eingestellt. Ein Lastkollektiv beschreibt den Betrieb bereits; in der Regel ist dann K<sub>A</sub> = 1.</> }]} />
           )}
           {!fehler && b && (
             <Collapsible summary={b.art === 'zeit' ? 'Diagramm zur Wöhlerlinie' : 'Diagramm zum Lastkollektiv'}>
@@ -163,9 +161,7 @@ function Abweichungen({ p, art }: { p: Woehlerparameter; art: Nachweisart }) {
   const keys = (Object.keys(WOEHLER_STANDARD) as (keyof Woehlerparameter)[]).filter((k) => (art === 'kollektiv' || k !== 'DM') && p[k] !== WOEHLER_STANDARD[k]);
   if (!keys.length) return null;
   return (
-    <ul className="notes"><li className="info">
-      Abweichend von den Normwerten gewählt: {keys.join(', ')}. Die Norm verlangt, dies in der Dokumentation auszuweisen; der Bericht führt die Werte auf.
-    </li></ul>
+    <Hinweise liste={[`Abweichend von den Normwerten gewählt: ${keys.join(', ')}. Die Norm verlangt, dies in der Dokumentation auszuweisen; der Bericht führt die Werte auf.`]} />
   );
 }
 

@@ -29,7 +29,7 @@ import { Icon } from './Icons';
 import { uid, type Welle, type Zeitverlauf } from './model';
 import { markierer, type StandardMarke } from './standard';
 import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, lastwechsel, verbindungStandardPasst, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
+import { Hinweise, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
@@ -42,7 +42,7 @@ import { Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { NabenWerkstoffTabelle } from './werkstoffWahl';
 import { LaengenDiagramm, UebermassDiagramm } from './ergebnisDiagramme';
 import { KeilwellenTabelle, ZahnwellenTabelle } from './profilWahl';
-import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
+import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug, verschiebe } from './liste';
 import { FUEGE_BILD, PASSFEDER_BILD, PROFIL_BILD, VERBINDUNG_BILD } from './Bilder';
 
 const LAGE = [
@@ -285,27 +285,39 @@ function VerbindungKarte(props: {
             </>
           )}
         </div>
-        <ul className="notes">
-          {el ? (
-            <li className="info">Verknüpft mit „{el.name}“ der Gestaltung; Durchmesser und Länge gelten dort.</li>
-          ) : null}
-          {lErf !== undefined ? (
-            <li className={lErf > l ? 'warn' : 'info'}>
-              Kleinste ausreichende {v.art === 'passfeder' ? 'Normlänge' : 'Länge (5-mm-Schritte)'}: l = {fmt(lErf)} mm{lErf !== l && (
-                <>
-                  {' '}
-                  <button className="link" onClick={() => setGeo({ l: lErf })}>übernehmen</button>
-                </>
-              )}
-            </li>
-          ) : e.ok === false ? (
-            <li className="warn">
-              {v.art === 'passfeder'
-                ? 'Auch mit einer Länge von 2·d reicht eine Passfeder nicht. Zwei Passfedern, ein größerer Durchmesser oder eine andere Verbindung helfen.'
-                : 'Auch eine Länge von 2·d reicht mit dieser Passung nicht. Unter „Passung und Oberflächen“ stehen das nötige Übermaß und passende Passungen.'}
-            </li>
-          ) : null}
-        </ul>
+        <Hinweise
+          liste={[
+            ...(el ? [`Verknüpft mit „${el.name}“ der Gestaltung; Durchmesser und Länge gelten dort.`] : []),
+            ...(lErf !== undefined
+              ? [
+                  {
+                    art: lErf > l ? ('warn' as const) : ('info' as const),
+                    text: (
+                      <>
+                        Kleinste ausreichende {v.art === 'passfeder' ? 'Normlänge' : 'Länge (5-mm-Schritte)'}: l = {fmt(lErf)} mm
+                        {lErf !== l && (
+                          <>
+                            {' '}
+                            <button className="link" onClick={() => setGeo({ l: lErf })}>übernehmen</button>
+                          </>
+                        )}
+                      </>
+                    ),
+                  },
+                ]
+              : e.ok === false
+                ? [
+                    {
+                      art: 'warn' as const,
+                      text:
+                        v.art === 'passfeder'
+                          ? 'Auch mit einer Länge von 2·d reicht eine Passfeder nicht. Zwei Passfedern, ein größerer Durchmesser oder eine andere Verbindung helfen.'
+                          : 'Auch eine Länge von 2·d reicht mit dieser Passung nicht. Unter „Passung und Oberflächen“ stehen das nötige Übermaß und passende Passungen.',
+                    },
+                  ]
+                : []),
+          ]}
+        />
         {uebernahme && (
           <div className="grid">
             <SelectField
@@ -663,7 +675,7 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
             value={pv.nuLoes}
             min={0}
             onChange={(nuLoes) => setP({ nuLoes })}
-            hint="DIN 7190-1, Tabelle 3: z. B. E335 trocken 0,11, geschmiert 0,08; S235 0,10 / 0,07; EN-GJL-250 0,12 / 0,06."
+            hint={<Hilfe was="Haftbeiwert beim Lösen bzw. Einpressen des Längspressverbands." woher="DIN 7190-1, Tabelle 3: z. B. E335 trocken 0,11, geschmiert 0,08; S235 0,10 / 0,07; EN-GJL-250 0,12 / 0,06." wofuer={<>Einpresskraft F<sub>e</sub>.</>} />}
           />
         )}
       </div>
@@ -866,21 +878,14 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
             Drehmoment), am besten vor der Gestaltung: Das Modul schlägt die kleinste ausreichende Länge vor und überträgt die
             Verbindung in den Nabensitz. Die Kerbwirkung auf die Welle wird im Nachweis nach DIN 743 bewertet.
           </Explain>
-          <div className="actions">
-            {lasten.map((x) => (
-              <button key={x.id} onClick={() => neu(verbindungAnLast(p, x))} title={`Nabe an der Last „${x.name}“ bei x = ${fmt(x.x)} mm; die Art lässt sich danach wählen`}>
-                <Icon name="plus" /> An {x.name}
-              </button>
-            ))}
-            {federn.map((x) => (
-              <button key={x.id} onClick={() => neu(verbindungAusElement(p, x))} title="Passfeder aus der Gestaltung übernehmen">
-                <Icon name="plus" /> {x.name}
-              </button>
-            ))}
-            <button onClick={() => neu(neueVerbindung(p))}>
-              <Icon name="plus" /> Eigene Verbindung
-            </button>
-          </div>
+          <Hinzufuegen
+            quelle="aus Entwurf und Gestaltung"
+            vorschlaege={[
+              ...lasten.map((x) => ({ key: x.id, label: `An ${x.name}`, title: `Nabe an der Last „${x.name}“ bei x = ${fmt(x.x)} mm; die Art lässt sich danach wählen`, onClick: () => neu(verbindungAnLast(p, x)) })),
+              ...federn.map((x) => ({ key: x.id, label: x.name, title: 'Passfeder aus der Gestaltung übernehmen', onClick: () => neu(verbindungAusElement(p, x)) })),
+            ]}
+            frei={[{ key: 'eigen', label: 'Eigene Verbindung', onClick: () => neu(neueVerbindung(p)) }]}
+          />
           {!liste.length && <p className="hint">Noch keine Verbindung angelegt.{p.entwurf ? ' Am einfachsten an einer Last mit Drehmoment, z. B. am Zahnrad oder an der Kupplung.' : ''}</p>}
         </div>
       </section>

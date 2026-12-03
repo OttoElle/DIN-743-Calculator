@@ -4,7 +4,7 @@
 import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrDurchmesser, rwdrGroessen, type RwdrEingabe, type RwdrForm, type RwdrWerkstoff } from '../core';
 import { fmt } from './format';
 import { Explain, Hilfe } from './help';
-import { Checkbox, NumberField, SelectField, Uebernommen } from './ui';
+import { Hinweise, Checkbox, NumberField, SelectField, Uebernommen } from './ui';
 import { Ergebnis } from './ergebnis';
 import { rwdrKriterien } from './kriterien';
 import { rwdrBefunde } from './rwdrBefund';
@@ -30,11 +30,7 @@ export function RwdrPanel(props: {
     const oben = alle.find((x) => x > d);
     return (
       <div className="element-zeile">
-        <ul className="notes">
-          <li className="warn">
-            Für Ø{fmt(d)} gibt es keinen RWDR nach DIN 3760. Nächste Durchmesser: {[unten, oben].filter((x) => x !== undefined).map((x) => `Ø${x}`).join(', ')}.
-          </li>
-        </ul>
+        <Hinweise liste={[{ art: 'warn', text: `Für Ø${fmt(d)} gibt es keinen RWDR nach DIN 3760. Nächste Durchmesser: ${[unten, oben].filter((x) => x !== undefined).map((x) => `Ø${x}`).join(', ')}.` }]} />
       </div>
     );
   }
@@ -80,7 +76,7 @@ export function RwdrPanel(props: {
         />
         <SelectField label="Medium" value={r.medium} options={RWDR_MEDIEN.map((m) => ({ value: m.key, label: m.name }))} onChange={(medium) => set({ medium })} hint={<Hilfe was="Was abgedichtet wird, meist das Getriebeöl." wofuer="Verträglichkeit mit dem Dichtungswerkstoff." />} />
         <NumberField label="Dauertemperatur" unit="°C" value={r.temperatur} onChange={(temperatur) => set({ temperatur })} hint={<Hilfe was="Dauertemperatur an der Dichtlippe, etwa Öltemperatur." woher="Ohne Angabe wie die Lagertemperatur ansetzen." wofuer="Grenztemperatur des Dichtungswerkstoffs." />} />
-        <NumberField label="Druckunterschied Δp" unit="bar" value={r.druck} min={0} onChange={(druck) => set({ druck })} hint="0 = drucklos" />
+        <NumberField label="Druckunterschied Δp" unit="bar" value={r.druck} min={0} onChange={(druck) => set({ druck })} hint={<Hilfe was="Überdruck auf der Ölseite gegenüber außen; 0 = drucklos." woher="Getriebe mit Entlüftung sind drucklos." wofuer="Mit Druck gelten engere Grenzen für n und v (DIN 3760, Tabelle 4)." />} />
         <Uebernommen label="Drehzahl n" unit="1/min" wert={props.drehzahl ? fmt(props.drehzahl) : undefined} quelle="Grunddaten" href={props.grunddaten} hint={<Hilfe wofuer="Umfangsgeschwindigkeit an der Dichtlippe." />} />
         <div className="field stufe-weg">
           <Checkbox label="Schmutz oder verschmutztes Medium" checked={r.schmutz} onChange={(schmutz) => set({ schmutz })} />

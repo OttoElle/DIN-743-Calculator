@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { Befunde, type Befund } from './befund';
 import { fmt, fmtS } from './format';
 import { massgebendesKriterium, type Kriterium } from './kriterien';
-import { Auslastung } from './ui';
+import { Auslastung, Hinweise, type Hinweis } from './ui';
+export { Hinweise, type Hinweis };
 
 /** Symbolschreibweise im Namen: p_eq → p<sub>eq</sub>, f_W·p_zul → f<sub>W</sub>·p<sub>zul</sub> */
 function mitIndizes(text: string): ReactNode {
@@ -73,23 +74,6 @@ export function KriterienTabelle({ kriterien }: { kriterien: Kriterium[] }) {
         </tbody>
       </table>
     </div>
-  );
-}
-
-export type Hinweis = { art: 'info' | 'warn'; text: ReactNode } | string;
-
-/** Hinweise in einer Form (statt eigener Listen je Modul); ein Text ohne Art ist eine Information */
-export function Hinweise({ liste }: { liste: Hinweis[] }) {
-  const h = liste.map((x) => (typeof x === 'string' ? { art: 'info' as const, text: x } : x));
-  if (!h.length) return null;
-  return (
-    <ul className="notes">
-      {h.map((x, i) => (
-        <li key={i} className={x.art}>
-          {x.text}
-        </li>
-      ))}
-    </ul>
   );
 }
 

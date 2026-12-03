@@ -11,7 +11,7 @@ import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './
 import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, deffWirksam, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
-import { Checkbox, HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag, Uebernommen } from './ui';
+import { Hinweise, Checkbox, HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag, Uebernommen } from './ui';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
 import { RZ_TABELLE } from './tabellen';
 import { href } from './navigation';
@@ -225,7 +225,7 @@ function GeometrieAusGestaltung({ p, q, qw, set }: { p: Welle; q: Querschnitt; q
         onChange={(kerbstelle) => kerbstelle && set({ kerbstelle })}
       />
       {!k ? (
-        <p className="warn-box">{geoFehler(p, q)}</p>
+        <Hinweise liste={[{ art: 'warn', text: geoFehler(p, q) }]} />
       ) : (
         <>
           <h3>Abmessungen aus der Gestaltung</h3>
@@ -463,7 +463,7 @@ function BelastungSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: S
         />
       )}
       {!p.entwurf && q.lastQuelle === 'entwurf' && (
-        <p className="warn-box">Der Entwurf dieser Welle wurde gelöscht. Es gelten die zuletzt eingegebenen eigenen Werte.</p>
+        <Hinweise liste={[{ art: 'warn', text: 'Der Entwurf dieser Welle wurde gelöscht. Es gelten die zuletzt eingegebenen eigenen Werte.' }]} />
       )}
       {p.entwurf && q.lastQuelle === 'entwurf' ? (
         <EntwurfsLastenAnzeige p={p} q={q} />

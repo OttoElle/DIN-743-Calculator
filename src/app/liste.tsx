@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon } from './Icons';
 
 /** Element i um d Plätze verschieben */
@@ -69,5 +70,39 @@ export function ListenWerkzeug(props: {
         </button>
       )}
     </span>
+  );
+}
+
+export interface Hinzu {
+  key: string;
+  label: ReactNode;
+  title?: string;
+  onClick: () => void;
+}
+
+/**
+ * Hinzufügen in allen Listen gleich: zuerst Vorschläge aus anderen Modulen (Lasten, Elemente, Kerbstellen),
+ * dann die freien Arten.
+ */
+export function Hinzufuegen(props: { vorschlaege?: Hinzu[]; quelle?: string; frei: Hinzu[] }) {
+  const v = props.vorschlaege ?? [];
+  const knopf = (x: Hinzu, primaer?: boolean) => (
+    <button key={x.key} className={primaer ? 'vorschlag' : undefined} title={x.title} onClick={x.onClick}>
+      <Icon name="plus" /> {x.label}
+    </button>
+  );
+  return (
+    <div className="hinzufuegen">
+      {v.length > 0 && (
+        <div className="hinzu-zeile">
+          <span className="hinzu-titel">{props.quelle ? `Vorschläge ${props.quelle}` : 'Vorschläge'}</span>
+          <div className="actions">{v.map((x) => knopf(x, true))}</div>
+        </div>
+      )}
+      <div className="hinzu-zeile">
+        <span className="hinzu-titel">{v.length ? 'Frei' : 'Hinzufügen'}</span>
+        <div className="actions">{props.frei.map((x) => knopf(x))}</div>
+      </div>
+    </div>
   );
 }

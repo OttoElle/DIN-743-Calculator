@@ -30,7 +30,9 @@ import {
   type Gestaltung,
   type Welle,
   type Querschnitt,
+  lagerRadius,
 } from './model';
+import { lagersitz } from './lagerModel';
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
@@ -38,9 +40,10 @@ export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
-import { Befunde, type Befund } from './befund';
+import type { Befund } from './befund';
+import { Ergebnis } from './ergebnis';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
-import { fuegeEin, kopieName, ListenWerkzeug } from './liste';
+import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug } from './liste';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
   zylinder: 'Zylinder / Bund',
@@ -189,7 +192,6 @@ export function GestaltungSeite(props: {
           </Explain>
 
           <WellenSkizze p={p} g={g} ks={ks} duenn={duenn} dStrich={dStrich} />
-          <Befunde befunde={gestaltungBefunde(p, g, duenn, dStrich)} />
 
           <Kopf id="aussen" titel="Außenkontur" info={`${g.abschnitte.length} Abschnitte · L = ${fmt(laenge)} mm`} />
           {kontur(g.abschnitte).map((s, i) => (
@@ -227,19 +229,38 @@ export function GestaltungSeite(props: {
             />
           ))}
 
-          <button
-            className="add-card"
-            onClick={() => {
-              const last = g.abschnitte[g.abschnitte.length - 1];
-              const d = last?.d ?? 40;
-              setAbschnitte([
-                ...g.abschnitte,
-                { id: uid(), art: g.abschnitte.length ? 'zylinder' : 'wellenende', name: abschnittName(g.abschnitte.length ? 'zylinder' : 'wellenende', g.abschnitte), d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(d / 10) / 2) } },
-              ]);
-            }}
-          >
-            <Icon name="plus" /> {g.abschnitte.length ? 'Abschnitt rechts anfügen' : 'Ersten Abschnitt anlegen'}
-          </button>
+          <Hinzufuegen
+            quelle="aus der Lagerung"
+            vorschlaege={(['A', 'B'] as const)
+              .filter((k) => p.lagerung && !lagersitz(p, k))
+              .map((k) => {
+                const lg = p.lagerung![k];
+                return {
+                  key: k,
+                  label: `Lagersitz für Lager ${k} (Ø${fmt(lg.d)}${lg.B ? ` × ${fmt(lg.B)}` : ''})`,
+                  title: 'Lagersitz mit Bohrung und Breite des Lagers rechts anfügen',
+                  onClick: () =>
+                    setAbschnitte([
+                      ...g.abschnitte,
+                      { id: uid(), art: 'lagersitz', lagerstelle: k, name: `Lagersitz ${k}`, d: lg.d, l: lg.B || 20, elemente: [], uebergang: { kind: 'absatz', r: lagerRadius(lg.d) } },
+                    ]),
+                };
+              })}
+            frei={[
+              {
+                key: 'abschnitt',
+                label: g.abschnitte.length ? 'Abschnitt rechts anfügen' : 'Ersten Abschnitt anlegen',
+                onClick: () => {
+                  const last = g.abschnitte[g.abschnitte.length - 1];
+                  const d = last?.d ?? 40;
+                  setAbschnitte([
+                    ...g.abschnitte,
+                    { id: uid(), art: g.abschnitte.length ? 'zylinder' : 'wellenende', name: abschnittName(g.abschnitte.length ? 'zylinder' : 'wellenende', g.abschnitte), d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(d / 10) / 2) } },
+                  ]);
+                },
+              },
+            ]}
+          />
 
           <Kopf id="innen" titel="Innenkontur" info={g.bohrungen?.links || g.bohrungen?.rechts ? 'Bohrungen' : 'Vollwelle'} />
           <BohrungenEditor g={g} laenge={laenge} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
@@ -249,7 +270,8 @@ export function GestaltungSeite(props: {
           <Kopf titel="Kerbstellen" info={`${ks.length} Kerbstellen`} />
           <Kerbstellen p={p} ks={ks} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
 
-          <DerivedBar items={gestaltungItems(p, g, ks, duenn)} />
+          <Kopf titel="Ergebnis" />
+          <Ergebnis kriterien={[]} befunde={gestaltungBefunde(p, g, duenn, dStrich)} berechnet={<DerivedBar items={gestaltungItems(p, g, ks, duenn)} />} />
           </Bereiche>
         </div>
     </section>
@@ -306,7 +328,7 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
                   { value: 'flach', label: 'eben (oder Durchgangsbohrung)' },
                 ]}
                 onChange={(v) => setBo(v === 'flach' ? { ...bo, grund: 'flach', winkel: undefined } : { ...bo, grund: 'spitze', winkel: Number(v) })}
-                hint="Mit Bohrerspitze sind auch die Absätze zwischen den Stufen kegelig."
+                hint={<Hilfe was="Form des Bohrungsgrunds." woher="Spitzenwinkel des Bohrers, meist 118°; eben bei Senker oder Durchgangsbohrung." wofuer="Mit Bohrerspitze sind auch die Absätze zwischen den Stufen kegelig." />}
               />
             </div>
             <div className="actions element-actions">
@@ -625,7 +647,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
   } else if (e.kind === 'sicherungsring') {
     felder = (
       <>
-        <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint="Abstand vom linken Abschnittsrand bis zur Mitte der Nut." />
+        <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Abstand vom linken Abschnittsrand bis zur Mitte der Nut." woher="Zeichnung; Sicherungsringnuten liegen meist direkt neben dem Lager oder der Nabe." wofuer="Lage x der Kerbstelle." />} />
         <SelectField
           label="Nutmaße"
           value={e.norm ?? 'eigen'}
@@ -658,7 +680,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
           ) : (
             <>
               <NumberField label="Nutbreite m" unit="mm" value={e.m} min={0} onChange={(m) => set({ m })} />
-              <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Nutgrunddurchmesser = d − 2t." />
+              <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint={<Hilfe was="Tiefe der Nut, Nutgrunddurchmesser = d − 2t." woher="Zeichnung oder Norm der Nut." wofuer="Durchmesser im Kerbgrund für den Nachweis." />} />
               <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
             </>
           );
@@ -676,7 +698,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
     felder = (
       <>
         <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Kerbgrunddurchmesser = d − 2t." />
+        <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint={<Hilfe was="Tiefe der Rundnut, Kerbgrunddurchmesser = d − 2t." woher="Zeichnung." wofuer="Durchmesser im Kerbgrund für den Nachweis." />} />
         <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
       </>
     );
@@ -684,7 +706,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
     felder = (
       <>
         <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label="Kerbtiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint="Kerbgrunddurchmesser = d − 2t. DIN 743-2 gibt für die Spitzkerbe feste Kerbwirkungszahlen (Bild 2)." />
+        <NumberField label="Kerbtiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint={<Hilfe was="Tiefe der Spitzkerbe, Kerbgrunddurchmesser = d − 2t." woher="Zeichnung, z. B. Gewindetiefe am Auslauf." wofuer="DIN 743-2 gibt für die Spitzkerbe feste Kerbwirkungszahlen (Bild 2)." />} />
       </>
     );
   } else if (e.kind === 'querbohrung') {
@@ -709,9 +731,9 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
           hint={<Hilfe woher="Keilwelle DIN ISO 14, Zahnwelle DIN 5480; Auslegung im Modul Welle-Nabe-Verbindungen." wofuer="Kerbwirkungszahlen im Nachweis." />}
         />
         <NumberField label="Profilbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint="Länge mit voller Profiltiefe, ohne Auslauf." />
-        <NumberField label={<>Fußkreisdurchmesser d<sub>f</sub></>} unit="mm" value={e.df} min={0} onChange={(df) => set({ df })} hint="Mit d_f wird die Profilwelle nachgewiesen (DIN 743-2). Werte aus der Profilnorm, z. B. DIN 5480 oder DIN ISO 14." />
-        <NumberField label="Auslauf" unit="mm" value={e.auslauf} min={0} onChange={(auslauf) => set({ auslauf })} hint="Länge, auf der das Profil hinter der Profillänge ausläuft (Fräser- oder Wälzfräserauslauf). 0, wenn das Profil am Abschnittsende endet." />
+        <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe was="Länge mit voller Profiltiefe, ohne Auslauf." woher="Nabenbreite oder Zeichnung; das Modul Welle-Nabe-Verbindungen schlägt sie vor." wofuer="Tragende Länge der Profilwelle." />} />
+        <NumberField label={<>Fußkreisdurchmesser d<sub>f</sub></>} unit="mm" value={e.df} min={0} onChange={(df) => set({ df })} hint={<Hilfe was={<>Fußkreisdurchmesser d<sub>f</sub> des Wellenprofils.</>} woher="Profilnorm, z. B. DIN 5480 oder DIN ISO 14." wofuer={<>Mit d<sub>f</sub> wird die Profilwelle nachgewiesen (DIN 743-2).</>} />} />
+        <NumberField label="Auslauf" unit="mm" value={e.auslauf} min={0} onChange={(auslauf) => set({ auslauf })} hint={<Hilfe was="Länge, auf der das Profil hinter der Profillänge ausläuft (Fräser- oder Wälzfräserauslauf)." woher="Werkzeugdurchmesser und Profiltiefe; 0, wenn das Profil am Abschnittsende endet." wofuer="Lage der Kerbstelle am Profilende." />} />
       </>
     );
   }

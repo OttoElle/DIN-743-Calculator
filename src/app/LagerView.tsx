@@ -24,7 +24,7 @@ import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagerKriterien, 
 import type { Welle } from './model';
 import { markierer } from './standard';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
-import { BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, type Wertetabelle } from './ui';
+import { Hinweise, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
 import { LebensdauerDiagramm } from './ergebnisDiagramme';
@@ -213,11 +213,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
         </div>
         {ausEntwurf ? (
           (lz.zustaende.length > 1 || lz.fehler) && (
-            <ul className="notes">
-              <li className={lz.fehler ? 'warn' : 'info'}>
-                {lz.fehler ?? `Veränderliche Lasten aus dem Entwurf, über eine Periode mit ${lz.zustaende.length} Stützstellen gemittelt.`}
-              </li>
-            </ul>
+            <Hinweise liste={[lz.fehler ? { art: 'warn', text: lz.fehler } : `Veränderliche Lasten aus dem Entwurf, über eine Periode mit ${lz.zustaende.length} Stützstellen gemittelt.`]} />
           )
         ) : (
           <div className="grid three">
@@ -504,19 +500,29 @@ function Vorauswahl({ p }: { p: Welle }) {
           </tbody>
         </table>
       </div>
-      <ul className="notes">
-        <li className="info">
-          Im Katalog das kleinste Lager der gewählten Bauart mit passender Bohrung, C ≥ C<sub>erf</sub> und C<sub>0</sub> ≥ C<sub>0,erf</sub> suchen und unten eintragen.
-          C<sub>erf</sub> = F<sub>r,eq</sub>·(L<sub>req</sub>/a<sub>1</sub>)<sup>1/p</sup> mit L<sub>req</sub> = 60·n·L<sub>h</sub>/10⁶ = {fmt(v.A.L10req, 1)}·10⁶ Umdrehungen, C<sub>0,erf</sub> = S<sub>0</sub>·F<sub>r</sub> mit der Höchstlast.
-          Nur aus der Radialkraft und ohne a<sub>ISO</sub>: Bei Axialkraft ist P größer, dann ein Lager mit Reserve wählen. Der genaue Nachweis folgt unten mit den Katalogwerten.
-        </li>
-        {kappaSchaetzung.map(({ k, kappa, dm }) => (
-          <li key={k} className="warn">
-            Lager {k}: Schmierfilm voraussichtlich zu dünn, κ ≈ {fmt(kappa, 2)} (n = {fmt(n)} 1/min, d<sub>m</sub> ≈ {fmt(dm, 0)} mm geschätzt, ν = {fmt(nu, 1)} mm²/s).
-            a<sub>ISO</sub> mindert die Lebensdauer dann deutlich unter L<sub>10h</sub>; C mit Reserve wählen oder zäheres Öl vorsehen.
-          </li>
-        ))}
-      </ul>
+      <Hinweise
+        liste={[
+          {
+            art: 'info',
+            text: (
+              <>
+                Im Katalog das kleinste Lager der gewählten Bauart mit passender Bohrung, C ≥ C<sub>erf</sub> und C<sub>0</sub> ≥ C<sub>0,erf</sub> suchen und unten eintragen.
+                C<sub>erf</sub> = F<sub>r,eq</sub>·(L<sub>req</sub>/a<sub>1</sub>)<sup>1/p</sup> mit L<sub>req</sub> = 60·n·L<sub>h</sub>/10⁶ = {fmt(v.A.L10req, 1)}·10⁶ Umdrehungen, C<sub>0,erf</sub> = S<sub>0</sub>·F<sub>r</sub> mit der Höchstlast.
+                Nur aus der Radialkraft und ohne a<sub>ISO</sub>: Bei Axialkraft ist P größer, dann ein Lager mit Reserve wählen. Der genaue Nachweis folgt unten mit den Katalogwerten.
+              </>
+            ),
+          },
+          ...kappaSchaetzung.map(({ k, kappa, dm }) => ({
+            art: 'warn' as const,
+            text: (
+              <>
+                Lager {k}: Schmierfilm voraussichtlich zu dünn, κ ≈ {fmt(kappa, 2)} (n = {fmt(n)} 1/min, d<sub>m</sub> ≈ {fmt(dm, 0)} mm geschätzt, ν = {fmt(nu, 1)} mm²/s).
+                a<sub>ISO</sub> mindert die Lebensdauer dann deutlich unter L<sub>10h</sub>; C mit Reserve wählen oder zäheres Öl vorsehen.
+              </>
+            ),
+          })),
+        ]}
+      />
     </>
   );
 }

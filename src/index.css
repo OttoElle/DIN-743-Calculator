@@ -359,7 +359,6 @@ th.num { font-family: inherit; font-size: 0.72rem; }
 .entwurf-last > .hint { margin: -0.4rem 0 0.6rem; font-family: var(--mono); font-size: 0.8rem; }
 .verlaeufe { margin: 0.5rem 0; }
 .verlaeufe svg { width: 100%; height: auto; display: block; font-family: inherit; }
-.warn-box { background: var(--warn-soft); color: var(--warn); border-radius: var(--radius); padding: 0.5rem 0.75rem; font-size: 0.88rem; }
 .source-box { background: var(--accent-soft); border-radius: var(--radius); padding: 0.6rem 0.75rem; font-size: 0.88rem; margin: 0.5rem 0 0.75rem; }
 
 /* Auswahltabellen */
@@ -632,3 +631,7 @@ div.hint { margin: 0.35rem 0 0; }
 .kriterien tr.massgebend th[scope="row"] { font-weight: 600; }
 .kriterien td.vergleich { text-align: center; color: var(--muted); width: 1.5rem; }
 .ergebnis > * + * { margin-top: 0.75rem; }
+.hinzufuegen { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+.hinzu-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.hinzu-titel { min-width: 9rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-family: var(--mono); }
+.hinzufuegen button.vorschlag { border-color: var(--accent); color: var(--accent); }

@@ -12,8 +12,9 @@ import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
 import { berechne, deffWirksam, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard } from './SectionEditor';
-import { Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
+import { Hinweise, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, PruefStatusKopf, Uebernommen } from './ui';
 import { querschnittPruefstellen, type Pruefstelle } from './pruefstellen';
+import { Hinzufuegen } from './liste';
 import { href } from './navigation';
 import { WellenWerkstoffTabelle } from './werkstoffWahl';
 import { Bereiche, Kopf } from './bereiche';
@@ -145,10 +146,18 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
         {(() => {
           const g = groessterDurchmesser(p);
           return g && deff < g.d - 0.05 ? (
-            <ul className="notes"><li className="warn">
-              d<sub>eff</sub> = {fmt(deff)} mm ist kleiner als der größte Durchmesser {g.quelle === 'Entwurf' ? <>(d′ = {fmt(g.d, 1)} mm im Entwurf)</> : <>der Gestaltung ({fmt(g.d)} mm)</>}.
-              Der Wärmebehandlungsdurchmesser sollte mindestens so groß sein.
-            </li></ul>
+            <Hinweise
+              liste={[
+                {
+                  art: 'warn',
+                  text: (
+                    <>
+                      d<sub>eff</sub> = {fmt(deff)} mm ist kleiner als der größte Durchmesser {g.quelle === 'Entwurf' ? <>(d′ = {fmt(g.d, 1)} mm im Entwurf)</> : <>der Gestaltung ({fmt(g.d)} mm)</>}. Der Wärmebehandlungsdurchmesser sollte mindestens so groß sein.
+                    </>
+                  ),
+                },
+              ]}
+            />
           ) : null;
         })()}
         <Collapsible summary="Diagramm zum technologischen Größeneinfluss">
@@ -261,6 +270,18 @@ export function NachweisSeite(props: {
     return undefined;
   };
 
+  // Querschnitte aus Kerbstellen der Gestaltung anlegen; der erste wird geöffnet
+  const kerbstellen = gestaltungKerbstellen(p);
+  const kerbIndex = (id: string) => kerbstellen.findIndex((k) => k.id === id) + 1;
+  const offeneKerbstellen = kerbstellen.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
+  const anlegen = (ks: typeof kerbstellen) => {
+    const neu = ks.map((k, n) => querschnittAusKerbstelle(p, k, p.querschnitte.length + 1 + n));
+    if (!neu.length) return;
+    set({ querschnitte: [...p.querschnitte, ...neu] });
+    zeige(neu[0].id, 'bearbeiten', true);
+    scrollZu(neu[0].id);
+  };
+
   const e = p.nachweis;
   const setE = (patch: Partial<Welle['nachweis']>) => set({ nachweis: { ...e, ...patch } });
   return (
@@ -279,12 +300,8 @@ export function NachweisSeite(props: {
           scrollZu(id);
         }}
         onAnlegen={(kid) => {
-          const k = gestaltungKerbstellen(p).find((x) => x.id === kid);
-          if (!k) return;
-          const q = querschnittAusKerbstelle(p, k, p.querschnitte.length + 1);
-          set({ querschnitte: [...p.querschnitte, q] });
-          zeige(q.id, 'bearbeiten', true);
-          scrollZu(q.id);
+          const k = kerbstellen.find((x) => x.id === kid);
+          if (k) anlegen([k]);
         }}
       />
       {p.querschnitte.length > 0 && (
@@ -320,9 +337,14 @@ export function NachweisSeite(props: {
         />
       ))}
 
-      <button className="add-card" onClick={addQuerschnitt}>
-        <Icon name="plus" /> {p.querschnitte.length === 0 ? 'Ersten Querschnitt hinzufügen' : 'Weiteren Querschnitt hinzufügen'}
-      </button>
+      <Hinzufuegen
+        quelle="aus den Kerbstellen der Gestaltung"
+        vorschlaege={[
+          ...offeneKerbstellen.map((k) => ({ key: k.id, label: `K${kerbIndex(k.id)} ${k.name}`, title: `${kerbLabel(k.notch.kind)} bei x = ${fmt(k.x, 1)} mm`, onClick: () => anlegen([k]) })),
+          ...(offeneKerbstellen.length > 1 ? [{ key: 'alle', label: `Alle ${offeneKerbstellen.length} offenen Kerbstellen`, onClick: () => anlegen(offeneKerbstellen) }] : []),
+        ]}
+        frei={[{ key: 'frei', label: p.querschnitte.length === 0 ? 'Freier Querschnitt' : 'Weiterer freier Querschnitt', onClick: addQuerschnitt }]}
+      />
     </div>
   );
 }

@@ -421,6 +421,23 @@ export function StatusBadge(props: { status?: PruefStatus; anzahl?: number; n?: 
   return <span className={klasse}>{n > 1 && status !== 'erfuellt' ? `${anzahl} ${status === 'standard' ? 'mit Standardwerten' : text}` : text}</span>;
 }
 
+export type Hinweis = { art: 'info' | 'warn'; text: ReactNode } | string;
+
+/** Hinweise in einer Form (statt eigener Listen je Modul); ein Text ohne Art ist eine Information */
+export function Hinweise({ liste }: { liste: Hinweis[] }) {
+  const h = liste.map((x) => (typeof x === 'string' ? { art: 'info' as const, text: x } : x));
+  if (!h.length) return null;
+  return (
+    <ul className="notes">
+      {h.map((x, i) => (
+        <li key={i} className={x.art}>
+          {x.text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Kopfzeilen-Status einer Prüfstelle: maßgebende Auslastung und Status */
 export function PruefStatusKopf(props: { status: PruefStatus; auslastung?: number; kriterium?: string }) {
   return (
