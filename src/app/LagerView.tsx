@@ -24,7 +24,8 @@ import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lager
 import type { Welle } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
-import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
+import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, Uebernommen, type Wertetabelle } from './ui';
+import { href } from './navigation';
 import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
 import { LebensdauerDiagramm } from './ergebnisDiagramme';
 import { Befunde } from './befund';
@@ -162,7 +163,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
   const lz = lastzustaende(p, l);
   const sm = l.schmierung;
   const setS = (patch: Partial<Lagerauslegung['schmierung']>) => setL({ schmierung: { ...sm, ...patch } });
-  const kollektivDa = p.betrieb?.art === 'kollektiv';
+  const kollektivDa = !!p.lastkollektiv;
   const erweitert = l.rechnung === 'erweitert';
 
   return (
@@ -218,14 +219,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               onChange={(festlager) => setL({ festlager })}
             />
           )}
-          <NumberField
-            label="Drehzahl n"
-            unit="1/min"
-            value={p.drehzahl}
-            min={0}
-            onChange={(drehzahl) => set({ drehzahl })}
-            hint={<Hilfe was="Betriebsdrehzahl der Welle; gilt für die ganze Welle und steht auch in den Grunddaten." wofuer="Umrechnung der Lebensdauer in Stunden." />}
-          />
+          <Uebernommen label="Drehzahl n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Umrechnung der Lebensdauer in Stunden." />} />
         </div>
         {ausEntwurf ? (
           <ul className="notes">
@@ -279,7 +273,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
         </div>
         {p.gestaltung && <GestaltungUebernahme p={p} set={set} />}
 
-        <Kopf titel={erweitert ? 'Anforderungen und Schmierung' : 'Anforderungen'} info={`${erweitert ? 'Lnmh' : 'L10h'} ≥ ${fmt(l.Lh, 0)} h · ${l.zuverlaessigkeit} %`} />
+        <Kopf titel={erweitert ? 'Anforderungen und Schmierung' : 'Anforderungen'} info={`${erweitert ? 'Lnmh' : 'L10h'} ≥ ${fmt(p.Lh, 0)} h · ${l.zuverlaessigkeit} %`} />
         <div className="grid three">
           <SelectField
             label="Lebensdauer"
@@ -298,15 +292,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               />
             }
           />
-          <NumberField
-            label={<>geforderte Lebensdauer L<sub>h</sub></>}
-            unit="h"
-            value={l.Lh}
-            min={0}
-            onChange={(Lh) => setL({ Lh })}
-            standard={std('Lh', l.Lh)}
-            hint={<Hilfe woher="Aufgabenstellung. Richtwerte: allgemeine Getriebe etwa 4 000 bis 20 000 h, im Dauerbetrieb höher." wofuer="Grenze für den Nachweis der Lebensdauer." />}
-          />
+          <Uebernommen label={<>geforderte Lebensdauer L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
           <SelectField
             label="Zuverlässigkeit"
             value={l.zuverlaessigkeit}
@@ -363,7 +349,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
         )}
         <div className="lager-optionen">
           {erweitert && <Checkbox label="Schmierstoff mit wirksamen EP-Zusätzen" checked={sm.ep} onChange={(ep) => setS({ ep })} hint={<Hilfe woher="Datenblatt des Öls; Getriebeöle der Klasse CLP haben sie meist." wofuer={<>Darf bei geringer Viskosität a<sub>ISO</sub> verbessern (DIN ISO 281).</>} />} />}
-          {kollektivDa && <Checkbox label="Lastkollektiv aus „Ermüdung“ verwenden" checked={l.kollektiv} onChange={(kollektiv) => setL({ kollektiv })} />}
+          {kollektivDa && <Checkbox label="Lastkollektiv aus den Grunddaten verwenden" checked={l.kollektiv} onChange={(kollektiv) => setL({ kollektiv })} />}
         </div>
         {erweitert && sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}
 
@@ -426,11 +412,11 @@ function LagerTabelle({ l, r }: { l: Lagerauslegung; r: NonNullable<ReturnType<t
           {zeile(<>F<sub>r</sub> / F<sub>a</sub> in N</>, (s) => `${fmt(s.Fr, 0)} / ${fmt(s.Fa, 0)}`)}
           {zeile('X / Y', (s) => `${fmt(s.aequivalent.X, 2)} / ${fmt(s.aequivalent.Y, 2)}`)}
           {zeile(<>P<sub>eq</sub> in N</>, (s) => fmt(s.leben?.Peq, 0))}
-          {zeile(<>C / C<sub>erf</sub> in kN</>, (s) => (s.leben ? `${fmt(s.lager.C / 1000, 1)} / ${fmt((s.leben.Peq * ((l.Lh * 60 * r.n) / 1e6 / s.leben.a1) ** (1 / s.leben.p)) / 1000, 1)}` : '–'))}
+          {zeile(<>C / C<sub>erf</sub> in kN</>, (s) => (s.leben ? `${fmt(s.lager.C / 1000, 1)} / ${fmt((s.leben.Peq * ((r.LhSoll * 60 * r.n) / 1e6 / s.leben.a1) ** (1 / s.leben.p)) / 1000, 1)}` : '–'))}
           {zeile(<>L<sub>10h</sub> in h</>, (s) => fmt(s.leben?.L10h, 0))}
           {zeile(<>L<sub>nmh</sub> in h</>, (s) => (s.leben?.Lnmh !== undefined ? fmt(s.leben.Lnmh, 0) : '–'))}
           {zeile(
-            <>Lebensdauer ≥ {fmt(l.Lh, 0)} h</>,
+            <>Lebensdauer ≥ {fmt(r.LhSoll, 0)} h</>,
             (s) => <Badge ok={s.okLeben}>{s.okLeben ? 'erfüllt' : 'nicht erfüllt'}</Badge>,
           )}
           {zeile(<>S<sub>0</sub> / Richtwert</>, (s) => `${fmtS(s.statisch.S0)} ≥ ${fmtS(s.statisch.S0min)}`)}

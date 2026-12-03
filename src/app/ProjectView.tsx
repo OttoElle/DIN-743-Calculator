@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './Icons';
-import { BetriebAbschnitt, SymErm } from './BetriebView';
+import { BetriebGrunddaten, NachweisEinstellungenAbschnitt, SymErm } from './BetriebView';
 import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../core';
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
@@ -16,7 +16,6 @@ import { Badge, Checkbox, Field, NumberField, SelectField, StandardLeiste } from
 import { WellenWerkstoffTabelle } from './werkstoffWahl';
 import { Bereiche, Kopf } from './bereiche';
 
-const NACHWEISART_KURZ = { dauer: 'Dauerfestigkeit', zeit: 'Zeitfestigkeit', kollektiv: 'Lastkollektiv' } as const;
 import { markierer } from './standard';
 
 const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
@@ -25,12 +24,18 @@ type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
 
 /** true, wenn der Standardwert auf der Wellenseite gerade als Eingabe zu sehen ist */
 function welleSichtbar(p: Welle, k: string): boolean {
-  if (/^(entwurf|lagerung|verbindungen|gestaltung)\b/.test(k)) return false;
   if (k.startsWith('eigenerWerkstoff.')) return p.werkstoffName === 'eigener';
-  const art = p.betrieb?.art ?? 'dauer';
-  if (k === 'betrieb.NL') return art === 'zeit';
-  if (k === 'betrieb.stufen' || k === 'betrieb.parameter.DM') return art === 'kollektiv';
-  if (k.startsWith('betrieb.')) return art !== 'dauer';
+  if (k === 'lastkollektiv') return !!p.lastkollektiv;
+  return true;
+}
+
+/** true, wenn der Standardwert der Nachweis-Einstellungen gerade als Eingabe zu sehen ist */
+function einstellungSichtbar(p: Welle, k: string): boolean {
+  const e = p.nachweis;
+  if (k === 'Smin' || k === 'ermuedung') return true;
+  if (e.ermuedung !== 'teil4') return false;
+  if (k === 'NL') return e.NLQuelle === 'eigen';
+  if (k === 'parameter.DM') return !!p.lastkollektiv;
   return true;
 }
 
@@ -43,7 +48,7 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
     <section className="card">
       <Bereiche schluessel="grunddaten">
             <StandardLeiste std={p.standard} obj={p} passt={(k) => welleSichtbar(p, k)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Welle>)} />
-            <Kopf titel="Bauteil" info={`${p.art === 'welle' ? 'Welle' : 'Achse'} · Smin ${fmtS(p.Smin)}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
+            <Kopf titel="Bauteil" info={`${p.art === 'welle' ? 'Welle' : 'Achse'}${p.di > 0 ? ` · hohl, di = ${fmt(p.di)} mm` : ''}`} />
             <div className="grid">
               <div className="field">
                 <label htmlFor="pname">Bezeichnung</label>
@@ -68,23 +73,6 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             onChange={(di) => set({ di })}
             standard={std('di', p.di)}
             hint={<Hilfe was="Bohrung einer Hohlwelle; 0 für Vollwelle." woher="Zeichnung. Mit Gestaltung werden die Bohrungen dort eingegeben." wofuer="Widerstandsmomente im Nachweis." />}
-          />
-          <NumberField
-            label="Mindestsicherheit Smin"
-            value={p.Smin}
-            min={1}
-            onChange={(Smin) => set({ Smin })}
-            standard={std('Smin', p.Smin)}
-            hint={<Hilfe was="Geforderte Sicherheit gegen Dauerbruch und bleibende Verformung." woher="DIN 743 fordert mindestens 1,2; höhere Werte nach Aufgabenstellung oder Vereinbarung." wofuer="Grenze, ab der ein Querschnitt als nachgewiesen gilt." />}
-          />
-          <NumberField
-            label="Drehzahl n"
-            optional
-            unit="1/min"
-            value={p.drehzahl}
-            min={0}
-            onChange={(drehzahl) => set({ drehzahl })}
-            hint={<Hilfe was="Betriebsdrehzahl dieser Welle." woher="Aufgabenstellung; bei Zwischenwellen über die Übersetzung aus der Antriebsdrehzahl." wofuer="Lagerlebensdauer, Dichtungen und Umrechnung von Stunden in Lastspiele (Teil 4)." />}
           />
         </div>
             <Kopf titel="Werkstoff und Wärmebehandlung" info={`${p.werkstoffName === 'eigener' ? p.eigenerWerkstoff.name || 'eigener Werkstoff' : p.werkstoffName} · deff ${fmt(p.deff)} mm`} />
@@ -199,8 +187,8 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
           </div>
         </div>
       <DerivedBar items={werkstoffItems(w, p.deff)} />
-      <Kopf titel="Ermüdung" info={NACHWEISART_KURZ[p.betrieb?.art ?? 'dauer']} />
-      <BetriebAbschnitt p={p} set={set} />
+      <Kopf titel="Betrieb" info={`${p.drehzahl ? `n = ${fmt(p.drehzahl)} 1/min · ` : ''}Lh = ${fmt(p.Lh, 0)} h${p.lastkollektiv ? ' · Lastkollektiv' : ''}`} />
+      <BetriebGrunddaten p={p} set={set} />
       </Bereiche>
     </section>
   );
@@ -257,8 +245,17 @@ export function NachweisSeite(props: {
     return undefined;
   };
 
+  const e = p.nachweis;
+  const setE = (patch: Partial<Welle['nachweis']>) => set({ nachweis: { ...e, ...patch } });
   return (
     <div className="project">
+      <section className="card">
+        <Bereiche schluessel="nachweis-einstellungen">
+          <StandardLeiste std={e.standard} obj={e} passt={(k) => einstellungSichtbar(p, k)} setze={(standard) => setE({ standard })} patch={(x) => setE(x as Partial<Welle['nachweis']>)} />
+          <Kopf titel="Einstellungen" info={`Smin ${fmtS(e.Smin)} · ${e.ermuedung === 'teil4' ? (p.lastkollektiv ? 'Lastkollektiv' : 'Zeitfestigkeit') + ' (DIN 743-4)' : 'Dauerfestigkeit'}`} />
+          <NachweisEinstellungenAbschnitt p={p} set={set} />
+        </Bereiche>
+      </section>
       <NachweisSkizze
         p={p}
         onOeffnen={(id) => {

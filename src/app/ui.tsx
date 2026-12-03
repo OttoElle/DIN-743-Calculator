@@ -108,6 +108,26 @@ export function Field(props: {
   );
 }
 
+/**
+ * Feldzustand „übernommen“: Der Wert gehört einem anderen Modul (z. B. den Grunddaten) und wird hier nur angezeigt.
+ * Das Etikett nennt die Quelle und führt dorthin; fehlt der Wert, sagt das Feld, wo er einzugeben ist.
+ */
+export function Uebernommen(props: { label: ReactNode; wert?: ReactNode; unit?: string; quelle: string; href?: string; hint?: ReactNode }) {
+  const fehlt = props.wert === undefined || props.wert === '';
+  return (
+    <Field label={props.label} unit={props.unit} hint={props.hint}>
+      {(id) => (
+        <span id={id} className={fehlt ? 'uebernommen-wert fehlt' : 'uebernommen-wert'}>
+          {fehlt ? `fehlt, in ${props.quelle} eingeben` : props.wert}
+          <a className="quelle-tag" href={props.href} title={`Wert aus ${props.quelle}; dort ändern`}>
+            aus {props.quelle}
+          </a>
+        </span>
+      )}
+    </Field>
+  );
+}
+
 /** Ein Tabellenwert: Zahl oder Bereich [von, bis] */
 export type TabWert = number | [number, number];
 

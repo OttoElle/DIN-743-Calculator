@@ -20,6 +20,7 @@ import {
   findMaterial,
   WOEHLER_STANDARD,
   type Betrieb,
+  type Woehlerparameter,
   type CrossSectionInput,
   type CrossSectionResult,
   type LoadCase,
@@ -376,7 +377,6 @@ export interface Welle {
   KV: number;
   hardLayer: boolean;
   sigmaBRand?: number;
-  Smin: number;
   /** Angaben für den Bericht */
   bearbeiter?: string;
   /** Teile, die nicht in den Bericht sollen: Modulschlüssel oder `q:<id>` für Querschnitte */
@@ -386,19 +386,38 @@ export interface Welle {
   entwurf?: Entwurf;
   /** optionale Gestaltung (Wellenabschnitte) */
   gestaltung?: Gestaltung;
-  /** optional: Zeitfestigkeit oder Lastkollektiv nach DIN 743-4 (fehlt = Dauerfestigkeit nach Teil 1) */
-  betrieb?: Betrieb;
   /** optionale Wälzlagerauslegung (Lagerstellen A und B) */
   lagerung?: Lagerauslegung;
   /** optionales Modul Verbindungen: Eingaben der Passfederverbindungen (angelegt = vorhanden) */
   verbindungen?: Verbindung[];
-  /** Betriebsdrehzahl der Welle in 1/min (für Lager und Lastspielzahlen) */
+  /** Betrieb: Drehzahl in 1/min, geforderte Lebensdauer in h und Lastkollektiv (fehlt = gleichbleibende Last) */
   drehzahl?: number;
+  Lh: number;
+  lastkollektiv?: KollektivAnteil[];
+  /** Einstellungen des Nachweises (Mindestsicherheit, Ermüdung nach Teil 1 oder Teil 4) */
+  nachweis: NachweisEinstellungen;
   /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
   deffQuelle?: 'gestaltung' | 'eigen';
   querschnitte: Querschnitt[];
   geaendert: string;
-  /** noch nicht geänderte Standardwerte der Welle, des Entwurfs und der Ermüdung (Pfad → vorbelegter Wert), siehe standard.ts */
+  /** noch nicht geänderte Standardwerte der Grunddaten (Pfad → vorbelegter Wert), siehe standard.ts */
+  standard?: Standardwerte;
+}
+
+/** Stufe des Lastkollektivs: Lastfaktor relativ zu den eingegebenen Lasten, Anteil an allen Lastspielen in % */
+export interface KollektivAnteil {
+  faktor: number;
+  anteil: number;
+}
+
+export interface NachweisEinstellungen {
+  Smin: number;
+  /** Ermüdung: Dauerfestigkeit nach DIN 743-1 oder Zeit- bzw. Betriebsfestigkeit nach DIN 743-4 */
+  ermuedung: 'teil1' | 'teil4';
+  /** Lastspielzahl für Teil 4: aus Drehzahl und Lebensdauer der Grunddaten oder eigene Eingabe */
+  NLQuelle: 'grunddaten' | 'eigen';
+  NL: number;
+  parameter: Woehlerparameter;
   standard?: Standardwerte;
 }
 
@@ -437,11 +456,51 @@ export function neueWelle(name = 'Neue Welle'): Welle {
     di: 0,
     KV: 1,
     hardLayer: false,
-    Smin: 1.2,
+    Lh: 10000,
+    nachweis: neueNachweisEinstellungen(),
     querschnitte: [],
     geaendert: new Date().toISOString(),
   };
-  return { ...p, standard: { ...eintraege(p, PROJEKT_STD), ...eintraege(neuerBetrieb(), BETRIEB_STD, undefined, 'betrieb.') } };
+  return { ...p, standard: eintraege(p, PROJEKT_STD) };
+}
+
+/** Beispielkollektiv beim Umschalten auf „Lastkollektiv“ */
+export const KOLLEKTIV_VORGABE: KollektivAnteil[] = [
+  { faktor: 1, anteil: 1 },
+  { faktor: 0.5, anteil: 99 },
+];
+
+export function neueNachweisEinstellungen(): NachweisEinstellungen {
+  const n: NachweisEinstellungen = { Smin: 1.2, ermuedung: 'teil1', NLQuelle: 'grunddaten', NL: 1e7, parameter: { ...WOEHLER_STANDARD } };
+  return { ...n, standard: eintraege(n, NACHWEIS_STD) };
+}
+
+/** Lastspiele über die Lebensdauer aus den Grunddaten: N = 60 · n · Lh (ein Lastspiel je Umdrehung) */
+export function lastspiele(p: Welle): number | undefined {
+  return p.drehzahl && p.drehzahl > 0 && p.Lh > 0 ? 60 * p.drehzahl * p.Lh : undefined;
+}
+
+/** Lastspielzahl für den Nachweis nach Teil 4 */
+export function teil4Lastspiele(p: Welle): number | undefined {
+  return p.nachweis.NLQuelle === 'grunddaten' ? lastspiele(p) : p.nachweis.NL;
+}
+
+/** Angaben für DIN 743-4 aus Grunddaten und Nachweis-Einstellungen; ohne Teil 4 undefined */
+export function betriebTeil4(p: Welle): Betrieb | undefined {
+  const e = p.nachweis;
+  if (e.ermuedung !== 'teil4') return undefined;
+  const NL = teil4Lastspiele(p) ?? 0;
+  if (!p.lastkollektiv) return { art: 'zeit', NL, stufen: [], parameter: e.parameter };
+  const summe = p.lastkollektiv.reduce((s, x) => s + Math.max(0, x.anteil), 0);
+  const stufen = p.lastkollektiv.map((s) => ({ faktor: s.faktor, n: summe > 0 ? (NL * Math.max(0, s.anteil)) / summe : 0 }));
+  return { art: 'kollektiv', NL, stufen, parameter: e.parameter };
+}
+
+/** Kollektivstufen mit Lastfaktor und Anteil (0…1) für Lager und Diagramme; ohne Kollektiv eine Stufe mit Faktor 1 */
+export function kollektivAnteile(p: Welle): { f: number; q: number }[] {
+  const k = (p.lastkollektiv ?? []).filter((s) => s.faktor > 0 && s.anteil > 0);
+  const summe = k.reduce((s, x) => s + x.anteil, 0);
+  return k.length ? k.map((s) => ({ f: s.faktor, q: s.anteil / summe })) : [{ f: 1, q: 1 }];
 }
 
 /** übliche Rautiefe Rz in µm je Art des Abschnitts (Vorschlag für neue Querschnitte) */
@@ -651,7 +710,7 @@ export function kerbstellenStatus(p: Welle): { k: Kerbstelle; nr: number; status
         if (Number.isFinite(v)) s = v;
       }
     }
-    return { k, nr: i + 1, status: s !== undefined && s < 2 * p.Smin ? ('kritisch' as const) : ('offen' as const), s };
+    return { k, nr: i + 1, status: s !== undefined && s < 2 * p.nachweis.Smin ? ('kritisch' as const) : ('offen' as const), s };
   });
 }
 
@@ -679,14 +738,9 @@ export function rechenEingabe(p: Welle, qEingabe: Querschnitt): CrossSectionInpu
     surface: { Rz: q.oberflaeche.Rz, KV: p.KV, hardLayer: p.hardLayer, sigmaBRand: p.sigmaBRand },
     loads: { F: comp(q.lasten.F), Mb: comp(q.lasten.Mb), Mt },
     loadCase: q.lastfall,
-    Smin: p.Smin,
-    betrieb: p.betrieb && p.betrieb.art !== 'dauer' ? p.betrieb : undefined,
+    Smin: p.nachweis.Smin,
+    betrieb: betriebTeil4(p),
   };
-}
-
-/** Standardangaben für den Nachweis nach DIN 743-4 */
-export function neuerBetrieb(): Betrieb {
-  return { art: 'dauer', NL: 1e5, stufen: [{ faktor: 1, n: 1e4 }, { faktor: 0.5, n: 1e6 }], parameter: { ...WOEHLER_STANDARD } };
 }
 
 /** maßgebende Sicherheit gegen Ermüdungsbruch: Teil 4, sofern gewählt, sonst S_D nach Teil 1 */
@@ -700,17 +754,24 @@ export function ermuedung(r: CrossSectionResult): { S: number; name: string; ref
 
 /** Fehler in den Angaben nach DIN 743-4 */
 export function betriebFehler(p: Welle): string | undefined {
-  const b = p.betrieb;
-  if (!b || b.art === 'dauer') return undefined;
-  const w = b.parameter;
-  if (!(w.qSigma > 0 && w.qTau > 0)) return 'Die Wöhlerlinienexponenten müssen größer als 0 sein.';
-  if (!(w.ND > w.NS && w.NS > 0)) return 'Es muss 0 < NS < ND gelten.';
-  if (!(w.DM > 0)) return 'Die Minersumme DM muss größer als 0 sein.';
-  if (b.art === 'zeit' && !(b.NL > 0)) return 'Die geforderte Lastspielzahl NL muss größer als 0 sein.';
-  if (b.art === 'kollektiv') {
-    if (b.stufen.some((s) => s.faktor < 0 || s.n < 0)) return 'Lastfaktoren und Lastspielzahlen dürfen nicht negativ sein.';
-    if (!b.stufen.some((s) => s.faktor > 0 && s.n > 0)) return 'Das Lastkollektiv braucht mindestens eine Stufe mit Lastfaktor und Lastspielzahl größer als 0.';
+  const b = betriebTeil4(p);
+  if (b) {
+    const w = b.parameter;
+    if (!(w.qSigma > 0 && w.qTau > 0)) return 'Die Wöhlerlinienexponenten müssen größer als 0 sein.';
+    if (!(w.ND > w.NS && w.NS > 0)) return 'Es muss 0 < NS < ND gelten.';
+    if (b.art === 'kollektiv' && !(w.DM > 0)) return 'Die Minersumme DM muss größer als 0 sein.';
+    if (!(b.NL > 0))
+      return p.nachweis.NLQuelle === 'grunddaten' ? 'Für DIN 743-4 fehlen Drehzahl und Lebensdauer in den Grunddaten (oder eine eigene Lastspielzahl).' : 'Die Lastspielzahl NL muss größer als 0 sein.';
   }
+  return kollektivFehler(p);
+}
+
+/** Fehler im Lastkollektiv der Grunddaten */
+export function kollektivFehler(p: Welle): string | undefined {
+  const k = p.lastkollektiv;
+  if (!k) return undefined;
+  if (k.some((s) => s.faktor < 0 || s.anteil < 0)) return 'Lastfaktoren und Anteile des Lastkollektivs dürfen nicht negativ sein.';
+  if (!k.some((s) => s.faktor > 0 && s.anteil > 0)) return 'Das Lastkollektiv braucht mindestens eine Stufe mit Lastfaktor und Anteil größer als 0.';
   return undefined;
 }
 
@@ -754,8 +815,8 @@ export function lastFehler(p: Welle, q: Querschnitt): string | undefined {
 // ---------- Standardwerte ----------
 
 /** Felder der Welle mit Vorgabewert */
-const PROJEKT_STD = ['art', 'werkstoffName', 'deff', 'di', 'KV', 'hardLayer', 'Smin', 'eigenerWerkstoff.group', 'eigenerWerkstoff.sigmaB', 'eigenerWerkstoff.sigmaS'];
-const BETRIEB_STD = ['NL', 'stufen', ...Object.keys(WOEHLER_STANDARD).map((k) => `parameter.${k}`)];
+const PROJEKT_STD = ['art', 'werkstoffName', 'deff', 'di', 'KV', 'hardLayer', 'Lh', 'eigenerWerkstoff.group', 'eigenerWerkstoff.sigmaB', 'eigenerWerkstoff.sigmaS'];
+const NACHWEIS_STD = ['Smin', 'ermuedung', 'NL', ...Object.keys(WOEHLER_STANDARD).map((k) => `parameter.${k}`)];
 const ENTWURF_STD = ['xA', 'xB', 'festlager', 'KA', 'stossfaktor', 'umlaufend', 'SD'];
 
 /** Felder einer Entwurfslast mit Vorgabewert; Kräfte einer Einzelkraft nicht, denn 0 ist dort eine übliche Eingabe */
@@ -826,10 +887,11 @@ export function pflegeStandard(alt: Welle, neu: Welle): Welle {
   const w = pflege(alt, neu);
   const entwurf = neu.entwurf && pflege(alt.entwurf, neu.entwurf);
   const lagerung = neu.lagerung && pflege(alt.lagerung, neu.lagerung);
+  const nachweis = pflege(alt.nachweis, neu.nachweis);
   const verbindungen = neu.verbindungen && pflegeListe(alt.verbindungen, neu.verbindungen);
   const querschnitte = pflegeListe(alt.querschnitte, neu.querschnitte);
-  if (w === neu && entwurf === neu.entwurf && lagerung === neu.lagerung && verbindungen === neu.verbindungen && querschnitte === neu.querschnitte) return neu;
-  return { ...w, entwurf, lagerung, verbindungen, querschnitte };
+  if (w === neu && entwurf === neu.entwurf && lagerung === neu.lagerung && verbindungen === neu.verbindungen && querschnitte === neu.querschnitte && nachweis === neu.nachweis) return neu;
+  return { ...w, entwurf, lagerung, nachweis, verbindungen, querschnitte };
 }
 
 /** Patch für den Querschnitt, wenn Werte aus einem anderen Schritt als eigene Werte übernommen werden */
@@ -871,7 +933,6 @@ export function normiere(raw: any): Welle {
   p.querschnitte = (Array.isArray(raw?.querschnitte) ? raw.querschnitte : []).map((q: any) => mitVorgaben(neuerQuerschnitt(1), q));
   p.entwurf = raw?.entwurf ? mitVorgaben(neuerEntwurf(), raw.entwurf) : undefined;
   p.gestaltung = raw?.gestaltung ?? undefined;
-  p.betrieb = raw?.betrieb ? mitVorgaben(neuerBetrieb(), raw.betrieb) : undefined;
   p.lagerung = raw?.lagerung ? mitVorgaben(neueLagerauslegung(p), raw.lagerung) : undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   p.verbindungen = Array.isArray(raw?.verbindungen) ? raw.verbindungen.map((v: any) => mitVorgaben(neueVerbindung(p), v)) : undefined;

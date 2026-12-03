@@ -45,7 +45,7 @@ describe('Modul Lager', () => {
     const l = p0.lagerung!;
     const p = { ...p0, lagerung: { ...l, [los]: { ...l[los], C: v[los].Cerf, C0: v[los].C0erf, Cu: 0 } } };
     const r = lagerErgebnis(p)!;
-    expect(r[los].leben!.L10h).toBeCloseTo(l.Lh, 6);
+    expect(r[los].leben!.L10h).toBeCloseTo(p.Lh, 6);
     expect(r[los].statisch.S0).toBeCloseTo(r[los].statisch.S0min, 9);
   });
 

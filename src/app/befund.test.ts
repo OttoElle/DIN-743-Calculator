@@ -13,10 +13,10 @@ describe('Befunde Lager', () => {
     expect(lagerBefunde(p.lagerung!, r)).toEqual([]);
   });
   it('kleine Drehzahl: dünner Schmierfilm wird als Ursache genannt', () => {
-    const p = { ...beispielWelle(), drehzahl: 25, lagerung: { ...beispielWelle().lagerung!, Lh: 100000 } };
+    const p = { ...beispielWelle(), drehzahl: 25, Lh: 100000 };
     const r = lagerErgebnis(p)!;
     expect(r.B.okLeben).toBe(false);
-    const b = lagerBefunde(p.lagerung, r);
+    const b = lagerBefunde(p.lagerung!, r);
     expect(b).toHaveLength(1);
     expect(b[0].ursachen.length).toBeGreaterThanOrEqual(2);
     expect(b[0].hilfen.length).toBeGreaterThanOrEqual(3);

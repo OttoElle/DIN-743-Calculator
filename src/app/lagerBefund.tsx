@@ -50,7 +50,7 @@ export function lagerBefunde(l: Lagerauslegung, r: LagerErgebnis): Befund[] {
       const ursachen: Befund['ursachen'] = [];
       const hilfen: Befund['hilfen'] = [];
       // Lnmh ∝ C^p bei sonst gleichen Werten (aISO hängt nicht von C ab)
-      const Cnoetig = s.lager.C * (l.Lh / s.Lh) ** (1 / L.p);
+      const Cnoetig = s.lager.C * (r.LhSoll / s.Lh) ** (1 / L.p);
       const faktor = erweitert ? L.Lnmh! / L.L10h : 1;
       const schmierfilm = erweitert && L.kappa < 1;
       if (erweitert && faktor < 0.8) {
@@ -73,7 +73,7 @@ export function lagerBefunde(l: Lagerauslegung, r: LagerErgebnis): Befund[] {
             </>,
           );
       }
-      if (L.L10h < l.Lh)
+      if (L.L10h < r.LhSoll)
         ursachen.push(
           <>
             Tragzahl C = {fmt(s.lager.C / 1000, 1)} kN bei P<sub>eq</sub> = {fmt(L.Peq, 0)} N reicht {erweitert ? 'schon ' : ''}für L<sub>10h</sub> nicht ({fmt(L.L10h, 0)} h).
@@ -91,12 +91,12 @@ export function lagerBefunde(l: Lagerauslegung, r: LagerErgebnis): Befund[] {
         </>,
       );
       if (erweitert && L.x < 0.2) hilfen.push(<>Sauberkeit verbessern (Filterung, Dichtung), damit e<sub>C</sub> steigt.</>);
-      hilfen.push(<>Geforderte Lebensdauer L<sub>h</sub> = {fmt(l.Lh, 0)} h mit der Aufgabenstellung abgleichen.</>);
+      hilfen.push(<>Geforderte Lebensdauer L<sub>h</sub> = {fmt(r.LhSoll, 0)} h mit der Aufgabenstellung abgleichen.</>);
       out.push({
         titel: <>Lebensdauer Lager {k}</>,
         vergleich: (
           <>
-            {erweitert ? <>L<sub>nmh</sub></> : <>L<sub>10h</sub></>} = {fmt(s.Lh, 0)} h, gefordert {fmt(l.Lh, 0)} h
+            {erweitert ? <>L<sub>nmh</sub></> : <>L<sub>10h</sub></>} = {fmt(s.Lh, 0)} h, gefordert {fmt(r.LhSoll, 0)} h
           </>
         ),
         ursachen,

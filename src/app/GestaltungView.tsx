@@ -30,6 +30,7 @@ import {
   type Querschnitt,
 } from './model';
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
+import { href } from './navigation';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { RwdrPanel } from './RwdrPanel';
@@ -219,7 +220,7 @@ export function GestaltungSeite(props: {
               first={i === 0}
               alle={g.abschnitte}
               drehzahl={p.drehzahl}
-              onDrehzahl={(drehzahl) => set({ drehzahl })}
+              grunddaten={href(p.id, 'grunddaten')}
             />
           ))}
 
@@ -424,7 +425,7 @@ function AbschnittZeile(props: {
   kerben: { k: Kerbstelle; nr: number }[];
   hinweise: string[];
   drehzahl?: number;
-  onDrehzahl: (n: number) => void;
+  grunddaten: string;
 }) {
   const { a } = props;
   const [zu, umschalten] = useEingeklappt(`abschnitt:${a.id}`);
@@ -543,10 +544,10 @@ function AbschnittZeile(props: {
         </div>
       )}
       {a.art === 'dichtung' && (
-        <RwdrPanel d={a.d} l={a.l} rwdr={a.rwdr} drehzahl={props.drehzahl} onChange={(rwdr) => set({ rwdr })} onDrehzahl={props.onDrehzahl} />
+        <RwdrPanel d={a.d} l={a.l} rwdr={a.rwdr} drehzahl={props.drehzahl} onChange={(rwdr) => set({ rwdr })} grunddaten={props.grunddaten} />
       )}
       {!kegel && a.elemente.map((e, j) => (
-        <ElementZeile key={j} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
+        <ElementZeile key={e.id} e={e} d={a.d} onChange={(neu) => setEl(j, neu)} onRemove={() => set({ elemente: a.elemente.filter((_, k) => k !== j) })} />
       ))}
       <NochEinzugeben meldungen={props.hinweise} />
       {!kegel && <ElementWahl onWahl={(kind) => set({ elemente: [...a.elemente, neuesElement(kind, a)] })} />}

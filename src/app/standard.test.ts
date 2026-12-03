@@ -11,19 +11,20 @@ describe('Standardwerte', () => {
 
   it('neue Welle: vorbelegte Werte sind Standardwerte', () => {
     const p = neueWelle();
-    expect(istStandard(p.standard, 'Smin', 1.2)).toBe(true);
+    expect(istStandard(p.nachweis.standard, 'Smin', 1.2)).toBe(true);
     expect(istStandard(p.standard, 'werkstoffName', '42CrMo4')).toBe(true);
-    expect(istStandard(p.standard, 'betrieb.parameter.qSigma', 5)).toBe(true);
-    expect(istStandard(p.standard, 'Smin', 1.5)).toBe(false);
+    expect(istStandard(p.standard, 'Lh', 10000)).toBe(true);
+    expect(istStandard(p.nachweis.standard, 'parameter.qSigma', 5)).toBe(true);
+    expect(istStandard(p.nachweis.standard, 'Smin', 1.5)).toBe(false);
   });
 
   it('eine Änderung entfernt die Markierung, auch wenn der alte Wert wieder eingegeben wird', () => {
     const p = neueWelle();
-    const p1 = pflegeStandard(p, { ...p, Smin: 1.5 });
-    expect(p1.standard && 'Smin' in p1.standard).toBe(false);
-    const p2 = pflegeStandard(p1, { ...p1, Smin: 1.2 });
-    expect(istStandard(p2.standard, 'Smin', 1.2)).toBe(false);
-    expect(istStandard(p2.standard, 'KV', 1)).toBe(true);
+    const p1 = pflegeStandard(p, { ...p, KV: 1.5 });
+    expect(p1.standard && 'KV' in p1.standard).toBe(false);
+    const p2 = pflegeStandard(p1, { ...p1, KV: 1 });
+    expect(istStandard(p2.standard, 'KV', 1)).toBe(false);
+    expect(istStandard(p2.standard, 'di', 0)).toBe(true);
   });
 
   it('Entwurf und Lasten tragen ihre Standardwerte selbst; Änderungen löschen sie', () => {
@@ -62,7 +63,7 @@ describe('Standardwerte', () => {
   });
 
   it('gespeicherte Standardwerte bleiben beim Laden erhalten', () => {
-    const p = pflegeStandard(neueWelle(), { ...neueWelle(), Smin: 2 });
+    const p = pflegeStandard(neueWelle(), { ...neueWelle(), KV: 2 });
     const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.standard).toEqual(p.standard);
   });

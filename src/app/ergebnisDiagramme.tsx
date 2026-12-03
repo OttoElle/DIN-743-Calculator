@@ -88,7 +88,7 @@ export function LebensdauerDiagramm({ p }: { p: Welle }) {
   if (!r0 || r0.fehler) return null;
   const name = l.rechnung === 'erweitert' ? 'Lnmh' : 'L10h';
   // Achse in 1000 h; reicht bis über beide Lager am Betriebspunkt, höchstens bis zum Zehnfachen der Forderung
-  const yMax = Math.min(10 * l.Lh, Math.max(3 * l.Lh, 1.3 * Math.max(r0.A.Lh, r0.B.Lh))) / 1000;
+  const yMax = Math.min(10 * p.Lh, Math.max(3 * p.Lh, 1.3 * Math.max(r0.A.Lh, r0.B.Lh))) / 1000;
   const sichtbar = (['A', 'B'] as const).filter((k) => r0[k].Lh / 1000 <= yMax);
   const drueber = (k: 'A' | 'B') => (pts[k].every(([, y]) => y > yMax) ? ` (überall über ${fmt(yMax * 1000, 0)} h)` : '');
   return (
@@ -97,7 +97,7 @@ export function LebensdauerDiagramm({ p }: { p: Welle }) {
       series={[
         { label: `Lager A${drueber('A')}`, color: FARBEN.b, points: pts.A },
         { label: `Lager B${drueber('B')}`, color: FARBEN.zd, points: pts.B },
-        { label: `gefordert ${fmt(l.Lh, 0)} h`, color: FARBEN.t, dashed: true, points: [[0, l.Lh / 1000], [nMax, l.Lh / 1000]] },
+        { label: `gefordert ${fmt(p.Lh, 0)} h`, color: FARBEN.t, dashed: true, points: [[0, p.Lh / 1000], [nMax, p.Lh / 1000]] },
       ]}
       markers={sichtbar.map((k, i) => ({ x: n0, y: r0[k].Lh / 1000, label: i === 0 ? `n = ${fmt(n0)} 1/min` : undefined, color: r0[k].okLeben ? '#17703f' : '#b42318' }))}
       x={[0, nMax]}

@@ -1,5 +1,6 @@
 /**
- * Eingabe für den Nachweis nach DIN 743-4: Zeitfestigkeit bei konstanter Amplitude oder Lastkollektiv.
+ * Betrieb der Welle (Grunddaten: Drehzahl, Lebensdauer, Lastkollektiv) und Einstellungen des Nachweises
+ * (Mindestsicherheit, Ermüdung nach DIN 743-1 oder DIN 743-4 mit Wöhlerlinie).
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -9,7 +10,6 @@ import {
   WOEHLER_STANDARD,
   zeitfestigkeit,
   type Betrieb,
-  type Kollektivstufe,
   type Nachweisart,
   type Woehlerparameter,
 } from '../core';
@@ -18,9 +18,10 @@ import { DerivedBar, type Derived } from './Derived';
 import { fmt } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import { betriebFehler, neuerBetrieb, type Welle } from './model';
+import { betriebFehler, betriebTeil4, kollektivFehler, KOLLEKTIV_VORGABE, lastspiele, type KollektivAnteil, type NachweisEinstellungen, type Welle } from './model';
+import { href } from './navigation';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
-import { NochEinzugeben, NumberField, SelectField, StandardTag } from './ui';
+import { NochEinzugeben, NumberField, SelectField, StandardTag, Uebernommen } from './ui';
 import { markierer, type StandardMarke } from './standard';
 
 const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -41,67 +42,129 @@ export const NACHWEISART: Record<Nachweisart, string> = {
   kollektiv: 'Lastkollektiv (DIN 743-4)',
 };
 
-/** Abschnitt „Ermüdung“ der Grunddaten */
-export function BetriebAbschnitt({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
-  const b = p.betrieb ?? neuerBetrieb();
-  const setB = (patch: Partial<Betrieb>) => set({ betrieb: { ...b, ...patch } });
-  const setP = (patch: Partial<Woehlerparameter>) => setB({ parameter: { ...b.parameter, ...patch } });
-  const fehler = betriebFehler({ ...p, betrieb: b });
-  const KA = p.entwurf?.KA ?? 1;
+/** Bereich „Betrieb“ der Grunddaten: gilt für alle Module (Lager, Dichtungen, Verbindungen, Nachweis) */
+export function BetriebGrunddaten({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const std = markierer(p, p.standard, (patch) => set(patch as Partial<Welle>));
+  const N = lastspiele(p);
+  const fehler = kollektivFehler(p);
   return (
     <>
-      <div className="grid">
+      <div className="grid three">
+        <NumberField
+          label="Drehzahl n"
+          unit="1/min"
+          value={p.drehzahl}
+          min={0}
+          onChange={(drehzahl) => set({ drehzahl })}
+          hint={<Hilfe was="Betriebsdrehzahl dieser Welle." woher="Aufgabenstellung; bei Zwischenwellen über die Übersetzung aus der Antriebsdrehzahl." wofuer="Lagerlebensdauer, Dichtringe und Lastspielzahl für DIN 743-4." />}
+        />
+        <NumberField
+          label={<>geforderte Lebensdauer L<sub>h</sub></>}
+          unit="h"
+          value={p.Lh}
+          min={0}
+          onChange={(Lh) => set({ Lh })}
+          standard={std('Lh', p.Lh)}
+          hint={<Hilfe woher="Aufgabenstellung. Richtwerte: allgemeine Getriebe etwa 4 000 bis 20 000 h, im Dauerbetrieb höher." wofuer="Lebensdauer der Lager und Lastspielzahl N = 60·n·Lh für DIN 743-4." />}
+        />
+        <SelectField
+          label="Belastung im Betrieb"
+          value={p.lastkollektiv ? 'kollektiv' : 'gleich'}
+          options={[
+            { value: 'gleich', label: 'gleichbleibend' },
+            { value: 'kollektiv', label: 'Lastkollektiv (Stufen)' },
+          ]}
+          onChange={(v) => set({ lastkollektiv: v === 'kollektiv' ? KOLLEKTIV_VORGABE.map((x) => ({ ...x })) : undefined, standard: { ...p.standard, ...(v === 'kollektiv' ? { lastkollektiv: KOLLEKTIV_VORGABE } : {}) } })}
+          hint={<Hilfe was="Gleichbleibend: Die eingegebenen Lasten wirken die ganze Lebensdauer. Lastkollektiv: Betriebszustände unterschiedlicher Höhe mit ihrem Anteil." woher="Aufgabenstellung, z. B. Betrieb mit Teillast." wofuer="Lagerlebensdauer und, wenn im Nachweis gewählt, Betriebsfestigkeit nach DIN 743-4." />}
+        />
+      </div>
+      {p.lastkollektiv && <KollektivTabelle stufen={p.lastkollektiv} N={N} onChange={(lastkollektiv) => set({ lastkollektiv })} standard={std('lastkollektiv', p.lastkollektiv)} />}
+      <NochEinzugeben meldungen={[fehler]} />
+      {N !== undefined && <DerivedBar items={[{ key: 'N', sym: 'N', wert: fmtN(N), formel: <>60 · n · L<sub>h</sub></>, info: 'Lastspiele über die Lebensdauer, eines je Umdrehung' }]} />}
+    </>
+  );
+}
+
+/** Einstellungen des Nachweises: Mindestsicherheit und Nachweis gegen Ermüdungsbruch */
+export function NachweisEinstellungenAbschnitt({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
+  const e = p.nachweis;
+  const setE = (patch: Partial<NachweisEinstellungen>) => set({ nachweis: { ...e, ...patch } });
+  const setP = (patch: Partial<Woehlerparameter>) => setE({ parameter: { ...e.parameter, ...patch } });
+  const std = markierer(e, e.standard, (patch) => setE(patch as Partial<NachweisEinstellungen>));
+  const b = betriebTeil4(p);
+  const fehler = betriebFehler(p);
+  const KA = p.entwurf?.KA ?? 1;
+  const N = lastspiele(p);
+  return (
+    <>
+      <div className="grid three">
+        <NumberField
+          label={<>Mindestsicherheit S<sub>min</sub></>}
+          value={e.Smin}
+          min={1}
+          onChange={(Smin) => setE({ Smin })}
+          standard={std('Smin', e.Smin)}
+          hint={<Hilfe was="Geforderte Sicherheit gegen Ermüdungsbruch und bleibende Verformung." woher="DIN 743 fordert mindestens 1,2; höhere Werte nach Aufgabenstellung oder Vereinbarung." wofuer="Grenze, ab der ein Querschnitt als nachgewiesen gilt." />}
+        />
         <SelectField
           label="Nachweis gegen Ermüdungsbruch"
-          value={b.art}
-          options={(Object.keys(NACHWEISART) as Nachweisart[]).map((value) => ({ value, label: NACHWEISART[value] }))}
-          onChange={(art) => setB({ art })}
+          value={e.ermuedung}
+          options={[
+            { value: 'teil1', label: 'Dauerfestigkeit (DIN 743-1)' },
+            { value: 'teil4', label: p.lastkollektiv ? 'Betriebsfestigkeit mit Lastkollektiv (DIN 743-4)' : 'Zeitfestigkeit (DIN 743-4)' },
+          ]}
+          onChange={(ermuedung) => setE({ ermuedung })}
+          standard={std('ermuedung', e.ermuedung)}
           hint={
             <Hilfe
-              was="Dauerfestigkeit: beliebig viele Lastwechsel. Zeitfestigkeit: begrenzte Zahl von Lastwechseln. Lastkollektiv: Betriebszustände unterschiedlicher Höhe."
+              was="Dauerfestigkeit: beliebig viele Lastwechsel. DIN 743-4: begrenzte Zahl von Lastwechseln und, falls in den Grunddaten angegeben, das Lastkollektiv."
               woher="Aufgabenstellung. Im Zweifel Dauerfestigkeit, sie liegt auf der sicheren Seite."
-              wofuer="Welche ertragbare Amplitude der Nachweis ansetzt (DIN 743-1 oder -4)."
+              wofuer="Welche ertragbare Amplitude der Nachweis ansetzt."
             />
           }
         />
-        {b.art === 'zeit' && (
-          <NumberField
-            label={<>geforderte Lastspielzahl N<sub>L</sub></>}
-            value={b.NL}
-            min={0}
-            onChange={(NL) => setB({ NL })}
-            standard={std('betrieb.NL', b.NL)}
-            hint={<Hilfe was="Zahl der Lastwechsel über die Lebensdauer; bei Umlaufbiegung einer je Umdrehung." woher="Aus Drehzahl und Betriebsdauer (Rechner darunter), Eingabe z. B. als 2·10^5." wofuer={<>Erhöht die ertragbare Amplitude, solange N<sub>L</sub> unter N<sub>D</sub> liegt.</>} />}
-          />
-        )}
       </div>
-      {b.art === 'zeit' && <LastspielRechner drehzahl={p.drehzahl} onUebernehmen={(NL) => setB({ NL })} />}
-      {b.art === 'kollektiv' && <KollektivTabelle stufen={b.stufen} ND={b.parameter.ND} onChange={(stufen) => setB({ stufen })} standard={std('betrieb.stufen', b.stufen)} />}
-      {b.art !== 'dauer' && (
+      {e.ermuedung === 'teil4' && (
         <>
           <div className="grid three">
-            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={b.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('betrieb.parameter.qSigma', b.parameter.qSigma)} hint={<Hilfe was="Neigung der Wöhlerlinie im Zeitfestigkeitsbereich." woher="Normwert 5 für gekerbte Rundstäbe (DIN 743-4)." />} />
-            <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={b.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} standard={std('betrieb.parameter.qTau', b.parameter.qTau)} hint={<Hilfe was="Neigung der Wöhlerlinie für Torsion." woher="Normwert 8 für gekerbte Rundstäbe (DIN 743-4)." />} />
-            <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={b.parameter.ND} min={0} onChange={(ND) => setP({ ND })} standard={std('betrieb.parameter.ND', b.parameter.ND)} hint={<Hilfe was="Lastspielzahl, ab der die Dauerfestigkeit gilt." woher="Normwert 10^6 (DIN 743-4)." />} />
-            <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={b.parameter.NS} min={0} onChange={(NS) => setP({ NS })} standard={std('betrieb.parameter.NS', b.parameter.NS)} hint={<Hilfe was="Untere Grenze der Zeitfestigkeit; darunter gilt Teil 4 nicht." woher="Normwert 10^3 (DIN 743-4)." />} />
-            {b.art === 'kollektiv' && (
-              <NumberField label={<>Minersumme D<sub>M</sub></>} value={b.parameter.DM} min={0} onChange={(DM) => setP({ DM })} standard={std('betrieb.parameter.DM', b.parameter.DM)} hint={<Hilfe was="Schadenssumme, bei der Versagen angenommen wird." woher="Empfohlen 0,3; mit eigener Erfahrung bis 1 (DIN 743-4)." wofuer="Je kleiner, desto vorsichtiger die Kollektivrechnung." />} />
+            <SelectField
+              label={<>Lastspielzahl N<sub>L</sub></>}
+              value={e.NLQuelle}
+              options={[
+                { value: 'grunddaten', label: 'aus den Grunddaten (60·n·Lh)' },
+                { value: 'eigen', label: 'eigene Eingabe' },
+              ]}
+              onChange={(NLQuelle) => setE({ NLQuelle })}
+              hint={<Hilfe was="Zahl der Lastwechsel über die Lebensdauer; bei Umlaufbiegung einer je Umdrehung." woher="Aus Drehzahl und Lebensdauer der Grunddaten oder aus der Aufgabenstellung." wofuer={<>Erhöht die ertragbare Amplitude, solange N<sub>L</sub> unter N<sub>D</sub> liegt; beim Kollektiv die Summe aller Stufen.</>} />}
+            />
+            {e.NLQuelle === 'grunddaten' ? (
+              <Uebernommen label={<>N<sub>L</sub> = 60·n·L<sub>h</sub></>} wert={N !== undefined ? fmtN(N) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />
+            ) : (
+              <NumberField label={<>N<sub>L</sub></>} value={e.NL} min={0} onChange={(NL) => setE({ NL })} standard={std('NL', e.NL)} hint={<Hilfe woher="Eingabe z. B. als 2·10^5." />} />
             )}
           </div>
-          <Abweichungen p={b.parameter} art={b.art} />
+          <div className="grid three">
+            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={e.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('parameter.qSigma', e.parameter.qSigma)} hint={<Hilfe was="Neigung der Wöhlerlinie im Zeitfestigkeitsbereich." woher="Normwert 5 für gekerbte Rundstäbe (DIN 743-4)." />} />
+            <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={e.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} standard={std('parameter.qTau', e.parameter.qTau)} hint={<Hilfe was="Neigung der Wöhlerlinie für Torsion." woher="Normwert 8 für gekerbte Rundstäbe (DIN 743-4)." />} />
+            <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={e.parameter.ND} min={0} onChange={(ND) => setP({ ND })} standard={std('parameter.ND', e.parameter.ND)} hint={<Hilfe was="Lastspielzahl, ab der die Dauerfestigkeit gilt." woher="Normwert 10^6 (DIN 743-4)." />} />
+            <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={e.parameter.NS} min={0} onChange={(NS) => setP({ NS })} standard={std('parameter.NS', e.parameter.NS)} hint={<Hilfe was="Untere Grenze der Zeitfestigkeit; darunter gilt Teil 4 nicht." woher="Normwert 10^3 (DIN 743-4)." />} />
+            {p.lastkollektiv && (
+              <NumberField label={<>Minersumme D<sub>M</sub></>} value={e.parameter.DM} min={0} onChange={(DM) => setP({ DM })} standard={std('parameter.DM', e.parameter.DM)} hint={<Hilfe was="Schadenssumme, bei der Versagen angenommen wird." woher="Empfohlen 0,3; mit eigener Erfahrung bis 1 (DIN 743-4)." wofuer="Je kleiner, desto vorsichtiger die Kollektivrechnung." />} />
+            )}
+          </div>
+          {b && <Abweichungen p={e.parameter} art={b.art} />}
           <NochEinzugeben meldungen={[fehler]} />
-          {!fehler && b.art === 'kollektiv' && KA !== 1 && (
+          {!fehler && b?.art === 'kollektiv' && KA !== 1 && (
             <ul className="notes"><li className="info">
               Im Entwurf ist K<sub>A</sub> = {fmt(KA)} eingestellt. Ein Lastkollektiv beschreibt den Betrieb bereits; in der Regel ist dann K<sub>A</sub> = 1.
             </li></ul>
           )}
-          {!fehler && (
+          {!fehler && b && (
             <Collapsible summary={b.art === 'zeit' ? 'Diagramm zur Wöhlerlinie' : 'Diagramm zum Lastkollektiv'}>
               {b.art === 'zeit' ? <ZeitDiagramm b={b} /> : <KollektivDiagramm b={b} />}
             </Collapsible>
           )}
-          {!fehler && <DerivedBar items={betriebItems(b)} />}
+          {!fehler && b && <DerivedBar items={betriebItems(b)} />}
         </>
       )}
     </>
@@ -115,26 +178,6 @@ function Abweichungen({ p, art }: { p: Woehlerparameter; art: Nachweisart }) {
     <ul className="notes"><li className="info">
       Abweichend von den Normwerten gewählt: {keys.join(', ')}. Die Norm verlangt, dies in der Dokumentation auszuweisen; der Bericht führt die Werte auf.
     </li></ul>
-  );
-}
-
-function LastspielRechner({ drehzahl, onUebernehmen }: { drehzahl?: number; onUebernehmen: (NL: number) => void }) {
-  const [n, setN] = useState(drehzahl || 1000);
-  const [Lh, setLh] = useState(1000);
-  const NL = 60 * n * Lh;
-  return (
-    <div className="grid three sub">
-      <NumberField label="Drehzahl n" unit="1/min" value={n} min={0} onChange={setN} />
-      <NumberField label={<>Betriebsdauer L<sub>h</sub></>} unit="h" value={Lh} min={0} onChange={setLh} />
-      <div className="field">
-        <span className="label">
-          N = 60 · n · Lh = {fmtN(NL)}
-        </span>
-        <button onClick={() => onUebernehmen(NL)} disabled={!(NL > 0)}>
-          <Icon name="check" /> Als NL übernehmen
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -169,17 +212,16 @@ function ZellZahl({ value, onChange, label }: { value: number; onChange: (v: num
   );
 }
 
-function KollektivTabelle({ stufen, ND, onChange, standard }: { stufen: Kollektivstufe[]; ND: number; onChange: (s: Kollektivstufe[]) => void; standard?: StandardMarke }) {
-  const a = werteKollektivAus(stufen, ND);
-  const setS = (i: number, patch: Partial<Kollektivstufe>) => onChange(stufen.map((s, k) => (k === i ? { ...s, ...patch } : s)));
-  /** berücksichtigte Lastspielzahl je eingegebener Stufe */
-  const wirksam = (s: Kollektivstufe) => a.stufen.find((w) => w.faktor === s.faktor && w.nGesamt === s.n)?.n ?? 0;
+function KollektivTabelle({ stufen, N, onChange, standard }: { stufen: KollektivAnteil[]; N?: number; onChange: (s: KollektivAnteil[]) => void; standard?: StandardMarke }) {
+  const setS = (i: number, patch: Partial<KollektivAnteil>) => onChange(stufen.map((s, k) => (k === i ? { ...s, ...patch } : s)));
+  const summe = stufen.reduce((s, x) => s + Math.max(0, x.anteil), 0);
   return (
     <>
       <Explain title="Wie das Lastkollektiv eingegeben wird">
-        Jede Stufe ist ein Betriebszustand. Der Lastfaktor ist das Verhältnis ihrer Last zu den Lasten, die im Nachweis eingegeben
-        sind; die größte Stufe hat in der Regel den Faktor 1. Alle Lasten der Welle (Biegung, Torsion, Längskraft) ändern sich mit
-        demselben Faktor. Stufen, die über N<sub>D</sub> hinausgehen, werden dort abgeschnitten (Methode „Miner – erweitert“).
+        Jede Stufe ist ein Betriebszustand. Der Lastfaktor ist das Verhältnis ihrer Last zu den eingegebenen Lasten; die größte
+        Stufe hat in der Regel den Faktor 1. Alle Lasten der Welle (Biegung, Torsion, Längskraft, Lagerkräfte) ändern sich mit
+        demselben Faktor. Der Anteil ist der Teil aller Lastspiele (bei gleicher Drehzahl: der Betriebszeit), in dem die Stufe
+        wirkt; die Anteile werden auf ihre Summe bezogen.
       </Explain>
       {standard?.aktiv && (
         <p className="std-summe">
@@ -192,8 +234,8 @@ function KollektivTabelle({ stufen, ND, onChange, standard }: { stufen: Kollekti
             <tr>
               <th>Stufe</th>
               <th>Lastfaktor</th>
-              <th>Lastspielzahl n<sub>i</sub></th>
-              <th className="num">berücksichtigt</th>
+              <th>Anteil in %</th>
+              <th className="num">Lastspiele n<sub>i</sub></th>
               <th />
             </tr>
           </thead>
@@ -202,8 +244,8 @@ function KollektivTabelle({ stufen, ND, onChange, standard }: { stufen: Kollekti
               <tr key={i}>
                 <td>{i + 1}</td>
                 <td><ZellZahl label={`Lastfaktor Stufe ${i + 1}`} value={s.faktor} onChange={(faktor) => setS(i, { faktor })} /></td>
-                <td><ZellZahl label={`Lastspielzahl Stufe ${i + 1}`} value={s.n} onChange={(n) => setS(i, { n })} /></td>
-                <td className="num">{fmtN(wirksam(s))}</td>
+                <td><ZellZahl label={`Anteil Stufe ${i + 1}`} value={s.anteil} onChange={(anteil) => setS(i, { anteil })} /></td>
+                <td className="num">{N !== undefined && summe > 0 ? fmtN((N * Math.max(0, s.anteil)) / summe) : '–'}</td>
                 <td>
                   <button className="danger" title="Stufe entfernen" onClick={() => onChange(stufen.filter((_, k) => k !== i))}>
                     <Icon name="trash" />
@@ -215,12 +257,10 @@ function KollektivTabelle({ stufen, ND, onChange, standard }: { stufen: Kollekti
         </table>
       </div>
       <p>
-        <button onClick={() => onChange([...stufen, { faktor: stufen.length ? Math.min(...stufen.map((s) => s.faktor)) / 2 : 1, n: 1e6 }])}>
+        <button onClick={() => onChange([...stufen, { faktor: stufen.length ? Math.min(...stufen.map((s) => s.faktor)) / 2 : 1, anteil: 10 }])}>
           <Icon name="plus" /> Stufe anfügen
         </button>{' '}
-        <span className="muted">
-          Σn<sub>i</sub> = {fmtN(a.summeN)} · {a.dauerbereich ? 'Dauerfestigkeitsbereich' : 'Zeitfestigkeitsbereich'}
-        </span>
+        <span className="muted">Summe der Anteile {fmt(summe)} %{N === undefined ? ' · Lastspiele mit Drehzahl und Lebensdauer' : ''}</span>
       </p>
     </>
   );

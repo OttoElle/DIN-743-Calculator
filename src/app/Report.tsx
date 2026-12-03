@@ -4,11 +4,11 @@
 import { Fragment, type ReactNode } from 'react';
 import { Icon } from './Icons';
 import { Checkbox } from './ui';
-import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '../core';
+import { MATERIAL_GROUP_LABELS, type Betrieb, type CrossSectionResult, type LoadType, type Woehlerparameter } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
 import { fmtN, NACHWEISART, SymErm } from './BetriebView';
-import { berechne, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
+import { berechne, betriebTeil4, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
@@ -314,8 +314,9 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
   const aus = new Set(p.berichtAus ?? []);
   const mit = (k: string) => !aus.has(k);
   const umschalten = (k: string) => onChange({ ...p, berichtAus: aus.has(k) ? [...aus].filter((x) => x !== k) : [...aus, k] });
+  const b4 = betriebTeil4(p);
   const teile: { k: string; label: string; da: boolean }[] = [
-    { k: 'betrieb', label: 'Ermüdung (Teil 4)', da: !!p.betrieb && p.betrieb.art !== 'dauer' },
+    { k: 'betrieb', label: 'Ermüdung (Teil 4)', da: !!b4 },
     { k: 'entwurf', label: 'Entwurf', da: !!p.entwurf },
     { k: 'gestaltung', label: 'Gestaltung', da: !!p.gestaltung },
     { k: 'uebersicht', label: 'Übersicht Nachweis', da: true },
@@ -377,12 +378,13 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
             <tr><td>Werkstoff</td><td>{w.name} ({MATERIAL_GROUP_LABELS[w.group]}), σ<sub>B</sub>(d<sub>B</sub>) = {n(w.sigmaB)} N/mm², σ<sub>S</sub>(d<sub>B</sub>) = {n(w.sigmaS)} N/mm²</td></tr>
             <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(p.deff)} mm</td></tr>
             <tr><td>Oberflächenverfestigung</td><td>K<sub>V</sub> = {n(p.KV)}{p.hardLayer ? `, harte Randschicht${p.sigmaBRand ? `, σB,Rand = ${n(p.sigmaBRand)} N/mm²` : ''}` : ''}</td></tr>
-            <tr><td>Mindestsicherheit</td><td>S<sub>min</sub> = {fmtS(p.Smin)}</td></tr>
-            <tr><td>Ermüdung</td><td>{NACHWEISART[p.betrieb?.art ?? 'dauer']}</td></tr>
-            <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07{p.betrieb && p.betrieb.art !== 'dauer' ? ', DIN 743-4:2012-12' : ''}</td></tr>
+            <tr><td>Betrieb</td><td>{p.drehzahl ? `n = ${n(p.drehzahl)} 1/min, ` : ''}geforderte Lebensdauer L<sub>h</sub> = {n(p.Lh, 0)} h{p.lastkollektiv ? `, Lastkollektiv mit ${p.lastkollektiv.length} Stufen` : ', gleichbleibende Belastung'}</td></tr>
+            <tr><td>Mindestsicherheit</td><td>S<sub>min</sub> = {fmtS(p.nachweis.Smin)}</td></tr>
+            <tr><td>Ermüdung</td><td>{NACHWEISART[b4?.art ?? 'dauer']}</td></tr>
+            <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07{b4 ? ', DIN 743-4:2012-12' : ''}</td></tr>
           </tbody>
         </table>
-        {p.betrieb && p.betrieb.art !== 'dauer' && mit('betrieb') && <BetriebBericht p={p} />}
+        {b4 && mit('betrieb') && <BetriebBericht b={b4} />}
 
         {p.entwurf && mit('entwurf') && <EntwurfBericht p={p} />}
         {p.gestaltung && mit('gestaltung') && <GestaltungBericht p={p} />}
@@ -396,7 +398,7 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
               <th>Querschnitt</th>
               <th>Kerbe</th>
               <th className="num">d in mm</th>
-              <th className="num"><SymErm teil4={!!p.betrieb && p.betrieb.art !== 'dauer'} /></th>
+              <th className="num"><SymErm teil4={!!b4} /></th>
               <th className="num">S<sub>F</sub></th>
               <th>Ergebnis</th>
             </tr>
@@ -592,8 +594,7 @@ function EntwurfBericht({ p }: { p: Welle }) {
   );
 }
 
-function BetriebBericht({ p }: { p: Welle }) {
-  const b = p.betrieb!;
+function BetriebBericht({ b }: { b: Betrieb }) {
   const w = b.parameter;
   const a = b.art === 'kollektiv' ? werteKollektivAus(b.stufen, w.ND) : undefined;
   return (
@@ -601,13 +602,13 @@ function BetriebBericht({ p }: { p: Welle }) {
       <h3 className="r-h3">Betrieb nach DIN 743-4</h3>
       <table className="r-kv">
         <tbody>
-          {b.art === 'zeit' && <tr><td>geforderte Lastspielzahl</td><td>N<sub>L</sub> = {fmtN(b.NL)}</td></tr>}
+          <tr><td>Lastspielzahl</td><td>N<sub>L</sub> = {fmtN(b.NL)}</td></tr>
           <tr>
             <td>Wöhlerlinie</td>
             <td>
               q<sub>σ</sub> = {n(w.qSigma)}, q<sub>τ</sub> = {n(w.qTau)}, N<sub>D</sub> = {fmtN(w.ND)}, N<sub>S</sub> = {fmtN(w.NS)}
               {b.art === 'kollektiv' && <>, D<sub>M</sub> = {n(w.DM)}</>}
-              {(Object.keys(WOEHLER_STANDARD) as (keyof typeof w)[]).some((k) => (b.art === 'kollektiv' || k !== 'DM') && w[k] !== WOEHLER_STANDARD[k]) && ' (abweichend von den Normwerten gewählt)'}
+              {(Object.keys(WOEHLER_STANDARD) as (keyof Woehlerparameter)[]).some((k) => (b.art === 'kollektiv' || k !== 'DM') && w[k] !== WOEHLER_STANDARD[k]) && ' (abweichend von den Normwerten gewählt)'}
             </td>
           </tr>
           {a && (
@@ -732,7 +733,7 @@ function LagerBericht({ p }: { p: Welle }) {
               {r.kollektivStufen > 0 && `; Lastkollektiv mit ${r.kollektivStufen} Stufen`}
             </td>
           </tr>
-          <tr><td>Betrieb</td><td>n = {n(r.n)} 1/min, geforderte Lebensdauer {n(l.Lh, 0)} h, Zuverlässigkeit {n(l.zuverlaessigkeit)} %, {S0_BETRIEB_NAME[l.s0Betrieb]}</td></tr>
+          <tr><td>Betrieb</td><td>n = {n(r.n)} 1/min, geforderte Lebensdauer {n(p.Lh, 0)} h, Zuverlässigkeit {n(l.zuverlaessigkeit)} %, {S0_BETRIEB_NAME[l.s0Betrieb]}</td></tr>
           <tr>
             <td>Schmierung</td>
             <td>
@@ -764,7 +765,7 @@ function LagerBericht({ p }: { p: Welle }) {
               </tbody>
             </table>
             <p className={r[k].okLeben && r[k].okStatisch ? 'r-fazit ok' : 'r-fazit fail'}>
-              {r[k].leben?.Lnmh !== undefined ? 'Erweiterte' : 'Nominelle'} Lebensdauer {n(r[k].Lh, 0)} h {r[k].okLeben ? '≥' : '<'} {n(l.Lh, 0)} h;
+              {r[k].leben?.Lnmh !== undefined ? 'Erweiterte' : 'Nominelle'} Lebensdauer {n(r[k].Lh, 0)} h {r[k].okLeben ? '≥' : '<'} {n(p.Lh, 0)} h;
               statische Tragsicherheit S<sub>0</sub> = {fmtS(r[k].statisch.S0)} {r[k].okStatisch ? '≥' : '<'} {fmtS(r[k].statisch.S0min)}.
             </p>
             {r[k].hinweise.map((h) => <p key={h} className="r-muted">{h}</p>)}

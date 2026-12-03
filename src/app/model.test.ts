@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielBasis, berechne, ermuedung, neuerBetrieb, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, neuerEntwurf, neueWelle, wirksam } from './model';
+import { beispielBasis, berechne, betriebFehler, betriebTeil4, ermuedung, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, neuerEntwurf, neueWelle, wirksam } from './model';
 import { kerbstellen, type Abschnitt } from '../core';
 
 /** Welle mit unvollständig gespeicherten Feldern */
@@ -352,32 +352,36 @@ describe('Querschnittsliste und Kerbstellen-Status', () => {
     const st = kerbstellenStatus(p);
     expect(st.filter((s) => s.status === 'angelegt')).toHaveLength(1);
     expect(st.filter((s) => s.status !== 'angelegt').every((s) => s.s === undefined || s.s > 0)).toBe(true);
-    const streng = { ...p, Smin: 50 };
+    const streng = { ...p, nachweis: { ...p.nachweis, Smin: 50 } };
     expect(kerbstellenStatus(streng).some((s) => s.status === 'kritisch')).toBe(true);
   });
 });
 
 describe('Betrieb nach DIN 743-4', () => {
-  it('Laden ergänzt fehlende Parameter', () => {
-    const p = normiere({ ...neueWelle(), betrieb: { art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }], parameter: { DM: 0.5 } } });
-    expect(p.betrieb!.art).toBe('kollektiv');
-    expect(p.betrieb!.parameter).toEqual({ qSigma: 5, qTau: 8, ND: 1e6, NS: 1e3, DM: 0.5 });
-    expect(normiere(neueWelle()).betrieb).toBeUndefined();
+  const mit = (p: ReturnType<typeof beispielBasis>, patch: Partial<ReturnType<typeof beispielBasis>['nachweis']>) => ({ ...p, nachweis: { ...p.nachweis, ermuedung: 'teil4' as const, ...patch } });
+  it('Lastspielzahl aus Drehzahl und Lebensdauer der Grunddaten, Kollektivanteile werden zu Lastspielen', () => {
+    const p = { ...mit(beispielBasis(), {}), drehzahl: 100, Lh: 1000, lastkollektiv: [{ faktor: 1, anteil: 1 }, { faktor: 0.5, anteil: 3 }] };
+    const b = betriebTeil4(p)!;
+    expect(b.NL).toBe(6e6);
+    expect(b.art).toBe('kollektiv');
+    expect(b.stufen.map((s) => s.n)).toEqual([1.5e6, 4.5e6]);
+    expect(betriebTeil4({ ...p, nachweis: { ...p.nachweis, ermuedung: 'teil1' } })).toBeUndefined();
+    expect(betriebFehler({ ...p, drehzahl: undefined })).toMatch(/Drehzahl/);
   });
   it('Kollektiv mindert die Sicherheit nicht unter Teil 1 bei Σn ≥ ND, Zeitfestigkeit erhöht sie', () => {
     const p0 = beispielBasis();
     const q = p0.querschnitte[0];
     const teil1 = berechne(p0, q).result!;
-    const koll = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }, { faktor: 0.5, n: 1e8 }] } }, q).result!;
+    const koll = berechne({ ...mit(p0, { NLQuelle: 'eigen', NL: 1e4 + 1e8 }), lastkollektiv: [{ faktor: 1, anteil: 1e4 }, { faktor: 0.5, anteil: 1e8 }] }, q).result!;
     expect(koll.teil4!.S).toBeGreaterThan(teil1.SD);
     expect(ermuedung(koll).S).toBe(koll.teil4!.S);
-    const zeit = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'zeit', NL: 1e5 } }, q).result!;
+    const zeit = berechne(mit(p0, { NLQuelle: 'eigen', NL: 1e5 }), q).result!;
     expect(zeit.teil4!.S).toBeGreaterThan(teil1.SD);
     expect(ermuedung(zeit).ref).toBe('DIN 743-4, Gl. (15)');
   });
   it('leeres Kollektiv ist ein Eingabefehler', () => {
     const p0 = beispielBasis();
-    const r = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'kollektiv', stufen: [] } }, p0.querschnitte[0]);
+    const r = berechne({ ...mit(p0, { NLQuelle: 'eigen', NL: 1e6 }), lastkollektiv: [] }, p0.querschnitte[0]);
     expect(r.fehler).toMatch(/Lastkollektiv/);
   });
 });

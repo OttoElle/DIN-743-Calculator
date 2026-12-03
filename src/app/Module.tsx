@@ -26,8 +26,9 @@ import { lagerErgebnis, lagerungAnlegen } from './lagerModel';
 import { ART_NAME, rechneVerbindung, verbindungen, verbindungenAnlegen, verbindungenStatus } from './passfederModel';
 import { SymErm } from './BetriebView';
 import { WellenUmriss } from './WellenUmriss';
+import { href, type Modul } from './navigation';
+export { href, type Modul };
 
-export type Modul = 'grunddaten' | 'entwurf' | 'gestaltung' | 'nachweis' | 'lagerung' | 'verbindungen';
 
 export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boolean; zweck?: string }[] = [
   { key: 'grunddaten', titel: 'Grunddaten', icon: 'welle' },
@@ -40,9 +41,6 @@ export const MODULE: { key: Modul; titel: string; icon: IconName; optional?: boo
 
 export const modulTitel = (m: Modul) => MODULE.find((x) => x.key === m)!.titel;
 
-export function href(pid: string, modul?: Modul | 'bericht', qid?: string) {
-  return `#/p/${pid}${modul ? `/${modul}` : ''}${qid ? `/${qid}` : ''}`;
-}
 
 function angelegt(p: Welle, m: Modul) {
   return m === 'entwurf' ? !!p.entwurf : m === 'gestaltung' ? !!p.gestaltung : m === 'lagerung' ? !!p.lagerung : m === 'verbindungen' ? !!p.verbindungen : true;
@@ -72,7 +70,7 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
     const w = werkstoff(p);
     return (
       <>
-        {w.name} · d<sub>eff</sub> {fmt(p.deff)} mm{p.di > 0 && <> · d<sub>i</sub> {fmt(p.di)} mm</>} · S<sub>min</sub> {fmtS(p.Smin)}
+        {w.name} · d<sub>eff</sub> {fmt(p.deff)} mm{p.di > 0 && <> · d<sub>i</sub> {fmt(p.di)} mm</>}{p.drehzahl ? <> · n {fmt(p.drehzahl)} 1/min</> : null}
       </>
     );
   }
@@ -128,7 +126,7 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
       {s.n} Querschnitt{s.n === 1 ? '' : 'e'}
       {Number.isFinite(s.SD) && (
         <>
-          {' '}· min <SymErm teil4={!!p.betrieb && p.betrieb.art !== 'dauer'} /> {fmtS(s.SD)} · min S<sub>F</sub> {fmtS(s.SF)}
+          {' '}· min <SymErm teil4={p.nachweis.ermuedung === 'teil4'} /> {fmtS(s.SD)} · min S<sub>F</sub> {fmtS(s.SF)}
         </>
       )}
     </>
@@ -166,7 +164,7 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
       ['Werkstoff', <>{w.name}, σ<sub>B</sub> {fmt(w.sigmaB)} / σ<sub>S</sub> {fmt(w.sigmaS)} N/mm²</>],
       [<>d<sub>eff</sub></>, `${fmt(p.deff)} mm${p.deffQuelle === 'gestaltung' && p.gestaltung ? ' (aus Gestaltung)' : ''}`],
       ['Oberfläche', <>K<sub>V</sub> = {fmt(p.KV)}{p.hardLayer ? ', harte Randschicht' : ''}</>],
-      [<>S<sub>min</sub></>, fmtS(p.Smin)],
+      ['Betrieb', <>{p.drehzahl ? `n = ${fmt(p.drehzahl)} 1/min, ` : 'Drehzahl fehlt, '}L<sub>h</sub> = {fmt(p.Lh, 0)} h{p.lastkollektiv ? `, Lastkollektiv mit ${p.lastkollektiv.length} Stufen` : ''}</>],
     ];
   }
   if (m === 'entwurf') {

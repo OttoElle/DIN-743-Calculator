@@ -24,7 +24,7 @@ import {
   type Sauberkeit,
   type StatischAequivalent,
 } from '../core';
-import { loeseEntwurf, type Welle } from './model';
+import { kollektivAnteile, loeseEntwurf, type Welle } from './model';
 import { eintraege, type Standardwerte } from './standard';
 
 export interface LagerSchmierung {
@@ -63,15 +63,13 @@ export interface Lagerauslegung {
   /** Anwendungsfaktor und Faktor für die Maximalbelastung (nur bei eigenen Lasten; sonst aus dem Entwurf) */
   KA: number;
   stossfaktor: number;
-  /** geforderte Lebensdauer in h */
-  Lh: number;
   /** Zuverlässigkeit in % (90 = L10) */
   zuverlaessigkeit: number;
   /** nominell: nur L10h; erweitert: Lnmh mit Schmierung und Cu (DIN ISO 281) */
   rechnung: 'nominell' | 'erweitert';
   schmierung: LagerSchmierung;
   s0Betrieb: S0Betrieb;
-  /** Lastkollektiv aus „Ermüdung“ (DIN 743-4) auch für die Lager verwenden */
+  /** Lastkollektiv der Grunddaten auch für die Lager verwenden */
   kollektiv: boolean;
 }
 
@@ -100,7 +98,6 @@ export function neueLagerauslegung(p: Welle): Lagerauslegung {
     eigen: { FrA: 0, FrB: 0, Ka: 0 },
     KA: 1,
     stossfaktor: 1,
-    Lh: 10000,
     zuverlaessigkeit: 90,
     rechnung: 'nominell',
     schmierung: { eingabe: 'vg', vg: 220, t: 70, nu: 50, sauberkeit: 'normal', eC: 0.5, ep: false },
@@ -116,7 +113,6 @@ const STANDARD_PFADE = [
   'B.f0',
   'KA',
   'stossfaktor',
-  'Lh',
   'zuverlaessigkeit',
   'rechnung',
   'schmierung.vg',
@@ -195,6 +191,8 @@ export interface LagerstellenErgebnis {
 export interface LagerErgebnis {
   fehler?: string;
   n: number;
+  /** geforderte Lebensdauer in h (Grunddaten) */
+  LhSoll: number;
   KA: number;
   stossfaktor: number;
   nu: number;
@@ -222,10 +220,9 @@ function berechneLager(p: Welle, l: Lagerauslegung): LagerErgebnis {
   const lz = lastzustaende(p, l);
   const festlager = l.lastQuelle === 'entwurf' && p.entwurf ? p.entwurf.festlager : l.festlager;
   const nu = betriebsviskositaet(l.schmierung);
-  // Kollektivstufen: Faktor relativ zur eingegebenen Last, Anteil nach Lastspielzahl
-  const kol = l.kollektiv && p.betrieb?.art === 'kollektiv' ? p.betrieb.stufen.filter((s) => s.faktor > 0 && s.n > 0) : [];
-  const nGes = kol.reduce((s, x) => s + x.n, 0);
-  const stufenK = kol.length ? kol.map((s) => ({ f: s.faktor, q: s.n / nGes })) : [{ f: 1, q: 1 }];
+  // Kollektivstufen der Grunddaten: Faktor relativ zur eingegebenen Last, Anteil an den Lastspielen
+  const stufenK = l.kollektiv ? kollektivAnteile(p) : [{ f: 1, q: 1 }];
+  const kol = p.lastkollektiv && l.kollektiv ? stufenK : [];
   const fMax = Math.max(1, ...stufenK.map((s) => s.f));
 
   const erweitert = l.rechnung === 'erweitert';
@@ -243,6 +240,7 @@ function berechneLager(p: Welle, l: Lagerauslegung): LagerErgebnis {
   });
   const basis: LagerErgebnis = {
     n,
+    LhSoll: p.Lh,
     KA: lz.KA,
     stossfaktor: lz.stossfaktor,
     nu,
@@ -319,7 +317,7 @@ function berechneLager(p: Welle, l: Lagerauslegung): LagerErgebnis {
       statisch: { ...stat[k].s, Fr: stat[k].Fr, Fa: stat[k].Fa, S0, S0min },
       Lh,
       // κ < 0,1: a_ISO ist nicht bestimmbar, die Lebensdauer also nicht nachgewiesen (DIN ISO 281, 9.3.3.4)
-      okLeben: Lh >= l.Lh && !(erweitert && leben.kappaRechnung < 0.1),
+      okLeben: Lh >= p.Lh && !(erweitert && leben.kappaRechnung < 0.1),
       okStatisch: S0 >= S0min,
       hinweise,
     };
@@ -354,11 +352,9 @@ export function lagerVorauswahl(p: Welle): { A: LagerVorauswahl; B: LagerVorausw
   const lz = lastzustaende(p, l);
   if (lz.fehler || !lz.zustaende.length) return undefined;
   const festlager = l.lastQuelle === 'entwurf' && p.entwurf ? p.entwurf.festlager : l.festlager;
-  const kol = l.kollektiv && p.betrieb?.art === 'kollektiv' ? p.betrieb.stufen.filter((s) => s.faktor > 0 && s.n > 0) : [];
-  const nGes = kol.reduce((s, x) => s + x.n, 0);
-  const stufenK = kol.length ? kol.map((s) => ({ f: s.faktor, q: s.n / nGes })) : [{ f: 1, q: 1 }];
+  const stufenK = l.kollektiv ? kollektivAnteile(p) : [{ f: 1, q: 1 }];
   const fMax = Math.max(1, ...stufenK.map((s) => s.f));
-  const L10req = (l.Lh * 60 * n) / 1e6;
+  const L10req = (p.Lh * 60 * n) / 1e6;
   const a1 = a1Beiwert(l.zuverlaessigkeit);
   // Lagerstelle, die die äußere Axialkraft aufnimmt
   const axialBei = (Ka: number): 'A' | 'B' => (l.anordnung === 'festlos' ? festlager : (l.anordnung === 'O') === Ka >= 0 ? 'A' : 'B');
