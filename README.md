@@ -14,6 +14,7 @@ von einem anderen übernimmt, ist im Feld gekennzeichnet.
 | **Lagerung** (optional) | Wälzlager A und B: Lebensdauer (DIN ISO 281) und statische Tragsicherheit (DIN ISO 76) |
 | **Verbindungen** (optional) | Welle-Nabe-Verbindungen: Passfeder (DIN 6892), Pressverband (DIN 7190-1), Profilwelle |
 | **Gestaltung** (optional) | Wellenabsätze mit Passfedern, Pressverbänden, Sicherungsringnuten, Querbohrungen, Gewinden und Bohrungen; daraus Kontur, Kerbstellen und Gestaltungshinweise; Radial-Wellendichtringe (DIN 3760) |
+| **Verformung** (optional) | Biegelinie, Durchbiegung und Neigung in den Lagern, Verdrehwinkel, biegekritische Drehzahl (Rayleigh) mit Zusatzmassen; Kontur aus der Gestaltung, Lager und Lasten aus dem Entwurf |
 | **Nachweis** | beliebig viele kritische Querschnitte, Schritt für Schritt nach DIN 743-1 bis -4; Geometrie aus der Gestaltung und Lasten aus dem Entwurf lassen sich übernehmen |
 
 Dazu kommt ein druckbarer Bericht mit vollständigem Rechengang (PDF über den Browser). Wellen liegen im Browser und
@@ -29,8 +30,26 @@ lassen sich als Datei (`.shaftcheck.json`) exportieren und importieren.
 | Lagerung | `Welle.lagerung` (`Lagerauslegung`), Modulschlüssel `lagerung` |
 | Verbindungen | `Welle.verbindungen` (`Verbindung[]`), Modulschlüssel `verbindungen` |
 | Gestaltung, Abschnitt, Element | `Welle.gestaltung`, `Abschnitt`, `Element` (jeweils mit `id`) |
+| Verformung, Zusatzmasse | `Welle.verformung` (`VerformungEinstellungen`), Modulschlüssel `verformung` |
 | Nachweis, Querschnitt | `Welle.querschnitte` (`Querschnitt[]`), Modulschlüssel `nachweis` |
-| Standardwert | `standard` am jeweiligen Objekt (Welle, Entwurf, Lagerauslegung, Verbindung, Querschnitt), Pfade relativ zu diesem Objekt |
+| Standardwert | `standard` am jeweiligen Objekt (Welle, Entwurf, Lagerauslegung, Verbindung, Verformung, Querschnitt), Pfade relativ zu diesem Objekt |
+| Prüfstelle (Lager A, V1, D1, F1, K1/Q1) | `pruefstellen.ts`: Status, maßgebendes Kriterium, Auslastung; Modulkarten, Seiten und Bericht lesen nur diese Liste |
+
+### Gemeinsame Bausteine
+
+Jedes Modul baut aus denselben Teilen, statt eigene Lösungen einzuführen:
+
+| Baustein | Datei | Zweck |
+| --- | --- | --- |
+| `Uebernommen`, `HerkunftWahl` | `ui.tsx` | Wert aus einem anderen Modul anzeigen bzw. zwischen „aus Modul“ und „eigene Eingabe“ wählen |
+| `StandardLeiste`, `markierer` | `ui.tsx`, `standard.ts` | vorbelegte, noch ungeprüfte Werte kennzeichnen und übernehmen |
+| `Lastfaktoren`, `LastfaktorenAusEntwurf` | `Lastfaktoren.tsx` | Anwendungsfaktor K_A und Faktor der Maximalbelastung; Lasten werden immer als Nennwerte gespeichert |
+| `Kriterium` (`mindestens`, `hoechstens`, `pruefung`) | `kriterien.ts` | Ist, Soll, Auslastung und maßgebendes Kriterium in allen Modulen |
+| `Ergebnis`, `KriterienTabelle` | `ergebnis.tsx` | Ergebnisblock in fester Reihenfolge: Kriterien → Befunde → berechnet → Diagramme → Hinweise |
+| `Hinweise`, `StatusBadge`, `Auslastung` | `ui.tsx` | Hinweise und Status überall gleich |
+| `Hinzufuegen`, `ListenWerkzeug` | `liste.tsx` | Listen: zuerst Vorschläge aus anderen Modulen, dann freie Arten; Werkzeuge je Element |
+| `Hilfe` | `help.tsx` | ⓘ-Text jedes Felds nach was / woher / wofür |
+| `WellenKontur`, `LagerZeichen`, `KerbTag` | `wellenZeichnung.tsx` | alle Wellenzeichnungen aus denselben Teilen |
 
 > Die Norm selbst ist nicht Teil dieses Repositorys. Für die Anwendung sollte DIN 743 vorliegen.
 > Die Ergebnisse ersetzen keine Prüfung durch eine fachkundige Person.
@@ -44,6 +63,7 @@ lassen sich als Datei (`.shaftcheck.json`) exportieren und importieren.
 | DIN 743-3 | Wechselfestigkeiten aus σB; Werkstoffkennwerte der Tabellen A.1 bis A.5 |
 | Entwurf | Balken auf zwei Lagern (zwei Ebenen, Axialkräfte mit Hebel), Zahnkräfte von Stirnrädern, Vergleichsmoment und Richtdurchmesser |
 | Gestaltung | Kontur aus Abschnitten, Übersetzung der Kerbstellen in die Kerbformen der DIN 743-2 |
+| Verformung | Biegelinie abgesetzter Wellen in zwei Ebenen (numerische Integration von M/EI), Neigung, Verdrehwinkel, biegekritische Drehzahl nach Rayleigh |
 
 Zeit- und Betriebsfestigkeit (DIN 743-4) mit Lastkollektiv und Miner-Regel ist enthalten. Die Tests rechnen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07 nach.
 
