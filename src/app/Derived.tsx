@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react';
 import { K1, k1Equation, type CrossSectionResult, type LoadType, type Material } from '../core';
 import { fmt } from './format';
-import type { Projekt, Querschnitt } from './model';
+import type { Welle, Querschnitt } from './model';
 
 export interface Derived {
   key: string;
@@ -69,7 +69,7 @@ export function werkstoffItems(w: Material, deff: number): Derived[] {
   ];
 }
 
-function loadsFor(p: Projekt, r: CrossSectionResult): LoadType[] {
+function loadsFor(p: Welle, r: CrossSectionResult): LoadType[] {
   const l: LoadType[] = ['b'];
   if (p.art === 'welle') l.push('t');
   const zd = r.components.zd;
@@ -78,7 +78,7 @@ function loadsFor(p: Projekt, r: CrossSectionResult): LoadType[] {
 }
 
 /** Schritt Geometrie und Kerbe: Formzahl, Stützzahl, Kerbwirkungszahl, Größeneinfluss */
-export function geometrieItems(p: Projekt, q: Querschnitt, r: CrossSectionResult): Derived[] {
+export function geometrieItems(p: Welle, q: Querschnitt, r: CrossSectionResult): Derived[] {
   const n = q.notch;
   const out: Derived[] = [];
   if ('D' in n) {
@@ -114,7 +114,7 @@ export function geometrieItems(p: Projekt, q: Querschnitt, r: CrossSectionResult
 }
 
 /** Schritt Oberfläche: Rauheitsfaktoren */
-export function oberflaecheItems(p: Projekt, q: Querschnitt, r: CrossSectionResult): Derived[] {
+export function oberflaecheItems(p: Welle, q: Querschnitt, r: CrossSectionResult): Derived[] {
   const out: Derived[] = [];
   for (const l of loadsFor(p, r)) {
     const k = r.components[l].notch;
@@ -150,7 +150,7 @@ export function oberflaecheItems(p: Projekt, q: Querschnitt, r: CrossSectionResu
 }
 
 /** Schritt Belastung: Nennspannungen und Vergleichsmittelspannung */
-export function belastungItems(p: Projekt, r: CrossSectionResult): Derived[] {
+export function belastungItems(p: Welle, r: CrossSectionResult): Derived[] {
   const out: Derived[] = [];
   const W: Record<LoadType, [ReactNode, number, string]> = {
     zd: ['A', r.section.A, 'mm²'],

@@ -10,7 +10,7 @@ import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
 import { Badge, Checkbox, Field, NumberField, SelectField, StandardLeiste } from './ui';
 import { WellenWerkstoffTabelle } from './werkstoffWahl';
@@ -24,7 +24,7 @@ const GRUPPEN = Object.keys(MATERIAL_GROUP_LABELS) as MaterialGroup[];
 type Ansicht = 'zu' | 'uebersicht' | 'bearbeiten';
 
 /** true, wenn der Standardwert auf der Wellenseite gerade als Eingabe zu sehen ist */
-function welleSichtbar(p: Projekt, k: string): boolean {
+function welleSichtbar(p: Welle, k: string): boolean {
   if (/^(entwurf|lagerung|verbindungen|gestaltung)\b/.test(k)) return false;
   if (k.startsWith('eigenerWerkstoff.')) return p.werkstoffName === 'eigener';
   const art = p.betrieb?.art ?? 'dauer';
@@ -35,14 +35,14 @@ function welleSichtbar(p: Projekt, k: string): boolean {
 }
 
 /** Allgemeine Daten der Welle: Bauteil, Werkstoff, Wärmebehandlung, Oberfläche */
-export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const w = werkstoff(p);
-  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
+  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Welle>));
   const ew = p.eigenerWerkstoff;
   return (
     <section className="card">
       <Bereiche schluessel="grunddaten">
-            <StandardLeiste std={p.standard} obj={p} passt={(k) => welleSichtbar(p, k)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
+            <StandardLeiste std={p.standard} obj={p} passt={(k) => welleSichtbar(p, k)} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Welle>)} />
             <Kopf titel="Bauteil" info={`${p.art === 'welle' ? 'Welle' : 'Achse'} · Smin ${fmtS(p.Smin)}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
             <div className="grid">
               <div className="field">
@@ -207,12 +207,12 @@ export function WelleSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
 }
 
 export function NachweisSeite(props: {
-  projekt: Projekt;
-  onChange: (p: Projekt) => void;
+  projekt: Welle;
+  onChange: (p: Welle) => void;
   initialOffen?: string;
 }) {
   const p = props.projekt;
-  const set = (patch: Partial<Projekt>) => props.onChange({ ...p, ...patch });
+  const set = (patch: Partial<Welle>) => props.onChange({ ...p, ...patch });
   const [ansicht, setAnsicht] = useState<Record<string, Ansicht>>(() => {
     const init: Record<string, Ansicht> = {};
     if (props.initialOffen) init[props.initialOffen] = 'bearbeiten';
@@ -319,7 +319,7 @@ function scrollZu(id: string) {
 
 function QuerschnittKarte(props: {
   kennung: string;
-  p: Projekt;
+  p: Welle;
   q: Querschnitt;
   ansicht: Ansicht;
   setAnsicht: (a: Ansicht) => void;
@@ -382,7 +382,7 @@ function QuerschnittKarte(props: {
   );
 }
 
-function Uebersicht({ p, q: qEingabe }: { p: Projekt; q: Querschnitt }) {
+function Uebersicht({ p, q: qEingabe }: { p: Welle; q: Querschnitt }) {
   const q = wirksam(p, qEingabe);
   const n = q.notch;
   const { result, fehler } = berechne(p, q);

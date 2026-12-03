@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, normiere, type Projekt } from './model';
+import { beispielBasis, normiere, type Welle } from './model';
 import {
   entwurfsMoment,
   erforderlicheLaenge,
@@ -16,10 +16,10 @@ import {
   verbindungenAnlegen,
 } from './passfederModel';
 
-const ohneGestaltung = (): Projekt => ({ ...beispielProjekt(), gestaltung: undefined, ...verbindungenAnlegen() });
+const ohneGestaltung = (): Welle => ({ ...beispielBasis(), gestaltung: undefined, ...verbindungenAnlegen() });
 /** Kontur des Beispiels ohne Welle-Nabe-Verbindungen; die erste Verbindung wird übertragen */
-const uebertragen = (p: Projekt): Projekt => {
-  const g = { ...p, gestaltung: { abschnitte: beispielProjekt().gestaltung!.abschnitte.map((a) => ({ ...a, elemente: [] })) } };
+const uebertragen = (p: Welle): Welle => {
+  const g = { ...p, gestaltung: { abschnitte: beispielBasis().gestaltung!.abschnitte.map((a) => ({ ...a, elemente: [] })) } };
   const r = inGestaltung(g, g.verbindungen![0]);
   if (!r.patch) throw new Error(r.fehler);
   return { ...g, ...r.patch };
@@ -59,7 +59,7 @@ describe('Modul Verbindungen', () => {
   });
 
   it('übernimmt freie Passfedern der Gestaltung', () => {
-    const p0 = { ...beispielProjekt(), ...verbindungenAnlegen() };
+    const p0 = { ...beispielBasis(), ...verbindungenAnlegen() };
     const frei = freiePassfedern(p0);
     expect(frei.length).toBeGreaterThan(0);
     const v = verbindungAusElement(p0, frei[0]);
@@ -71,7 +71,7 @@ describe('Modul Verbindungen', () => {
   });
 
   it('eigene Verbindung mit eigener Last; Fehler ohne Moment', () => {
-    const p = { ...beispielProjekt(), verbindungen: [] };
+    const p = { ...beispielBasis(), verbindungen: [] };
     const v = neueVerbindung(p);
     expect(rechneVerbindung(p, v).fehler).toMatch(/Drehmoment/);
     const e = rechneVerbindung(p, { ...v, Mtnenn: 200, KA: 1.25, stossfaktor: 2 });
@@ -83,7 +83,7 @@ describe('Modul Verbindungen', () => {
   });
 
   it('übersteht Speichern und Laden', () => {
-    const b = beispielProjekt();
+    const b = beispielBasis();
     const p = { ...b, verbindungen: [{ ...neueVerbindung(b), Mtnenn: 100 }] };
     const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.verbindungen).toEqual(p.verbindungen);
@@ -91,7 +91,7 @@ describe('Modul Verbindungen', () => {
   });
 
   it('die Verknüpfung hängt an der Kennung des Elements, nicht an seiner Stelle in der Liste', () => {
-    const b = beispielProjekt();
+    const b = beispielBasis();
     const el = wnvElemente(b)[0];
     const p = { ...b, verbindungen: [verbindungAusElement(b, el)] };
     const g = p.gestaltung!;
@@ -102,7 +102,7 @@ describe('Modul Verbindungen', () => {
 
 describe('Verbindung an einer Last mit vorhandener Passfeder', () => {
   it('verknüpft die Passfeder der Gestaltung an dieser Last', () => {
-    const p = { ...beispielProjekt(), ...verbindungenAnlegen() };
+    const p = { ...beispielBasis(), ...verbindungenAnlegen() };
     const last = momentLasten(p).find((x) => wnvElemente(p).some((e) => x.x >= e.x0 && x.x <= e.x1))!;
     const v = verbindungAnLast(p, last);
     expect(v.elementId).toBeDefined();

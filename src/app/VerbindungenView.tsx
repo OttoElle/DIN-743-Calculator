@@ -26,9 +26,9 @@ import { DerivedBar, type Derived } from './Derived';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import { uid, type Projekt } from './model';
-import { kopiereStandard, markierer, type StandardMarke } from './standard';
-import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
+import { uid, type Welle } from './model';
+import { markierer, type StandardMarke } from './standard';
+import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
 import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, ZeilenWahl, type Wertetabelle } from './ui';
 import { KA_TABELLE } from './tabellen';
 import { Befunde } from './befund';
@@ -173,11 +173,11 @@ export function passfederItems(e: VerbindungsErgebnis): Derived[] {
 }
 
 function VerbindungKarte(props: {
-  p: Projekt;
-  v: PassfederVerbindung;
-  el?: PassfederElement;
-  onChange: (v: PassfederVerbindung) => void;
-  onPatch: (patch: Partial<Projekt>) => void;
+  p: Welle;
+  v: Verbindung;
+  el?: WnvElement;
+  onChange: (v: Verbindung) => void;
+  onPatch: (patch: Partial<Welle>) => void;
   onRemove: () => void;
   i: number;
   n: number;
@@ -186,9 +186,8 @@ function VerbindungKarte(props: {
 }) {
   const [zu, umschalten] = useEingeklappt(`verbindung:${props.v.id}`);
   const { p, v, el } = props;
-  const set = (patch: Partial<PassfederVerbindung>) => props.onChange({ ...v, ...patch });
-  const mark = markierer(p, p.standard, (patch) => props.onPatch(patch as Partial<Projekt>));
-  const std = (pfad: string, wert: unknown) => mark(`verbindungen#${v.id}.${pfad}`, wert);
+  const set = (patch: Partial<Verbindung>) => props.onChange({ ...v, ...patch });
+  const std = markierer(v, v.standard, (patch) => set(patch as Partial<Verbindung>));
   const e = rechneVerbindung(p, v, el);
   const d = el?.d ?? v.d;
   const l = el?.l ?? v.l;
@@ -198,11 +197,11 @@ function VerbindungKarte(props: {
   const ausEntwurf = v.lastQuelle === 'entwurf' && !!p.entwurf && (!!el || !!last);
   const lErf = erforderlicheLaenge(p, v, el);
   // bei Verknüpfung gehen Länge und Anzahl in die Gestaltung
-  const setGestaltung = (patch: Partial<PassfederVerbindung>) => {
+  const setGestaltung = (patch: Partial<Verbindung>) => {
     const r = inGestaltung(p, { ...v, ...patch });
     if (r.patch) props.onPatch(r.patch);
   };
-  const setGeo = (patch: Partial<PassfederVerbindung>) => (el ? setGestaltung(patch) : set(patch));
+  const setGeo = (patch: Partial<Verbindung>) => (el ? setGestaltung(patch) : set(patch));
   const uebernahme = !el && p.gestaltung && last ? inGestaltung(p, v) : undefined;
   const m = v.art === 'passfeder' ? passfederFuer(d) : undefined;
   const kurz =
@@ -229,15 +228,13 @@ function VerbindungKarte(props: {
         </div>
         {!zu && (<Bereiche schluessel={`v:${v.id}`}>
 
-        <StandardLeiste std={p.standard} obj={p} passt={(k) => {
-            if (!k.startsWith(`verbindungen#${v.id}.`)) return false;
-            const pfad = k.slice(`verbindungen#${v.id}.`.length);
+        <StandardLeiste std={v.standard} obj={v} passt={(pfad) => {
             if (pfad.startsWith('pv.')) return v.art === 'pressverband';
             if (pfad.startsWith('pw.')) return v.art === 'profil';
             if (pfad === 'nabe.R') return v.art !== 'pressverband';
             if (pfad.startsWith('feder.') || ['a0Rel', 'NL', 'fSWelle', 'nabe.fS'].includes(pfad)) return v.art === 'passfeder';
             return true;
-          }} setze={(standard) => props.onPatch({ standard })} patch={(x) => props.onPatch(x as Partial<Projekt>)} />
+          }} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Verbindung>)} />
         <Kopf titel="Art und Maße" info={`${ART_NAME[v.art]} · d = ${fmt(d, 0)} mm`} />
         <BildWahl
           label="Art"
@@ -460,7 +457,7 @@ function Hinweise({ liste }: { liste: string[] }) {
   ) : null;
 }
 
-function PassfederTeil({ v, e, set }: { v: PassfederVerbindung; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
+function PassfederTeil({ v, e, set }: { v: Verbindung; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
   const std = useContext(VStd);
   return (
     <Bereiche schluessel={`v:${v.id}`}>
@@ -583,7 +580,7 @@ function UebermassVorschlag(props: { x: PressverbandEingabe; d: number; aktiv?: 
   );
 }
 
-function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
+function PressverbandTeil({ v, d, e, set }: { v: Verbindung; d: number; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
   const pv = v.pv;
   const std = useContext(VStd);
   const setP = (patch: Partial<PvDaten>) => set({ pv: { ...pv, ...patch } });
@@ -592,7 +589,7 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
     return wellenfeld(m[1], Number(m[2]), d);
   });
   // Nabenwerkstoff mit anderer Werkstoffart: Haftbeiwert und Fügetemperatur passend vorbelegen
-  const nabeAendern = (nabe: PassfederVerbindung['nabe']) =>
+  const nabeAendern = (nabe: Verbindung['nabe']) =>
     set({ nabe, ...(nabe.pv !== v.nabe.pv ? { pv: { ...pv, nu: nabe.pv.startsWith('gj') ? 0.1 : pv.nu, tAzul: nabe.pv === 'stahl' ? pv.tAzul : 350 } } : {}) });
   const r = e.pv?.r;
   const x = e.pv?.eingabe;
@@ -773,7 +770,7 @@ export function pressverbandItems(e: VerbindungsErgebnis): Derived[] {
   return items;
 }
 
-function ProfilTeil({ v, d, dFrei, e, set }: { v: PassfederVerbindung; d: number; dFrei: boolean; e: VerbindungsErgebnis; set: (patch: Partial<PassfederVerbindung>) => void }) {
+function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: boolean; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
   const pw = v.pw;
   const std = useContext(VStd);
   const setW = (patch: Partial<PwDaten>) => set({ pw: { ...pw, ...patch } });
@@ -879,11 +876,11 @@ export function profilItems(e: VerbindungsErgebnis): Derived[] {
 }
 
 /** Bearbeitungsseite des Moduls Verbindungen */
-export function VerbindungenSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const liste = verbindungen(p);
   const gespeichert = p.verbindungen ?? [];
-  const speichere = (v: PassfederVerbindung) => set({ verbindungen: gespeichert.map((x) => (x.id === v.id ? v : x)) });
-  const neu = (v: PassfederVerbindung) => set({ verbindungen: [...gespeichert, v], standard: { ...p.standard, ...verbindungStandard(v) } });
+  const speichere = (v: Verbindung) => set({ verbindungen: gespeichert.map((x) => (x.id === v.id ? v : x)) });
+  const neu = (v: Verbindung) => set({ verbindungen: [...gespeichert, { ...v, standard: verbindungStandard(v) }] });
   const lasten = freieLasten(p);
   const anLast = new Set(lasten.map((x) => passfederAnLast(p, x)?.id));
   const federn = freiePassfedern(p).filter((x) => !anLast.has(x.id));
@@ -930,8 +927,8 @@ export function VerbindungenSeite({ p, set }: { p: Projekt; set: (patch: Partial
           onVerschieben={(d) => set({ verbindungen: verschiebe(gespeichert, i, d) })}
           onDuplizieren={() => {
             // die Kopie ist nicht mit der Gestaltung verknüpft und übernimmt Durchmesser und Länge als eigene Werte
-            const kopie: PassfederVerbindung = { ...structuredClone(v), id: uid(), name: kopieName(v.name), elementId: undefined, d: el?.d ?? v.d, l: el?.l ?? v.l };
-            set({ verbindungen: fuegeEin(gespeichert, i, kopie), standard: { ...p.standard, ...kopiereStandard(p.standard, `verbindungen#${v.id}.`, `verbindungen#${kopie.id}.`) } });
+            const kopie: Verbindung = { ...structuredClone(v), id: uid(), name: kopieName(v.name), elementId: undefined, d: el?.d ?? v.d, l: el?.l ?? v.l };
+            set({ verbindungen: fuegeEin(gespeichert, i, kopie) });
           }}
         />
       ))}

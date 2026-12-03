@@ -21,7 +21,7 @@ import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
-import type { Projekt } from './model';
+import type { Welle } from './model';
 import { markierer } from './standard';
 import { KA_TABELLE } from './tabellen';
 import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, type Wertetabelle } from './ui';
@@ -68,7 +68,7 @@ const KATALOG_HINT: Record<string, ReactNode> = {
 /** Eingabe eines Lagers */
 function LagerEingabe(props: {
   k: 'A' | 'B';
-  p: Projekt;
+  p: Welle;
   lager: LagerDaten;
   onChange: (l: LagerDaten) => void;
   std: (key: string, wert: unknown) => ReturnType<ReturnType<typeof markierer>>;
@@ -141,7 +141,7 @@ function LagerEingabe(props: {
               value={l[key]}
               onChange={(v) => set({ [key]: v })}
               hint={KATALOG_HINT[key]}
-              standard={key === 'f0' ? props.std(`lagerung.${props.k}.f0`, l.f0) : undefined}
+              standard={key === 'f0' ? props.std(`${props.k}.f0`, l.f0) : undefined}
             />
           ))}
         </div>
@@ -151,10 +151,10 @@ function LagerEingabe(props: {
 }
 
 /** Bearbeitungsseite des Moduls Lager (setzt eine angelegte Lagerung voraus) */
-export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const l = p.lagerung!;
   const setL = (patch: Partial<Lagerauslegung>) => set({ lagerung: { ...l, ...patch } });
-  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
+  const std = markierer(l, l.standard, (patch) => setL(patch as Partial<Lagerauslegung>));
   const r = lagerErgebnis(p);
   const ausEntwurf = l.lastQuelle === 'entwurf' && !!p.entwurf;
   const festlager = ausEntwurf ? p.entwurf!.festlager : l.festlager;
@@ -176,14 +176,14 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
           Gestaltung. Tragzahlen und Kennwerte stehen im Wälzlagerkatalog des Herstellers.
         </Explain>
 
-        <StandardLeiste std={p.standard} obj={p} passt={(k) => {
-            if (!k.startsWith('lagerung.') || k === 'lagerung.schmierung.sauberkeit') return false;
-            const f0 = /^lagerung\.([AB])\.f0$/.exec(k);
+        <StandardLeiste std={l.standard} obj={l} passt={(k) => {
+            if (k === 'schmierung.sauberkeit') return false;
+            const f0 = /^([AB])\.f0$/.exec(k);
             if (f0) return KATALOGWERTE[l[f0[1] as 'A' | 'B'].bauart].includes('f0');
-            if (k.startsWith('lagerung.schmierung.') && !erweitert) return false;
-            if (k === 'lagerung.schmierung.vg' || k === 'lagerung.schmierung.t') return sm.eingabe === 'vg';
+            if (k.startsWith('schmierung.') && !erweitert) return false;
+            if (k === 'schmierung.vg' || k === 'schmierung.t') return sm.eingabe === 'vg';
             return true;
-          }} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
+          }} setze={(standard) => setL({ standard })} patch={(x) => setL(x as Partial<Lagerauslegung>)} />
         <Kopf titel="Lagerung und Lasten" info={`${ANORDNUNG_NAME[l.anordnung]}${p.drehzahl ? ` · n = ${fmt(p.drehzahl)} 1/min` : ''}`} />
         <div className="grid three">
           <BildWahl
@@ -192,7 +192,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             breit
             options={(['festlos', 'O', 'X'] as const).map((a) => ({ value: a, label: ANORDNUNG_NAME[a], bild: ANORDNUNG_BILD[a] }))}
             onChange={(anordnung) => setL({ anordnung })}
-            standard={std('lagerung.anordnung', l.anordnung)}
+            standard={std('anordnung', l.anordnung)}
             hint={<Hilfe was="Fest-/Loslagerung: ein Lager nimmt die ganze Axialkraft. Angestellt (O oder X): zwei Schrägkugel- oder Kegelrollenlager stützen sich gegenseitig." woher="Lagerungskonzept der Konstruktion." wofuer="Aufteilung der Axialkraft und innere Axialkräfte; in O-Anordnung stützt A gegen +x, in X-Anordnung B." />}
           />
           {p.entwurf && (
@@ -246,13 +246,13 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               onChange={(Ka) => setL({ eigen: { ...l.eigen, Ka } })}
               hint={<Hilfe was="Summe der äußeren Axialkräfte auf die Welle, positiv in +x-Richtung (von A nach B)." woher="Zum Beispiel Axialkraft aus Schrägverzahnung." />}
             />
-            <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={l.KA} min={1} onChange={(KA) => setL({ KA })} tabelle={KA_TABELLE} standard={std('lagerung.KA', l.KA)} hint={<Hilfe woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Äquivalente Lagerkraft = K<sub>A</sub>·Nennkraft.</>} />} />
+            <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={l.KA} min={1} onChange={(KA) => setL({ KA })} tabelle={KA_TABELLE} standard={std('KA', l.KA)} hint={<Hilfe woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Äquivalente Lagerkraft = K<sub>A</sub>·Nennkraft.</>} />} />
             <NumberField
               label="Faktor für Maximalbelastung"
               value={l.stossfaktor}
               min={1}
               onChange={(stossfaktor) => setL({ stossfaktor })}
-              standard={std('lagerung.stossfaktor', l.stossfaktor)}
+              standard={std('stossfaktor', l.stossfaktor)}
               hint={<Hilfe was={<>Seltene Höchstlast geteilt durch die K<sub>A</sub>-fache Last.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." wofuer="Statische Tragsicherheit." />}
             />
           </div>
@@ -289,7 +289,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
               { value: 'erweitert', label: 'erweitert Lnmh, mit Schmierung' },
             ]}
             onChange={(rechnung) => setL({ rechnung })}
-            standard={std('lagerung.rechnung', l.rechnung)}
+            standard={std('rechnung', l.rechnung)}
             hint={
               <Hilfe
                 was="Nominell: nur aus Tragzahl und Last. Erweitert: zusätzlich Schmierfilm (Viskosität), Sauberkeit und Ermüdungsgrenzbelastung Cu."
@@ -304,7 +304,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={l.Lh}
             min={0}
             onChange={(Lh) => setL({ Lh })}
-            standard={std('lagerung.Lh', l.Lh)}
+            standard={std('Lh', l.Lh)}
             hint={<Hilfe woher="Aufgabenstellung. Richtwerte: allgemeine Getriebe etwa 4 000 bis 20 000 h, im Dauerbetrieb höher." wofuer="Grenze für den Nachweis der Lebensdauer." />}
           />
           <SelectField
@@ -312,7 +312,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={l.zuverlaessigkeit}
             options={ZUVERLAESSIGKEITEN.map((z) => ({ value: z, label: `${fmt(z)} %${z === 90 ? ' (L10)' : ''}` }))}
             onChange={(zuverlaessigkeit) => setL({ zuverlaessigkeit })}
-            standard={std('lagerung.zuverlaessigkeit', l.zuverlaessigkeit)}
+            standard={std('zuverlaessigkeit', l.zuverlaessigkeit)}
             hint={<Hilfe was="Wahrscheinlichkeit, dass ein Lager die Lebensdauer erreicht." woher="Üblich 90 % (L10); höher nur bei besonderen Anforderungen." wofuer={<>Beiwert a<sub>1</sub> (DIN ISO 281).</>} />}
           />
           <SelectField
@@ -320,7 +320,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             value={l.s0Betrieb}
             options={(['normal', 'leise', 'stoss'] as const).map((b) => ({ value: b, label: S0_BETRIEB_NAME[b] }))}
             onChange={(s0Betrieb) => setL({ s0Betrieb })}
-            standard={std('lagerung.s0Betrieb', l.s0Betrieb)}
+            standard={std('s0Betrieb', l.s0Betrieb)}
             hint={<Hilfe woher="Anforderung an den Lauf; bei Getrieben meist „normaler Lauf“." wofuer={<>Geforderte statische Tragsicherheit S<sub>0</sub> (DIN ISO 76).</>} />}
           />
         </div>
@@ -342,10 +342,10 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
                 value={sm.vg}
                 options={ISO_VG.map(([vg]) => ({ value: vg, label: `ISO VG ${vg}` }))}
                 onChange={(vg) => setS({ vg })}
-                standard={std('lagerung.schmierung.vg', sm.vg)}
+                standard={std('schmierung.vg', sm.vg)}
                 hint={<Hilfe was="Viskositätsklasse des Öls, bei Fett die Grundölviskosität." woher="Getriebehersteller oder Aufgabenstellung; Industriegetriebe meist ISO VG 220 oder 320." wofuer="Betriebsviskosität und damit die erweiterte Lebensdauer." />}
               />
-              <NumberField label="Betriebstemperatur" unit="°C" value={sm.t} onChange={(t) => setS({ t })} standard={std('lagerung.schmierung.t', sm.t)} hint={<Hilfe was="Temperatur des Lagers im Betrieb." woher="Ohne Angabe 70 °C für Getriebe." wofuer="Umrechnung der Ölviskosität." />} />
+              <NumberField label="Betriebstemperatur" unit="°C" value={sm.t} onChange={(t) => setS({ t })} standard={std('schmierung.t', sm.t)} hint={<Hilfe was="Temperatur des Lagers im Betrieb." woher="Ohne Angabe 70 °C für Getriebe." wofuer="Umrechnung der Ölviskosität." />} />
             </>
           ) : (
             <NumberField label="Betriebsviskosität ν" unit="mm²/s" value={sm.nu} min={0} onChange={(nu) => setS({ nu })} hint={<Hilfe was="Kinematische Viskosität bei Betriebstemperatur." woher="Datenblatt des Schmierstoffs (Viskosität-Temperatur-Diagramm)." />} />
@@ -356,7 +356,7 @@ export function LagerSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projek
             min={0}
             onChange={(eC) => setS({ eC })}
             tabelle={EC_TABELLE}
-            standard={std('lagerung.schmierung.eC', sm.eC)}
+            standard={std('schmierung.eC', sm.eC)}
             hint={<Hilfe was="Einfluss von Partikeln im Schmierstoff." woher="Tabelle (Knopf TABELLE); normale Sauberkeit mit Feinfilter oder gefettet mit Deckscheiben: 0,5 bis 0,6." wofuer={<>Beiwert a<sub>ISO</sub> der erweiterten Lebensdauer.</>} />}
           />
         </div>
@@ -499,7 +499,7 @@ export function lagerItems(s: LagerstellenErgebnis, n: number): Derived[] {
 }
 
 /** Erforderliche Tragzahlen für die Auswahl im Katalog, bevor Lagerdaten eingegeben sind */
-function Vorauswahl({ p }: { p: Projekt }) {
+function Vorauswahl({ p }: { p: Welle }) {
   const v = lagerVorauswahl(p);
   if (!v) return null;
   // κ vorab mit geschätztem Teilkreis d_m ≈ 1,45·d (Mittel aus Bohrung und Außendurchmesser üblicher Reihen)
@@ -555,7 +555,7 @@ function Vorauswahl({ p }: { p: Projekt }) {
 }
 
 /** Überträgt Bohrung und Breite der Lager auf die Lagersitze der Gestaltung */
-function GestaltungUebernahme({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+function GestaltungUebernahme({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const { patch, geaendert } = lagerInGestaltung(p);
   const sitze = (['A', 'B'] as const).filter((k) => lagersitz(p, k));
   if (!sitze.length) return <p className="hint">Die Gestaltung hat an den Lagerstellen keinen Abschnitt „Lagersitz“.</p>;
@@ -577,7 +577,7 @@ function GestaltungUebernahme({ p, set }: { p: Projekt; set: (patch: Partial<Pro
  * Statt einer Fehlerzeile je leerem Feld: eine Zeile „Noch einzugeben“ mit den fehlenden Katalogwerten.
  * Echte Widersprüche (z. B. D kleiner als d) bleiben als Warnung stehen.
  */
-function FehlendeLagerwerte({ p, r }: { p: Projekt; r: NonNullable<ReturnType<typeof lagerErgebnis>> }) {
+function FehlendeLagerwerte({ p, r }: { p: Welle; r: NonNullable<ReturnType<typeof lagerErgebnis>> }) {
   const l = p.lagerung!;
   const leer = (k: 'A' | 'B') => [!(l[k].C > 0) && 'C', !(l[k].C0 > 0) && 'C0', !(l[k].D > 0) && 'D', l.rechnung === 'erweitert' && !(l[k].Cu > 0) && 'Cu'].filter(Boolean) as string[];
   const fehlt: string[] = [];

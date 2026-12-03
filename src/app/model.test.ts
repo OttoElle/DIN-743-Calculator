@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, berechne, ermuedung, neuerBetrieb, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { beispielBasis, berechne, ermuedung, neuerBetrieb, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, neuerEntwurf, neueWelle, wirksam } from './model';
 import { kerbstellen, type Abschnitt } from '../core';
 
 /** Welle mit unvollständig gespeicherten Feldern */
@@ -54,7 +54,7 @@ describe('Speichern und Laden', () => {
   });
 
   it('lässt vollständige Wellen unverändert', () => {
-    const p = beispielProjekt();
+    const p = beispielBasis();
     expect(normiere(JSON.parse(JSON.stringify(p)))).toEqual(JSON.parse(JSON.stringify(p)));
   });
 
@@ -185,7 +185,7 @@ describe('Geometrie aus der Gestaltung', () => {
 
   it('verknüpfter Querschnitt übernimmt d, Kerbe und x und die Lasten an dieser Stelle', async () => {
     const { gestaltungKerbstellen } = await import('./model');
-    const p = { ...basis, entwurf, gestaltung: beispielProjekt().gestaltung };
+    const p = { ...basis, entwurf, gestaltung: beispielBasis().gestaltung };
     const k = gestaltungKerbstellen(p).find((kk) => kk.notch.kind === 'passfeder')!;
     const q = { ...basis.querschnitte[0], geoQuelle: 'gestaltung' as const, kerbstelle: k.id, lastQuelle: 'entwurf' as const, d: 1, x: 0 };
     const w = wirksam(p, q);
@@ -284,15 +284,15 @@ describe('Referenz: Abtriebswelle mit Kurbeln (Konstruktionsübung)', () => {
 
 describe('Zwischenspeicher', () => {
   it('gleicher Entwurf liefert dasselbe Ergebnis, geänderter Entwurf wird neu gelöst', () => {
-    const e = beispielProjekt().entwurf!;
+    const e = beispielBasis().entwurf!;
     expect(loeseEntwurf(e)).toBe(loeseEntwurf(e));
     const e2 = { ...e, xB: e.xB + 10 };
     expect(loeseEntwurf(e2)).not.toBe(loeseEntwurf(e));
     expect(loeseEntwurf(e2).ergebnis!.spitze.lager.B.radial).not.toBeCloseTo(loeseEntwurf(e).ergebnis!.spitze.lager.B.radial, 6);
   });
   it('Kerbstellen folgen Änderungen an Gestaltung und Entwurf', () => {
-    const b = beispielProjekt();
-    const p = { ...neuesProjekt(), entwurf: b.entwurf!, gestaltung: b.gestaltung! };
+    const b = beispielBasis();
+    const p = { ...neueWelle(), entwurf: b.entwurf!, gestaltung: b.gestaltung! };
     const ks = gestaltungKerbstellen(p);
     expect(gestaltungKerbstellen({ ...p })).toBe(ks);
     expect(gestaltungKerbstellen({ ...p, entwurf: { ...p.entwurf!, xA: p.entwurf!.xA + 5 } })).not.toBe(ks);
@@ -305,7 +305,7 @@ describe('Neue Projekte und Beispiel', () => {
     expect(neuerEntwurf().lasten).toHaveLength(0);
   });
   it('das Beispielprojekt hat Entwurf, Gestaltung und einen verknüpften Querschnitt, der rechnet', () => {
-    const p = beispielProjekt();
+    const p = beispielBasis();
     expect(p.entwurf!.lasten.length).toBeGreaterThan(0);
     expect(p.gestaltung!.abschnitte.length).toBeGreaterThan(0);
     expect(p.querschnitte).toHaveLength(1);
@@ -313,7 +313,7 @@ describe('Neue Projekte und Beispiel', () => {
     expect(w.d).toBeGreaterThan(0);
   });
   it('Übergänge am Lagersitz bekommen kleine Radien', () => {
-    const p = beispielProjekt();
+    const p = beispielBasis();
     const ab = p.gestaltung!.abschnitte;
     ab.forEach((a, i) => {
       const n = ab[i + 1];
@@ -335,9 +335,9 @@ describe('Rauheit nach Art', () => {
 
 describe('Querschnittsliste und Kerbstellen-Status', () => {
   it('verknüpfte Querschnitte tragen die K-Nummer, freie Q; Sortierung nach x; Name folgt der Kerbstelle', () => {
-    const p0 = beispielProjekt();
+    const p0 = beispielBasis();
     const ks = gestaltungKerbstellen(p0);
-    const frei = { ...neuesProjekt().querschnitte[0], ...p0.querschnitte[0], id: 'frei', geoQuelle: 'eigen' as const, kerbstelle: undefined, x: 1 };
+    const frei = { ...neueWelle().querschnitte[0], ...p0.querschnitte[0], id: 'frei', geoQuelle: 'eigen' as const, kerbstelle: undefined, x: 1 };
     const p = { ...p0, querschnitte: [...p0.querschnitte, frei] };
     const liste = querschnittListe(p);
     expect(liste[0].kennung).toBe('Q1');
@@ -348,7 +348,7 @@ describe('Querschnittsliste und Kerbstellen-Status', () => {
     expect(querschnittListe(eigen)[0].w.name).toBe('Mein Name');
   });
   it('Status: angelegt, sonst vorläufige Sicherheit', () => {
-    const p = beispielProjekt();
+    const p = beispielBasis();
     const st = kerbstellenStatus(p);
     expect(st.filter((s) => s.status === 'angelegt')).toHaveLength(1);
     expect(st.filter((s) => s.status !== 'angelegt').every((s) => s.s === undefined || s.s > 0)).toBe(true);
@@ -359,13 +359,13 @@ describe('Querschnittsliste und Kerbstellen-Status', () => {
 
 describe('Betrieb nach DIN 743-4', () => {
   it('Laden ergänzt fehlende Parameter', () => {
-    const p = normiere({ ...neuesProjekt(), betrieb: { art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }], parameter: { DM: 0.5 } } });
+    const p = normiere({ ...neueWelle(), betrieb: { art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }], parameter: { DM: 0.5 } } });
     expect(p.betrieb!.art).toBe('kollektiv');
     expect(p.betrieb!.parameter).toEqual({ qSigma: 5, qTau: 8, ND: 1e6, NS: 1e3, DM: 0.5 });
-    expect(normiere(neuesProjekt()).betrieb).toBeUndefined();
+    expect(normiere(neueWelle()).betrieb).toBeUndefined();
   });
   it('Kollektiv mindert die Sicherheit nicht unter Teil 1 bei Σn ≥ ND, Zeitfestigkeit erhöht sie', () => {
-    const p0 = beispielProjekt();
+    const p0 = beispielBasis();
     const q = p0.querschnitte[0];
     const teil1 = berechne(p0, q).result!;
     const koll = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }, { faktor: 0.5, n: 1e8 }] } }, q).result!;
@@ -376,7 +376,7 @@ describe('Betrieb nach DIN 743-4', () => {
     expect(ermuedung(zeit).ref).toBe('DIN 743-4, Gl. (15)');
   });
   it('leeres Kollektiv ist ein Eingabefehler', () => {
-    const p0 = beispielProjekt();
+    const p0 = beispielBasis();
     const r = berechne({ ...p0, betrieb: { ...neuerBetrieb(), art: 'kollektiv', stufen: [] } }, p0.querschnitte[0]);
     expect(r.fehler).toMatch(/Lastkollektiv/);
   });

@@ -8,7 +8,7 @@ import { MATERIAL_GROUP_LABELS, type CrossSectionResult, type LoadType } from '.
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel } from './labels';
 import { fmtN, NACHWEISART, SymErm } from './BetriebView';
-import { berechne, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Projekt, type Querschnitt } from './model';
+import { berechne, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
 import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
@@ -20,7 +20,7 @@ import { betriebsviskositaet, lagerErgebnis } from './lagerModel';
 import { lagerItems } from './LagerView';
 import { PF_GRUPPE_NAME } from '../core';
 import { neueRwdrEingabe, pruefeRwdr, RWDR_MEDIEN, rwdrBezeichnung, rwdrGroessen, type Abschnitt } from '../core';
-import { rechneVerbindung, verbindungen, type PassfederVerbindung, type VerbindungsErgebnis } from './passfederModel';
+import { rechneVerbindung, verbindungen, type Verbindung, type VerbindungsErgebnis } from './passfederModel';
 import { passfederItems, pressverbandItems, profilItems } from './VerbindungenView';
 import type { Derived } from './Derived';
 
@@ -47,7 +47,7 @@ function Step({ sym, formel, wert, einheit, quelle }: { sym: ReactNode; formel?:
   );
 }
 
-function aktiveLasten(r: CrossSectionResult, p: Projekt): LoadType[] {
+function aktiveLasten(r: CrossSectionResult, p: Welle): LoadType[] {
   return (['b', 't', 'zd'] as LoadType[]).filter((l) => {
     const c = r.components[l];
     return (p.art === 'welle' || l !== 't') && (c.m !== 0 || c.a !== 0 || c.max !== 0);
@@ -68,7 +68,7 @@ function adkFormel(r: CrossSectionResult, l: LoadType): ReactNode {
   return <>{n(dfk, 1)} · {n(c.a, 1)} / ({n(c.a, 1)} − ({n(mv, 1)}))</>;
 }
 
-function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnitt; nr: string }) {
+function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Welle; q: Querschnitt; nr: string }) {
   const q = wirksam(p, qEingabe);
   const ausEntwurf = q.lastQuelle === 'entwurf' && !!p.entwurf && !lastFehler(p, qEingabe);
   const ausGestaltung = q.geoQuelle === 'gestaltung' && !!p.gestaltung && !geoFehler(p, qEingabe);
@@ -306,7 +306,7 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Projekt; q: Querschnit
   );
 }
 
-export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (p: Projekt) => void }) {
+export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p: Welle) => void }) {
   const w = werkstoff(p);
   const ergebnisse = p.querschnitte.map((q) => ({ q, ...berechne(p, q) }));
   const alleOk = ergebnisse.length > 0 && ergebnisse.every((e) => e.result && !e.fehler && e.result.ok);
@@ -441,7 +441,7 @@ export function Report({ projekt: p, onChange }: { projekt: Projekt; onChange: (
   );
 }
 
-function GestaltungBericht({ p }: { p: Projekt }) {
+function GestaltungBericht({ p }: { p: Welle }) {
   const g = p.gestaltung!;
   const dStrich = dStrichFunktion(p);
   const ks = gestaltungKerbstellen(p);
@@ -533,7 +533,7 @@ function RwdrBericht({ a, n: drehzahl }: { a: Abschnitt; n: number }) {
   );
 }
 
-function EntwurfBericht({ p }: { p: Projekt }) {
+function EntwurfBericht({ p }: { p: Welle }) {
   const e = p.entwurf!;
   const { ergebnis, fehler } = loeseEntwurf(e);
   return (
@@ -592,7 +592,7 @@ function EntwurfBericht({ p }: { p: Projekt }) {
   );
 }
 
-function BetriebBericht({ p }: { p: Projekt }) {
+function BetriebBericht({ p }: { p: Welle }) {
   const b = p.betrieb!;
   const w = b.parameter;
   const a = b.art === 'kollektiv' ? werteKollektivAus(b.stufen, w.ND) : undefined;
@@ -697,7 +697,7 @@ function Teil4Bericht({ r, lasten }: { r: CrossSectionResult; lasten: LoadType[]
   );
 }
 
-function LagerBericht({ p }: { p: Projekt }) {
+function LagerBericht({ p }: { p: Welle }) {
   const l = p.lagerung!;
   const r = lagerErgebnis(p)!;
   const ausEntwurf = l.lastQuelle === 'entwurf' && !!p.entwurf;
@@ -775,7 +775,7 @@ function LagerBericht({ p }: { p: Projekt }) {
   );
 }
 
-function VerbindungenBericht({ p }: { p: Projekt }) {
+function VerbindungenBericht({ p }: { p: Welle }) {
   const liste = verbindungen(p);
   return (
     <section className="r-section">
@@ -863,7 +863,7 @@ function ItemTabelle({ items }: { items: Derived[] }) {
 }
 
 /** Pressverband und Profilwelle im Bericht */
-function AndereVerbindung({ v, e }: { v: PassfederVerbindung; e: VerbindungsErgebnis }) {
+function AndereVerbindung({ v, e }: { v: Verbindung; e: VerbindungsErgebnis }) {
   const titel = v.art === 'pressverband' ? 'Pressverband nach DIN 7190-1' : 'Profilwelle (Flankenpressung nach Roloff/Matek)';
   const pv = e.pv;
   const pw = e.pw;

@@ -3,7 +3,7 @@
  * hat. Sie werden in der Oberfläche gekennzeichnet, damit man keine Annahme übersieht. Werte, die aus einem anderen Schritt
  * übernommen oder berechnet werden (Entwurf, Gestaltung), sind keine Standardwerte.
  *
- * Gespeichert wird je Objekt (Projekt, Querschnitt) eine Liste `standard`: Pfad → vorbelegter Wert. Ein Wert gilt als
+ * Gespeichert wird je Objekt (Welle, Querschnitt) eine Liste `standard`: Pfad → vorbelegter Wert. Ein Wert gilt als
  * Standardwert, solange er gleich dem vorbelegten ist. Ändert der Nutzer ihn, wird der Eintrag entfernt (siehe
  * `bereinigeStandard`), ebenso beim Bestätigen über die Markierung.
  *

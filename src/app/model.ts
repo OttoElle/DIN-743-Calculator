@@ -1,5 +1,5 @@
 /**
- * Datenmodell der App: Ein Projekt ist eine Welle oder Achse mit Werkstoff und beliebig vielen Querschnitten.
+ * Datenmodell der App: Eine Welle (oder Achse) hat Grunddaten, optionale Module und beliebig viele Querschnitte im Nachweis.
  */
 import {
   balken,
@@ -27,7 +27,7 @@ import {
   type Notch,
 } from '../core';
 import { neueLagerauslegung, type Lagerauslegung } from './lagerModel';
-import { neueVerbindung, type PassfederVerbindung } from './passfederModel';
+import { neueVerbindung, type Verbindung } from './passfederModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
 
 export type BauteilArt = 'welle' | 'achse';
@@ -138,6 +138,8 @@ export interface Entwurf {
   umlaufend: boolean;
   /** Mindestsicherheit für den Richtdurchmesser (Roloff/Matek: 4) */
   SD: number;
+  /** vorbelegte, noch nicht geprüfte Werte (Pfade relativ zu diesem Objekt) */
+  standard?: Standardwerte;
 }
 
 export function neuerEntwurf(): Entwurf {
@@ -268,14 +270,14 @@ export function alpha0An(e: Entwurf, l: EntwurfLoesung, x: number): number {
 }
 
 /** zulässige Biegespannung für den Richtdurchmesser: σbW(deff) / SD */
-export function sigmaZulEntwurf(p: Projekt, e: Entwurf): { sigmaBW: number; sigmaZul: number } {
+export function sigmaZulEntwurf(p: Welle, e: Entwurf): { sigmaBW: number; sigmaZul: number } {
   const w = werkstoff(p);
   const sigmaBW = wechselfestigkeiten(w).b * K1(p.deff, w.group, 'B');
   return { sigmaBW, sigmaZul: sigmaBW / e.SD };
 }
 
 /** Richtdurchmesser d' in mm aus den Schnittgrößen einer Stelle (mit KA-fachen Momenten) */
-export function richtdurchmesser(p: Projekt, e: Entwurf, s: Schnittgroessen, a0: number): number {
+export function richtdurchmesser(p: Welle, e: Entwurf, s: Schnittgroessen, a0: number): number {
   const T = p.art === 'achse' ? 0 : s.T;
   const Mv = vergleichsmoment(e.KA * s.Mb, e.KA * T, a0);
   const { sigmaZul } = sigmaZulEntwurf(p, e);
@@ -323,7 +325,7 @@ export function istAutoName(name: string): boolean {
 }
 
 /** Neue Gestaltung: ein Wellenende links, so dick wie der größte Richtdurchmesser aus dem Entwurf (auf 5 mm gerundet) */
-export function neueGestaltung(p: Projekt): Gestaltung {
+export function neueGestaltung(p: Welle): Gestaltung {
   const ds = dStrichFunktion(p);
   let dS = 0;
   if (ds && p.entwurf) {
@@ -338,14 +340,14 @@ export function neueGestaltung(p: Projekt): Gestaltung {
 
 
 /** Biegemoment (größter Wert im Lastzyklus) aus dem Entwurf, falls vorhanden */
-export function mbFunktion(p: Projekt): ((x: number) => number) | undefined {
+export function mbFunktion(p: Welle): ((x: number) => number) | undefined {
   const l = p.entwurf ? loeseEntwurf(p.entwurf).ergebnis : undefined;
   if (!l) return undefined;
   return (x) => Math.max(l.spitze.amStelle(x).Mb, l.minus.amStelle(x).Mb);
 }
 
 /** Kerbstellen der Gestaltung, bei vorhandenem Entwurf an der ungünstigsten Stelle ausgedehnter Kerben */
-export function gestaltungKerbstellen(p: Projekt): Kerbstelle[] {
+export function gestaltungKerbstellen(p: Welle): Kerbstelle[] {
   const g = p.gestaltung;
   if (!g) return [];
   const c = kerbstellenCache.get(g);
@@ -359,7 +361,7 @@ export function deffAusGestaltung(g: Gestaltung): number {
   return groessterDurchmesser(g.abschnitte);
 }
 
-export interface Projekt {
+export interface Welle {
   id: string;
   name: string;
   art: BauteilArt;
@@ -389,7 +391,7 @@ export interface Projekt {
   /** optionale Wälzlagerauslegung (Lagerstellen A und B) */
   lagerung?: Lagerauslegung;
   /** optionales Modul Verbindungen: Eingaben der Passfederverbindungen (angelegt = vorhanden) */
-  verbindungen?: PassfederVerbindung[];
+  verbindungen?: Verbindung[];
   /** Betriebsdrehzahl der Welle in 1/min (für Lager und Lastspielzahlen) */
   drehzahl?: number;
   /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
@@ -424,8 +426,8 @@ export function neuerQuerschnitt(nr: number, d = 40): Querschnitt {
   return { ...q, standard: querschnittStandard(q) };
 }
 
-export function neuesProjekt(name = 'Neue Welle'): Projekt {
-  const p: Projekt = {
+export function neueWelle(name = 'Neue Welle'): Welle {
+  const p: Welle = {
     id: uid(),
     name,
     art: 'welle',
@@ -489,9 +491,9 @@ function beispielAbschnitte(): Abschnitt[] {
 }
 
 /** Beispielprojekt: Zwischenwelle mit Kupplungsmoment und Ritzel, Entwurf, Gestaltung und ein verknüpfter Querschnitt */
-export function beispielProjekt(): Projekt {
-  const p0: Projekt = {
-    ...neuesProjekt('Beispiel: Ritzelwelle'),
+export function beispielBasis(): Welle {
+  const p0: Welle = {
+    ...neueWelle('Beispiel: Ritzelwelle'),
     entwurf: {
       ...neuerEntwurf(),
       lasten: [
@@ -500,7 +502,7 @@ export function beispielProjekt(): Projekt {
       ],
     },
   };
-  const p: Projekt = { ...p0, gestaltung: { abschnitte: beispielAbschnitte() }, standard: { ...p0.standard, ...entwurfStandard(p0.entwurf!) } };
+  const p: Welle = { ...p0, entwurf: { ...p0.entwurf!, standard: entwurfStandard(p0.entwurf!) }, gestaltung: { abschnitte: beispielAbschnitte() } };
   const mb = mbFunktion(p);
   const ks = kerbstellen(p.gestaltung!.abschnitte, mb, p.gestaltung!.bohrungen);
   // Querschnitt an der Kerbstelle mit dem größten Biegemoment
@@ -527,7 +529,7 @@ export function mittelAmplitude(l: LastEingabe): { m: number; a: number } {
   }
 }
 
-export function werkstoff(p: Projekt): Material {
+export function werkstoff(p: Welle): Material {
   if (p.werkstoffName === 'eigener') return p.eigenerWerkstoff;
   return findMaterial(p.werkstoffName) ?? p.eigenerWerkstoff;
 }
@@ -536,7 +538,7 @@ export function werkstoff(p: Projekt): Material {
 
 /** Lasten eines Querschnitts an der Stelle x aus dem Entwurf (KA-fach), sofern möglich */
 export function entwurfsLasten(
-  p: Projekt,
+  p: Welle,
   x: number | undefined,
 ): { lasten: Querschnitt['lasten']; stossfaktor: number; schnitt: Schnittgroessen } | { fehler: string } {
   const e = p.entwurf;
@@ -576,13 +578,13 @@ export function entwurfsLasten(
 }
 
 /** verknüpfte Kerbstelle eines Querschnitts, falls Geometrie aus der Gestaltung gewählt ist */
-export function verknuepfteKerbstelle(p: Projekt, q: Querschnitt): Kerbstelle | undefined {
+export function verknuepfteKerbstelle(p: Welle, q: Querschnitt): Kerbstelle | undefined {
   if (q.geoQuelle !== 'gestaltung' || !p.gestaltung || !q.kerbstelle) return undefined;
   return gestaltungKerbstellen(p).find((k) => k.id === q.kerbstelle);
 }
 
 /** Querschnitt mit der tatsächlich wirksamen Geometrie (Gestaltung) und den wirksamen Lasten (Entwurf) */
-export function wirksam(p: Projekt, q: Querschnitt): Querschnitt {
+export function wirksam(p: Welle, q: Querschnitt): Querschnitt {
   let r = q;
   const k = verknuepfteKerbstelle(p, q);
   if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x, ...(q.eigenerName ? {} : { name: k.name }) };
@@ -596,7 +598,7 @@ export function wirksam(p: Projekt, q: Querschnitt): Querschnitt {
  * Querschnitte in der Reihenfolge entlang der Welle mit Kennung: verknüpfte Querschnitte tragen die Nummer ihrer Kerbstelle
  * (K1, K2 … wie in der Gestaltung), freie Querschnitte Q1, Q2 …
  */
-export function querschnittListe(p: Projekt): { q: Querschnitt; w: Querschnitt; kennung: string }[] {
+export function querschnittListe(p: Welle): { q: Querschnitt; w: Querschnitt; kennung: string }[] {
   const ks = gestaltungKerbstellen(p);
   let frei = 0;
   const liste = p.querschnitte.map((q, i) => {
@@ -609,12 +611,12 @@ export function querschnittListe(p: Projekt): { q: Querschnitt; w: Querschnitt; 
 }
 
 /** Kennung (K… oder Q…) je Querschnitts-id */
-export function querschnittKennungen(p: Projekt): Map<string, string> {
+export function querschnittKennungen(p: Welle): Map<string, string> {
   return new Map(querschnittListe(p).map(({ q, kennung }) => [q.id, kennung]));
 }
 
 /** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
-export function querschnittAusKerbstelle(p: Projekt, k: Kerbstelle, nr: number): Querschnitt {
+export function querschnittAusKerbstelle(p: Welle, k: Kerbstelle, nr: number): Querschnitt {
   const q: Querschnitt = {
     ...neuerQuerschnitt(nr, k.d),
     name: k.name,
@@ -636,7 +638,7 @@ export type KerbStatus = 'angelegt' | 'kritisch' | 'offen';
  * Status der Kerbstellen für die Übersicht: angelegt (Querschnitt vorhanden), kritisch (noch kein Querschnitt, vorläufige
  * Sicherheit mit Entwurfslasten und Rauheit nach Art unter 2·S_min) oder offen. s ist die vorläufige Sicherheit min(S_D, S_F).
  */
-export function kerbstellenStatus(p: Projekt): { k: Kerbstelle; nr: number; status: KerbStatus; s?: number; q?: Querschnitt }[] {
+export function kerbstellenStatus(p: Welle): { k: Kerbstelle; nr: number; status: KerbStatus; s?: number; q?: Querschnitt }[] {
   const ks = gestaltungKerbstellen(p);
   return ks.map((k, i) => {
     const q = p.querschnitte.find((x) => x.geoQuelle === 'gestaltung' && x.kerbstelle === k.id);
@@ -654,14 +656,14 @@ export function kerbstellenStatus(p: Projekt): { k: Kerbstelle; nr: number; stat
 }
 
 /** Fehler der Geometrieübernahme aus der Gestaltung */
-export function geoFehler(p: Projekt, q: Querschnitt): string | undefined {
+export function geoFehler(p: Welle, q: Querschnitt): string | undefined {
   if (q.geoQuelle !== 'gestaltung' || !p.gestaltung) return undefined;
   if (!q.kerbstelle) return 'Bitte eine Kerbstelle der Gestaltung auswählen.';
   if (!verknuepfteKerbstelle(p, q)) return 'Die verknüpfte Kerbstelle gibt es in der Gestaltung nicht mehr. Bitte neu auswählen.';
   return undefined;
 }
 
-export function rechenEingabe(p: Projekt, qEingabe: Querschnitt): CrossSectionInput {
+export function rechenEingabe(p: Welle, qEingabe: Querschnitt): CrossSectionInput {
   const q = wirksam(p, qEingabe);
   const comp = (l: LastEingabe) => {
     const { m, a } = mittelAmplitude(l);
@@ -697,7 +699,7 @@ export function ermuedung(r: CrossSectionResult): { S: number; name: string; ref
 }
 
 /** Fehler in den Angaben nach DIN 743-4 */
-export function betriebFehler(p: Projekt): string | undefined {
+export function betriebFehler(p: Welle): string | undefined {
   const b = p.betrieb;
   if (!b || b.art === 'dauer') return undefined;
   const w = b.parameter;
@@ -713,7 +715,7 @@ export function betriebFehler(p: Projekt): string | undefined {
 }
 
 /** Berechnet einen Querschnitt; liefert bei ungültigen Eingaben eine Fehlermeldung */
-export function berechne(p: Projekt, q: Querschnitt): { result?: CrossSectionResult; fehler?: string } {
+export function berechne(p: Welle, q: Querschnitt): { result?: CrossSectionResult; fehler?: string } {
   const qw = wirksam(p, q);
   const f = geoFehler(p, q) ?? pruefeEingaben(p, qw) ?? lastFehler(p, qw) ?? betriebFehler(p);
   if (f) return { fehler: f };
@@ -728,7 +730,7 @@ export function berechne(p: Projekt, q: Querschnitt): { result?: CrossSectionRes
   }
 }
 
-export function pruefeEingaben(p: Projekt, q: Querschnitt): string | undefined {
+export function pruefeEingaben(p: Welle, q: Querschnitt): string | undefined {
   const w = werkstoff(p);
   if (!(w.sigmaB > 0 && w.sigmaS > 0)) return 'Werkstoffkennwerte fehlen.';
   if (!(q.d > 0)) return 'Der Durchmesser d muss größer als 0 sein.';
@@ -743,7 +745,7 @@ export function pruefeEingaben(p: Projekt, q: Querschnitt): string | undefined {
 }
 
 /** Fehler der Lastübernahme aus dem Entwurf; nur wenn der Entwurf existiert (sonst gelten die eigenen Werte) */
-export function lastFehler(p: Projekt, q: Querschnitt): string | undefined {
+export function lastFehler(p: Welle, q: Querschnitt): string | undefined {
   if (q.lastQuelle !== 'entwurf' || !p.entwurf) return undefined;
   const r = entwurfsLasten(p, wirksam(p, q).x);
   return 'fehler' in r ? r.fehler : undefined;
@@ -770,12 +772,12 @@ export const Q_LAST_STD = ['lasten.Mb.verlauf', 'lasten.Mb.wert', 'lasten.Mt.ver
 
 /** Einträge für die Standardwerte des Entwurfs (ohne Lasten; die werden beim Hinzufügen eingetragen) */
 export function entwurfStandard(e: Entwurf): Standardwerte {
-  return eintraege(e, ENTWURF_STD, undefined, 'entwurf.');
+  return eintraege(e, ENTWURF_STD);
 }
 
 /** Einträge für eine Entwurfslast */
 export function lastStandard(l: EntwurfLast): Standardwerte {
-  return eintraege({ ...l, zeit: l.zeit ?? 'statisch' }, LAST_STD[l.art], undefined, `entwurf.lasten#${l.id}.`);
+  return eintraege({ ...l, zeit: l.zeit ?? 'statisch' }, LAST_STD[l.art], undefined, `lasten#${l.id}.`);
 }
 
 /**
@@ -793,24 +795,41 @@ export function querschnittStandard(q: Querschnitt): Standardwerte {
 }
 
 /** Patch zum Anlegen des Entwurfs */
-export function entwurfAnlegen(p: Projekt): Partial<Projekt> {
+export function entwurfAnlegen(): Partial<Welle> {
   const entwurf = neuerEntwurf();
-  return { entwurf, standard: { ...p.standard, ...entwurfStandard(entwurf) } };
+  return { entwurf: { ...entwurf, standard: entwurfStandard(entwurf) } };
 }
 
-/** Nach einer Änderung: Standardwerte entfernen, deren Wert sich geändert hat */
-export function pflegeStandard(alt: Projekt, neu: Projekt): Projekt {
-  const standard = bereinigeStandard(alt.standard, neu.standard, alt, neu);
-  let qGeaendert = false;
-  const querschnitte = neu.querschnitte.map((q) => {
-    const a = alt.querschnitte.find((x) => x.id === q.id);
-    const s = a ? bereinigeStandard(a.standard, q.standard, a, q) : q.standard;
-    if (s === q.standard) return q;
-    qGeaendert = true;
-    return { ...q, standard: s };
+/** Objekt mit eigener Liste von Standardwerten */
+type MitStandard = { standard?: Standardwerte };
+
+/** Standardwerte eines Objekts nach einer Änderung bereinigen; unverändert bleibt dasselbe Objekt */
+function pflege<T extends MitStandard>(alt: T | undefined, neu: T): T {
+  if (!alt || alt === neu) return neu;
+  const s = bereinigeStandard(alt.standard, neu.standard, alt, neu);
+  return s === neu.standard ? neu : { ...neu, standard: s };
+}
+
+/** Listenelemente nach Kennung zuordnen und einzeln bereinigen */
+function pflegeListe<T extends MitStandard & { id: string }>(alt: T[] | undefined, neu: T[]): T[] {
+  let geaendert = false;
+  const out = neu.map((x) => {
+    const y = pflege(alt?.find((a) => a.id === x.id), x);
+    if (y !== x) geaendert = true;
+    return y;
   });
-  if (standard === neu.standard && !qGeaendert) return neu;
-  return { ...neu, standard, querschnitte };
+  return geaendert ? out : neu;
+}
+
+/** Nach einer Änderung: Standardwerte entfernen, deren Wert sich geändert hat (Welle und jedes Modulobjekt für sich) */
+export function pflegeStandard(alt: Welle, neu: Welle): Welle {
+  const w = pflege(alt, neu);
+  const entwurf = neu.entwurf && pflege(alt.entwurf, neu.entwurf);
+  const lagerung = neu.lagerung && pflege(alt.lagerung, neu.lagerung);
+  const verbindungen = neu.verbindungen && pflegeListe(alt.verbindungen, neu.verbindungen);
+  const querschnitte = pflegeListe(alt.querschnitte, neu.querschnitte);
+  if (w === neu && entwurf === neu.entwurf && lagerung === neu.lagerung && verbindungen === neu.verbindungen && querschnitte === neu.querschnitte) return neu;
+  return { ...w, entwurf, lagerung, verbindungen, querschnitte };
 }
 
 /** Patch für den Querschnitt, wenn Werte aus einem anderen Schritt als eigene Werte übernommen werden */
@@ -845,8 +864,8 @@ export function mitVorgaben<T>(vorgabe: T, wert: unknown): T {
 
 /** Gespeicherte oder importierte Welle mit allen Feldern */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function normiere(raw: any): Projekt {
-  const p = mitVorgaben(neuesProjekt(), raw);
+export function normiere(raw: any): Welle {
+  const p = mitVorgaben(neueWelle(), raw);
   p.standard = raw?.standard ?? {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   p.querschnitte = (Array.isArray(raw?.querschnitte) ? raw.querschnitte : []).map((q: any) => mitVorgaben(neuerQuerschnitt(1), q));
@@ -859,7 +878,7 @@ export function normiere(raw: any): Projekt {
   return p;
 }
 
-export function laden(): Projekt[] {
+export function laden(): Welle[] {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
@@ -870,7 +889,7 @@ export function laden(): Projekt[] {
   }
 }
 
-export function speichern(projekte: Projekt[]) {
+export function speichern(projekte: Welle[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify(projekte));
   } catch {
@@ -881,10 +900,10 @@ export function speichern(projekte: Projekt[]) {
 export interface ExportDatei {
   format: typeof FORMAT;
   version: typeof VERSION;
-  projekt: Projekt;
+  projekt: Welle;
 }
 
-export function exportiere(p: Projekt) {
+export function exportiere(p: Welle) {
   const data: ExportDatei = { format: FORMAT, version: VERSION, projekt: p };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -895,7 +914,7 @@ export function exportiere(p: Projekt) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function importiere(text: string): Projekt {
+export function importiere(text: string): Welle {
   const data = JSON.parse(text) as ExportDatei;
   if (data?.format !== FORMAT || !data.projekt) {
     if ((data as { format?: string })?.format === 'din743-rechner') throw new Error('Die Datei stammt aus einer älteren Version von ShaftCheck und lässt sich nicht mehr laden.');
@@ -905,7 +924,7 @@ export function importiere(text: string): Projekt {
 }
 
 /** Richtdurchmesser d'(x) aus dem Entwurf (größter Wert im Lastzyklus) */
-export function dStrichFunktion(p: Projekt): ((x: number) => number) | undefined {
+export function dStrichFunktion(p: Welle): ((x: number) => number) | undefined {
   const e = p.entwurf;
   const l = e ? loeseEntwurf(e).ergebnis : undefined;
   if (!e || !l) return undefined;

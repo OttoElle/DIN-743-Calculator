@@ -21,7 +21,7 @@ import {
   type Entwurf,
   type EntwurfLast,
   type EntwurfLoesung,
-  type Projekt,
+  type Welle,
   type Zeitverlauf,
 } from './model';
 import { KA_TABELLE } from './tabellen';
@@ -60,7 +60,7 @@ export const LAGE_TEXT = {
 };
 
 /** Größte Beträge der Schnittgrößen (Höchstwerte) und ihre Stellen */
-export function entwurfKennwerte(p: Projekt, e: Entwurf, l: EntwurfLoesung) {
+export function entwurfKennwerte(p: Welle, e: Entwurf, l: EntwurfLoesung) {
   const [lo, hi] = entwurfBereich(e);
   const pts = verlaufsPunkte(l.spitze, lo, hi, 400);
   const pts2 = verlaufsPunkte(l.minus, lo, hi, 400);
@@ -100,11 +100,11 @@ function Zeitsymbol({ zeit, breite = 56 }: { zeit: Zeitverlauf; breite?: number 
 }
 
 /** Bearbeitungsseite des Entwurfs (setzt einen vorhandenen Entwurf voraus) */
-export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const e = p.entwurf!;
   const setE = (patch: Partial<Entwurf>) => set({ entwurf: { ...e, ...patch } });
   const { ergebnis, fehler } = loeseEntwurf(e);
-  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
+  const std = markierer(e, e.standard, (patch) => setE(patch as Partial<Entwurf>));
   const kw = ergebnis ? entwurfKennwerte(p, e, ergebnis) : undefined;
 
   return (
@@ -119,11 +119,11 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             vernachlässigt.
           </Explain>
 
-          <StandardLeiste std={p.standard} obj={p} passt={(k) => k.startsWith('entwurf.')} setze={(standard) => set({ standard })} patch={(x) => set(x as Partial<Projekt>)} />
-          <Kopf titel="Lagerung" info={`A bei ${fmt(e.xA)} · B bei ${fmt(e.xB)} mm · Festlager ${e.festlager}`} />
+          <StandardLeiste std={e.standard} obj={e} setze={(standard) => setE({ standard })} patch={(x) => setE(x as Partial<Entwurf>)} />
+          <Kopf titel="Lagerstellen" info={`A bei ${fmt(e.xA)} · B bei ${fmt(e.xB)} mm · Festlager ${e.festlager}`} />
           <div className="grid three">
-            <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('entwurf.xA', e.xA)} hint={HILFE_LAGER} />
-            <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} standard={std('entwurf.xB', e.xB)} hint={HILFE_LAGER} />
+            <NumberField label={<>Lager A bei x<sub>A</sub></>} unit="mm" value={e.xA} onChange={(xA) => setE({ xA })} standard={std('xA', e.xA)} hint={HILFE_LAGER} />
+            <NumberField label={<>Lager B bei x<sub>B</sub></>} unit="mm" value={e.xB} onChange={(xB) => setE({ xB })} standard={std('xB', e.xB)} hint={HILFE_LAGER} />
             <SelectField
               label="Festlager"
               value={e.festlager}
@@ -132,7 +132,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 { value: 'B', label: 'Lager B (A ist Loslager)' },
               ]}
               onChange={(festlager) => setE({ festlager })}
-              standard={std('entwurf.festlager', e.festlager)}
+              standard={std('festlager', e.festlager)}
               hint={<Hilfe was="Das Lager, das die Welle in Längsrichtung führt; das andere ist Loslager." woher="Lagerungskonzept der Konstruktion." wofuer="Das Festlager nimmt die gesamte Axialkraft auf. Davon hängt ab, wo die Welle eine Längskraft trägt." />}
             />
           </div>
@@ -147,18 +147,18 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
             unter raumfesten Querkräften dreht, wird unter „Faktoren“ als Umlaufbiegung berücksichtigt.
           </Explain>
           {e.lasten.map((l, i) => (
-            <LastZeile
+            <EntwurfLastZeile
               key={l.id}
               last={l}
               i={i}
               n={e.lasten.length}
-              std={(k, v) => std(`entwurf.lasten#${l.id}.${k}`, v)}
+              std={(k, v) => std(`lasten#${l.id}.${k}`, v)}
               onChange={(neu) => setE({ lasten: e.lasten.map((x) => (x.id === l.id ? neu : x)) })}
               onRemove={() => setE({ lasten: e.lasten.filter((x) => x.id !== l.id) })}
               onVerschieben={(d) => setE({ lasten: verschiebe(e.lasten, i, d) })}
               onDuplizieren={() => {
                 const kopie = { ...l, id: uid(), name: kopieName(l.name) } as EntwurfLast;
-                set({ entwurf: { ...e, lasten: fuegeEin(e.lasten, i, kopie) }, standard: { ...p.standard, ...kopiereStandard(p.standard, `entwurf.lasten#${l.id}.`, `entwurf.lasten#${kopie.id}.`) } });
+                setE({ lasten: fuegeEin(e.lasten, i, kopie), standard: { ...e.standard, ...kopiereStandard(e.standard, `lasten#${l.id}.`, `lasten#${kopie.id}.`) } });
               }}
             />
           ))}
@@ -168,7 +168,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 key={art}
                 onClick={() => {
                   const neu = neueLast(art, (e.xA + e.xB) / 2, e.lasten);
-                  set({ entwurf: { ...e, lasten: [...e.lasten, neu] }, standard: { ...p.standard, ...lastStandard(neu) } });
+                  setE({ lasten: [...e.lasten, neu], standard: { ...e.standard, ...lastStandard(neu) } });
                 }}
               >
                 <Icon name="plus" /> {LAST_ART[art]}
@@ -183,7 +183,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.KA}
               min={1}
               onChange={(KA) => setE({ KA })}
-              standard={std('entwurf.KA', e.KA)}
+              standard={std('KA', e.KA)}
               tabelle={KA_TABELLE}
               hint={<Hilfe was="Faktor für Stöße und Ungleichförmigkeit von Antrieb und Arbeitsmaschine." woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Die Verläufe zeigen Nennwerte. Für d′, Lager, Verbindungen und Nachweis werden die Lasten mit K<sub>A</sub> multipliziert.</>} />}
             />
@@ -192,7 +192,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.stossfaktor}
               min={1}
               onChange={(stossfaktor) => setE({ stossfaktor })}
-              standard={std('entwurf.stossfaktor', e.stossfaktor)}
+              standard={std('stossfaktor', e.stossfaktor)}
               hint={<Hilfe was={<>Seltene Höchstlast (z. B. Anfahren, Blockieren) geteilt durch die K<sub>A</sub>-fache Last.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment aus dem Motorkatalog (oft 2 bis 3)." wofuer="Nachweis gegen bleibende Verformung und statische Lagersicherheit." />}
             />
             <NumberField
@@ -200,7 +200,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
               value={e.SD}
               min={1}
               onChange={(SD) => setE({ SD })}
-              standard={std('entwurf.SD', e.SD)}
+              standard={std('SD', e.SD)}
               hint={<Hilfe was="Sicherheit der überschlägigen Auslegung." woher="Roloff/Matek empfiehlt 4, weil Kerben und Oberfläche noch unbekannt sind." wofuer="Nur für den Richtdurchmesser d′, nicht für den Nachweis nach DIN 743." />}
             />
             <div className="field">
@@ -209,7 +209,7 @@ export function EntwurfSeite({ p, set }: { p: Projekt; set: (patch: Partial<Proj
                 label="Umlaufbiegung (Welle dreht, Kräfte stehen)"
                 checked={e.umlaufend}
                 onChange={(umlaufend) => setE({ umlaufend })}
-                standard={std('entwurf.umlaufend', e.umlaufend)}
+                standard={std('umlaufend', e.umlaufend)}
                 hint={<Hilfe was="Die Welle dreht sich unter raumfesten Querkräften." woher="Fast immer zutreffend. Nicht bei stehender Achse oder mitdrehender Last (Unwucht)." wofuer="Die Biegung wird im Nachweis zur reinen Wechselbiegung." />}
               />
             </div>
@@ -241,7 +241,7 @@ export function lagerMax(l: EntwurfLoesung, k: 'A' | 'B') {
 }
 
 /** berechnete Größen des Entwurfs für die Zusammenfassung */
-export function entwurfItems(p: Projekt, e: Entwurf, l: EntwurfLoesung, kw: ReturnType<typeof entwurfKennwerte>): Derived[] {
+export function entwurfItems(p: Welle, e: Entwurf, l: EntwurfLoesung, kw: ReturnType<typeof entwurfKennwerte>): Derived[] {
   const { sigmaBW, sigmaZul } = sigmaZulEntwurf(p, e);
   const A = lagerMax(l, 'A');
   const B = lagerMax(l, 'B');
@@ -289,7 +289,7 @@ const hilfeMoment = (vorzeichen: string) => (
   />
 );
 
-function LastZeile(props: {
+function EntwurfLastZeile(props: {
   last: EntwurfLast;
   i: number;
   n: number;
@@ -442,7 +442,7 @@ interface Zeile {
 }
 
 /** Skizze der Welle mit Lagern und Lasten, darunter die Verläufe auf gemeinsamer x-Achse */
-export function Verlaeufe({ p, e, l }: { p: Projekt; e: Entwurf; l: EntwurfLoesung }) {
+export function Verlaeufe({ p, e, l }: { p: Welle; e: Entwurf; l: EntwurfLoesung }) {
   const [lo, hi] = entwurfBereich(e);
   const pts = verlaufsPunkte(l.spitze, lo, hi, 300);
   const dyn = istDynamisch(e);

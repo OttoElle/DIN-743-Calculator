@@ -4,9 +4,9 @@
 import { FARBEN, LineChart, sample, type Marker } from './Chart';
 import { fmt } from './format';
 import { VERLAEUFE } from './labels';
-import { mittelAmplitude, wirksam, type Projekt, type Querschnitt } from './model';
+import { mittelAmplitude, wirksam, type Welle, type Querschnitt } from './model';
 
-export function LastverlaufDiagramme({ p, q }: { p: Projekt; q: Querschnitt }) {
+export function LastverlaufDiagramme({ p, q }: { p: Welle; q: Querschnitt }) {
   const w = wirksam(p, q);
   const arten = (['Mb', 'Mt', 'F'] as const).filter((k) => (k !== 'Mt' || p.art === 'welle') && w.lasten[k].verlauf !== 'keine');
   if (arten.length === 0) return <p className="hint">Noch keine Lasten eingegeben.</p>;

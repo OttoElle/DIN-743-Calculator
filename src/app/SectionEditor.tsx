@@ -8,7 +8,7 @@ import { KERB_BILD } from './Bilder';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Projekt, type Querschnitt } from './model';
+import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
 import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag } from './ui';
@@ -17,7 +17,7 @@ import { eintraege, gleich, istStandard, lies, markierer, ohne, type StandardMar
 export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
 
 /** Welche Schritte eines Querschnitts sind vollständig? */
-export function schrittStatus(p: Projekt, q: Querschnitt): boolean[] {
+export function schrittStatus(p: Welle, q: Querschnitt): boolean[] {
   const geo = geoFehler(p, q) === undefined && pruefeEingaben(p, wirksam(p, q)) === undefined;
   const ofl = q.oberflaeche.Rz > 0;
   const { result, fehler } = berechne(p, q);
@@ -27,12 +27,12 @@ export function schrittStatus(p: Projekt, q: Querschnitt): boolean[] {
 }
 
 /** Anzahl der ungeprüften Standardwerte je Schritt (nur sichtbare Eingaben) */
-export function offeneStandards(p: Projekt, q: Querschnitt): number[] {
+export function offeneStandards(p: Welle, q: Querschnitt): number[] {
   return offeneStandardFelder(p, q).map((f) => f.length);
 }
 
 /** Ungeprüfte Standardwerte je Schritt (nur sichtbare Eingaben) */
-function offeneStandardFelder(p: Projekt, q: Querschnitt): string[][] {
+function offeneStandardFelder(p: Welle, q: Querschnitt): string[][] {
   const offen = (k: string) => istStandard(q.standard, k, lies(q, k));
   const geoEigen = !p.gestaltung || q.geoQuelle === 'eigen';
   const lastEigen = !(p.entwurf && q.lastQuelle === 'entwurf');
@@ -52,7 +52,7 @@ function offeneStandardFelder(p: Projekt, q: Querschnitt): string[][] {
 
 /** Eingabe eines Querschnitts in vier Schritten mit Schrittleiste links */
 export function SectionWizard(props: {
-  projekt: Projekt;
+  projekt: Welle;
   querschnitt: Querschnitt;
   onChange: (q: Querschnitt) => void;
   onConfirm: () => void;
@@ -169,12 +169,12 @@ export function SectionWizard(props: {
 type SetQ = (patch: Partial<Querschnitt>) => void;
 type Std = (key: string, wert: unknown) => StandardMarke;
 
-function festigkeiten(p: Projekt) {
+function festigkeiten(p: Welle) {
   const w = werkstoff(p);
   return { sigmaBd: K1(p.deff, w.group, 'B') * w.sigmaB, sigmaSd: K1(p.deff, w.group, 'S') * w.sigmaS };
 }
 
-function GeometrieSchritt({ p, q, qw, set, std }: { p: Projekt; q: Querschnitt; qw: Querschnitt; set: SetQ; std: Std }) {
+function GeometrieSchritt({ p, q, qw, set, std }: { p: Welle; q: Querschnitt; qw: Querschnitt; set: SetQ; std: Std }) {
   if (!p.gestaltung) return <GeometrieEigen p={p} q={q} set={set} std={std} />;
   const ks = gestaltungKerbstellen(p);
   const naechste = () => {
@@ -205,7 +205,7 @@ function GeometrieSchritt({ p, q, qw, set, std }: { p: Projekt; q: Querschnitt; 
   );
 }
 
-function GeometrieAusGestaltung({ p, q, qw, set }: { p: Projekt; q: Querschnitt; qw: Querschnitt; set: SetQ }) {
+function GeometrieAusGestaltung({ p, q, qw, set }: { p: Welle; q: Querschnitt; qw: Querschnitt; set: SetQ }) {
   const ks = gestaltungKerbstellen(p);
   const k = verknuepfteKerbstelle(p, q);
   const n = qw.notch;
@@ -262,7 +262,7 @@ function GeometrieAusGestaltung({ p, q, qw, set }: { p: Projekt; q: Querschnitt;
   );
 }
 
-function GeometrieEigen({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: SetQ; std: Std }) {
+function GeometrieEigen({ p, q, set, std }: { p: Welle; q: Querschnitt; set: SetQ; std: Std }) {
   const n = q.notch;
   const info = KERBEN.find((k) => k.kind === n.kind)!;
   const setN = (patch: Partial<Notch>) => set({ notch: { ...n, ...patch } as Notch });
@@ -379,7 +379,7 @@ const RZ_TYPISCH = [
   { label: 'Walzhaut', Rz: 200 },
 ];
 
-function OberflaecheSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: SetQ; std: Std }) {
+function OberflaecheSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: SetQ; std: Std }) {
   const exp = ['passfeder', 'pressverband', 'keilwelle'].includes(q.notch.kind);
   // Vorschlag aus der Art des Abschnitts, wenn der Querschnitt mit einer Kerbstelle der Gestaltung verknüpft ist
   const k = q.geoQuelle === 'gestaltung' && q.kerbstelle ? gestaltungKerbstellen(p).find((x) => x.id === q.kerbstelle) : undefined;
@@ -412,7 +412,7 @@ function OberflaecheSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; se
       {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}
       <Explain title="Warum die Rauheit zählt">
         Raue Oberflächen wirken wie viele kleine Kerben und senken die Dauerfestigkeit. Der Einfluss wächst mit der Festigkeit des
-        Werkstoffs. Oberflächenverfestigung und Randschicht werden für das ganze Bauteil in der Projektansicht festgelegt.
+        Werkstoffs. Oberflächenverfestigung und Randschicht werden für das ganze Bauteil in den Grunddaten festgelegt.
       </Explain>
       {!exp && (
         <Collapsible summary="Diagramm zum Rauheitsfaktor">
@@ -424,7 +424,7 @@ function OberflaecheSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; se
   );
 }
 
-function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; onChange: (l: LastEingabe) => void; verlaeufe: typeof VERLAEUFE; std: (feld: string, wert: unknown) => StandardMarke }) {
+function SchnittgroessenZeile(props: { titel: string; einheit: string; last: LastEingabe; onChange: (l: LastEingabe) => void; verlaeufe: typeof VERLAEUFE; std: (feld: string, wert: unknown) => StandardMarke }) {
   const l = props.last;
   const hilfe = VERLAEUFE.find((v) => v.v === l.verlauf)?.hilfe;
   const { m, a } = mittelAmplitude(l);
@@ -451,7 +451,7 @@ function LastZeile(props: { titel: string; einheit: string; last: LastEingabe; o
   );
 }
 
-function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set: SetQ; std: Std }) {
+function BelastungSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: SetQ; std: Std }) {
   const stdL = (k: string) => (feld: string, wert: unknown) => std(`lasten.${k}.${feld}`, wert);
   const setL = (k: keyof Querschnitt['lasten']) => (l: LastEingabe) => set({ lasten: { ...q.lasten, [k]: l } });
   const ohneUmlauf = VERLAEUFE.filter((v) => v.v !== 'umlaufend');
@@ -484,13 +484,13 @@ function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set:
         <EntwurfsLastenAnzeige p={p} q={q} />
       ) : (
         <>
-          <LastZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} std={stdL('Mb')} />
+          <SchnittgroessenZeile titel="Biegemoment Mb" einheit="Nm" last={q.lasten.Mb} onChange={setL('Mb')} verlaeufe={VERLAEUFE} std={stdL('Mb')} />
           {p.art === 'welle' ? (
-            <LastZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} std={stdL('Mt')} />
+            <SchnittgroessenZeile titel="Torsionsmoment Mt" einheit="Nm" last={q.lasten.Mt} onChange={setL('Mt')} verlaeufe={ohneUmlauf} std={stdL('Mt')} />
           ) : (
             <p className="hint">Achse: Torsion wird nicht berücksichtigt.</p>
           )}
-          <LastZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} std={stdL('F')} />
+          <SchnittgroessenZeile titel="Längskraft F (Druck negativ)" einheit="N" last={q.lasten.F} onChange={setL('F')} verlaeufe={ohneUmlauf} std={stdL('F')} />
         </>
       )}
 
@@ -525,7 +525,7 @@ function BelastungSchritt({ p, q, set, std }: { p: Projekt; q: Querschnitt; set:
   );
 }
 
-function EntwurfsLastenAnzeige({ p, q }: { p: Projekt; q: Querschnitt }) {
+function EntwurfsLastenAnzeige({ p, q }: { p: Welle; q: Querschnitt }) {
   const r = entwurfsLasten(p, q.x);
   if ('fehler' in r) return <NochEinzugeben meldungen={[r.fehler]} />;
   const e = p.entwurf!;
@@ -562,16 +562,16 @@ function EntwurfsLastenAnzeige({ p, q }: { p: Projekt; q: Querschnitt }) {
   );
 }
 
-function Abgeleitet({ p, q, build }: { p: Projekt; q: Querschnitt; build: typeof oberflaecheItems }) {
+function Abgeleitet({ p, q, build }: { p: Welle; q: Querschnitt; build: typeof oberflaecheItems }) {
   const { result } = berechne(p, q);
   if (!result) return null;
   return <DerivedBar items={build(p, q, result)} />;
 }
 
-function AbgeleitetGeo({ p, q }: { p: Projekt; q: Querschnitt }) {
+function AbgeleitetGeo({ p, q }: { p: Welle; q: Querschnitt }) {
   return <Abgeleitet p={p} q={q} build={geometrieItems} />;
 }
 
-function AbgeleitetLast({ p, q }: { p: Projekt; q: Querschnitt }) {
+function AbgeleitetLast({ p, q }: { p: Welle; q: Querschnitt }) {
   return <Abgeleitet p={p} q={q} build={(pp, _q, r) => belastungItems(pp, r)} />;
 }

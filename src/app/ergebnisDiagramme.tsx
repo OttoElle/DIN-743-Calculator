@@ -6,11 +6,11 @@ import { PASSFEDER_LAENGEN, passfederFuer, hilfsgroesseK, uebermassFenster, type
 import { FARBEN, LineChart, type Series } from './Chart';
 import { fmt } from './format';
 import { lagerErgebnis } from './lagerModel';
-import type { Projekt } from './model';
-import { rechneVerbindung, type PassfederElement, type PassfederVerbindung } from './passfederModel';
+import type { Welle } from './model';
+import { rechneVerbindung, type WnvElement, type Verbindung } from './passfederModel';
 
 /** Auslastung einer Welle-Nabe-Verbindung (100 % = gerade erfüllt) über der tragenden Länge */
-export function LaengenDiagramm({ p, v, el }: { p: Projekt; v: PassfederVerbindung; el?: PassfederElement }) {
+export function LaengenDiagramm({ p, v, el }: { p: Welle; v: Verbindung; el?: WnvElement }) {
   const d = el?.d ?? v.d;
   const l = el?.l ?? v.l;
   if (!(d > 0)) return null;
@@ -72,7 +72,7 @@ export function UebermassDiagramm({ x }: { x: PressverbandEingabe }) {
 }
 
 /** Lebensdauer beider Lager über der Drehzahl mit geforderter Lebensdauer */
-export function LebensdauerDiagramm({ p }: { p: Projekt }) {
+export function LebensdauerDiagramm({ p }: { p: Welle }) {
   const n0 = p.drehzahl ?? 0;
   const l = p.lagerung;
   if (!l || !(n0 > 0)) return null;

@@ -24,7 +24,7 @@ import {
   type Sauberkeit,
   type StatischAequivalent,
 } from '../core';
-import { loeseEntwurf, type Projekt } from './model';
+import { loeseEntwurf, type Welle } from './model';
 import { eintraege, type Standardwerte } from './standard';
 
 export interface LagerSchmierung {
@@ -50,6 +50,8 @@ export interface EigeneLagerlasten {
 }
 
 export interface Lagerauslegung {
+  /** vorbelegte, noch nicht geprüfte Werte (Pfade relativ zu diesem Objekt) */
+  standard?: Standardwerte;
   anordnung: Anordnung;
   /** Festlager bei Fest-/Loslagerung ohne Entwurf */
   festlager: 'A' | 'B';
@@ -78,7 +80,7 @@ export function neuesLager(d = 40): LagerDaten {
 }
 
 /** Bohrung des Lagersitzes, an dem die Lagerstelle liegt (falls eine Gestaltung vorhanden ist) */
-export function lagersitz(p: Projekt, k: 'A' | 'B') {
+export function lagersitz(p: Welle, k: 'A' | 'B') {
   const g = p.gestaltung;
   const x = k === 'A' ? p.entwurf?.xA : p.entwurf?.xB;
   if (!g || x === undefined) return undefined;
@@ -86,7 +88,7 @@ export function lagersitz(p: Projekt, k: 'A' | 'B') {
   return stueck ? { id: stueck.abschnitt.id, d: stueck.abschnitt.d, l: stueck.abschnitt.l, name: stueck.abschnitt.name, x0: stueck.x0, x1: stueck.x1 } : undefined;
 }
 
-export function neueLagerauslegung(p: Projekt): Lagerauslegung {
+export function neueLagerauslegung(p: Welle): Lagerauslegung {
   const dA = lagersitz(p, 'A')?.d ?? 40;
   const dB = lagersitz(p, 'B')?.d ?? 40;
   return {
@@ -125,12 +127,12 @@ const STANDARD_PFADE = [
 ];
 
 export function lagerStandard(l: Lagerauslegung): Standardwerte {
-  return eintraege(l, STANDARD_PFADE, undefined, 'lagerung.');
+  return eintraege(l, STANDARD_PFADE);
 }
 
-export function lagerungAnlegen(p: Projekt): Partial<Projekt> {
+export function lagerungAnlegen(p: Welle): Partial<Welle> {
   const lagerung = neueLagerauslegung(p);
-  return { lagerung, standard: { ...p.standard, ...lagerStandard(lagerung) } };
+  return { lagerung: { ...lagerung, standard: lagerStandard(lagerung) } };
 }
 
 /** Betriebsviskosität ν in mm²/s */
@@ -152,7 +154,7 @@ const STUETZSTELLEN = 24;
  * Lastzustände über eine Periode. Im Entwurf sind alle veränderlichen Lasten phasengleich; die Lagerkräfte laufen daher
  * sinusförmig zwischen den beiden Extremlagen: F(t) = Fm + Fa·sin t mit Fm, Fa aus den Lagen 1 und 2.
  */
-export function lastzustaende(p: Projekt, l: Lagerauslegung): { zustaende: Lastzustand[]; KA: number; stossfaktor: number; fehler?: string } {
+export function lastzustaende(p: Welle, l: Lagerauslegung): { zustaende: Lastzustand[]; KA: number; stossfaktor: number; fehler?: string } {
   if (l.lastQuelle === 'eigen' || !p.entwurf) return { zustaende: [{ ...l.eigen }], KA: l.KA, stossfaktor: l.stossfaktor };
   const e = p.entwurf;
   const { ergebnis, fehler } = loeseEntwurf(e);
@@ -205,17 +207,17 @@ export interface LagerErgebnis {
   ok: boolean;
 }
 
-const cache = new WeakMap<Projekt, LagerErgebnis | undefined>();
+const cache = new WeakMap<Welle, LagerErgebnis | undefined>();
 
 /** Auswertung beider Lagerstellen; undefined ohne angelegte Lagerung */
-export function lagerErgebnis(p: Projekt): LagerErgebnis | undefined {
+export function lagerErgebnis(p: Welle): LagerErgebnis | undefined {
   if (cache.has(p)) return cache.get(p);
   const r = p.lagerung ? berechneLager(p, p.lagerung) : undefined;
   cache.set(p, r);
   return r;
 }
 
-function berechneLager(p: Projekt, l: Lagerauslegung): LagerErgebnis {
+function berechneLager(p: Welle, l: Lagerauslegung): LagerErgebnis {
   const n = p.drehzahl ?? 0;
   const lz = lastzustaende(p, l);
   const festlager = l.lastQuelle === 'entwurf' && p.entwurf ? p.entwurf.festlager : l.festlager;
@@ -345,7 +347,7 @@ export interface LagerVorauswahl {
 }
 
 /** Erforderliche Tragzahlen beider Lagerstellen für die Katalogauswahl; undefined, wenn Lasten oder Drehzahl fehlen */
-export function lagerVorauswahl(p: Projekt): { A: LagerVorauswahl; B: LagerVorauswahl } | undefined {
+export function lagerVorauswahl(p: Welle): { A: LagerVorauswahl; B: LagerVorauswahl } | undefined {
   const l = p.lagerung;
   const n = p.drehzahl ?? 0;
   if (!l || !(n > 0)) return undefined;
@@ -379,7 +381,7 @@ export function lagerVorauswahl(p: Projekt): { A: LagerVorauswahl; B: LagerVorau
 }
 
 /** Übernimmt Bohrung und Breite der gewählten Lager in die Lagersitze der Gestaltung */
-export function lagerInGestaltung(p: Projekt): { patch?: Partial<Projekt>; geaendert: string[] } {
+export function lagerInGestaltung(p: Welle): { patch?: Partial<Welle>; geaendert: string[] } {
   const g = p.gestaltung;
   const l = p.lagerung;
   if (!g || !l) return { geaendert: [] };

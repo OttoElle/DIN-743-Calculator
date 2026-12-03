@@ -18,7 +18,7 @@ import { DerivedBar, type Derived } from './Derived';
 import { fmt } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import { betriebFehler, neuerBetrieb, type Projekt } from './model';
+import { betriebFehler, neuerBetrieb, type Welle } from './model';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
 import { NochEinzugeben, NumberField, SelectField, StandardTag } from './ui';
 import { markierer, type StandardMarke } from './standard';
@@ -42,13 +42,13 @@ export const NACHWEISART: Record<Nachweisart, string> = {
 };
 
 /** Abschnitt „Ermüdung“ der Grunddaten */
-export function BetriebAbschnitt({ p, set }: { p: Projekt; set: (patch: Partial<Projekt>) => void }) {
+export function BetriebAbschnitt({ p, set }: { p: Welle; set: (patch: Partial<Welle>) => void }) {
   const b = p.betrieb ?? neuerBetrieb();
   const setB = (patch: Partial<Betrieb>) => set({ betrieb: { ...b, ...patch } });
   const setP = (patch: Partial<Woehlerparameter>) => setB({ parameter: { ...b.parameter, ...patch } });
   const fehler = betriebFehler({ ...p, betrieb: b });
   const KA = p.entwurf?.KA ?? 1;
-  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Projekt>));
+  const std = markierer(p, p.standard, (patch) => set(patch as Partial<Welle>));
   return (
     <>
       <div className="grid">

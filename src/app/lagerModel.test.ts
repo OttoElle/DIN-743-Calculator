@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, loeseEntwurf, normiere, type Projekt } from './model';
+import { beispielBasis, loeseEntwurf, normiere, type Welle } from './model';
 import { lagerErgebnis, lagerInGestaltung, lagersitz, lagerungAnlegen, lagerVorauswahl } from './lagerModel';
 
-const mitLager = (p: Projekt): Projekt => {
+const mitLager = (p: Welle): Welle => {
   const q = { ...p, ...lagerungAnlegen(p), drehzahl: 1000 };
   const l = q.lagerung!;
   const daten = { D: 80, B: 18, C: 32500, C0: 19000, Cu: 800, f0: 14 };
@@ -11,7 +11,7 @@ const mitLager = (p: Projekt): Projekt => {
 
 describe('Modul Lager', () => {
   it('übernimmt Bohrungen aus den Lagersitzen und Radialkräfte aus dem Entwurf', () => {
-    const p = mitLager(beispielProjekt());
+    const p = mitLager(beispielBasis());
     const l = p.lagerung!;
     const sitzA = lagersitz(p, 'A');
     if (sitzA) expect(l.A.d).toBe(sitzA.d);
@@ -26,19 +26,19 @@ describe('Modul Lager', () => {
   });
 
   it('ohne Drehzahl gibt es eine Fehlermeldung', () => {
-    const p = { ...mitLager(beispielProjekt()), drehzahl: undefined };
+    const p = { ...mitLager(beispielBasis()), drehzahl: undefined };
     expect(lagerErgebnis(p)!.fehler).toMatch(/Drehzahl/);
   });
 
   it('bleibt beim Speichern und Laden erhalten', () => {
-    const p = mitLager(beispielProjekt());
+    const p = mitLager(beispielBasis());
     const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.lagerung).toEqual(p.lagerung);
     expect(q.drehzahl).toBe(1000);
   });
 
   it('Vorauswahl: ein Lager mit C = Cerf erreicht am Loslager genau die geforderte Lebensdauer', () => {
-    const p0 = mitLager(beispielProjekt());
+    const p0 = mitLager(beispielBasis());
     const v = lagerVorauswahl(p0)!;
     const los = p0.entwurf!.festlager === 'A' ? 'B' : 'A';
     expect(v[los].FaMax).toBe(0);
@@ -50,7 +50,7 @@ describe('Modul Lager', () => {
   });
 
   it('übernimmt Bohrung und Breite in die Lagersitze', () => {
-    const p0 = mitLager(beispielProjekt());
+    const p0 = mitLager(beispielBasis());
     const l = p0.lagerung!;
     const sitz = lagersitz(p0, 'A')!;
     const p = { ...p0, lagerung: { ...l, A: { ...l.A, d: sitz.d + 5, B: sitz.l + 4 } } };

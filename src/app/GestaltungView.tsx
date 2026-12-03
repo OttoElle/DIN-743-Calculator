@@ -26,7 +26,7 @@ import {
   uid,
   wirksam,
   type Gestaltung,
-  type Projekt,
+  type Welle,
   type Querschnitt,
 } from './model';
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
@@ -96,7 +96,7 @@ function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
 }
 
 /** Prüft, ob die Welle alle Lager und Lasten des Entwurfs trägt */
-function laengenHinweis(p: Projekt, laenge: number): { abschnittId: string; text: string }[] {
+function laengenHinweis(p: Welle, laenge: number): { abschnittId: string; text: string }[] {
   const e = p.entwurf;
   if (!e || !p.gestaltung?.abschnitte.length) return [];
   const xs = [e.xA, e.xB, ...e.lasten.map((l) => l.x)];
@@ -109,7 +109,7 @@ function laengenHinweis(p: Projekt, laenge: number): { abschnittId: string; text
 }
 
 /** größter erforderlicher Durchmesser: größter Richtdurchmesser des Entwurfs bzw. größter Durchmesser der Gestaltung */
-export function groessterDurchmesser(p: Projekt): { d: number; quelle: 'Entwurf' | 'Gestaltung' } | undefined {
+export function groessterDurchmesser(p: Welle): { d: number; quelle: 'Entwurf' | 'Gestaltung' } | undefined {
   if (p.gestaltung?.abschnitte.length) return { d: deffAusGestaltung(p.gestaltung), quelle: 'Gestaltung' };
   const ds = dStrichFunktion(p);
   if (!ds || !p.entwurf) return undefined;
@@ -136,13 +136,13 @@ export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefi
 }
 
 /** Patch zum Anlegen einer Gestaltung (beginnt mit dem linken Wellenende) */
-export function gestaltungAnlegen(p: Projekt): Partial<Projekt> {
+export function gestaltungAnlegen(p: Welle): Partial<Welle> {
   const neu = neueGestaltung(p);
   return { gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
 }
 
 /** Patch zum Löschen der Gestaltung: verknüpfte Querschnitte behalten ihre zuletzt wirksamen Maße */
-export function gestaltungLoeschen(p: Projekt): Partial<Projekt> {
+export function gestaltungLoeschen(p: Welle): Partial<Welle> {
   return {
     gestaltung: undefined,
     deffQuelle: 'eigen',
@@ -157,8 +157,8 @@ export function gestaltungLoeschen(p: Projekt): Partial<Projekt> {
 
 /** Bearbeitungsseite der Gestaltung (setzt eine vorhandene Gestaltung voraus) */
 export function GestaltungSeite(props: {
-  p: Projekt;
-  set: (patch: Partial<Projekt>) => void;
+  p: Welle;
+  set: (patch: Partial<Welle>) => void;
   onQuerschnittAnlegen: (qs: Querschnitt[]) => void;
   onQuerschnittOeffnen: (id: string) => void;
 }) {
@@ -260,7 +260,7 @@ export function GestaltungSeite(props: {
 }
 
 /** berechnete Größen der Gestaltung für die Zusammenfassung */
-function gestaltungItems(p: Projekt, g: Gestaltung, ks: Kerbstelle[], duenn: Set<string>): Derived[] {
+function gestaltungItems(p: Welle, g: Gestaltung, ks: Kerbstelle[], duenn: Set<string>): Derived[] {
   const laenge = g.abschnitte.reduce((s, a) => s + a.l, 0);
   const hohl = !!(g.bohrungen?.links || g.bohrungen?.rechts);
   return [
@@ -341,7 +341,7 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
 }
 
 /** neuer Querschnitt, verknüpft mit einer Kerbstelle der Gestaltung */
-function Kerbstellen(props: { p: Projekt; ks: Kerbstelle[]; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
+function Kerbstellen(props: { p: Welle; ks: Kerbstelle[]; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
   const { p, ks } = props;
   const frei = ks.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
   const status = kerbstellenStatus(p);
@@ -713,7 +713,7 @@ const RAND = 24;
 type KonturStueck = ReturnType<typeof kontur>[number];
 
 /** Abschnitte dünner als der Richtdurchmesser d′ als Befund */
-function gestaltungBefunde(p: Projekt, g: Gestaltung, duenn: Set<string>, dStrich?: (x: number) => number): Befund[] {
+function gestaltungBefunde(p: Welle, g: Gestaltung, duenn: Set<string>, dStrich?: (x: number) => number): Befund[] {
   if (!duenn.size || !p.entwurf) return [];
   const stuecke = kontur(g.abschnitte).filter((st) => duenn.has(st.abschnitt.id));
   return [
@@ -745,7 +745,7 @@ function dStrichMax(x0: number, x1: number, dStrich?: (x: number) => number): nu
 }
 
 /** Kurzinfo je Abschnitt aus dem Entwurf: am Lagersitz die größten Lagerkräfte */
-function abschnittInfo(p: Projekt, a: Abschnitt): ReactNode {
+function abschnittInfo(p: Welle, a: Abschnitt): ReactNode {
   const e = p.entwurf;
   const l = e ? loeseEntwurf(e).ergebnis : undefined;
   if (!e || !l || a.art !== 'lagersitz') return null;
@@ -831,7 +831,7 @@ function radien(k: KonturStueck[]) {
   return out;
 }
 
-export function WellenSkizze(props: { p: Projekt; g: Gestaltung; ks: Kerbstelle[]; duenn: Set<string>; dStrich?: (x: number) => number }) {
+export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[]; duenn: Set<string>; dStrich?: (x: number) => number }) {
   const { p, g, ks, duenn, dStrich } = props;
   const k = kontur(g.abschnitte);
   const laenge = k.length ? k[k.length - 1].x1 : 0;

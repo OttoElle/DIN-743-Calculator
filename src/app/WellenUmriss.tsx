@@ -1,5 +1,5 @@
 import { kontur } from '../core';
-import type { Projekt } from './model';
+import type { Welle } from './model';
 
 const VB = 900;
 const RAND = 12;
@@ -7,7 +7,7 @@ const RAND = 12;
 /**
  * Vereinfachte Wellenskizze ohne Bemaßung für die Wellenseite: Kontur der Gestaltung und Mittellinie. Dient nur dem Wiedererkennen der Welle; ein Klick öffnet die Gestaltung.
  */
-export function WellenUmriss({ p, href }: { p: Projekt; href: string }) {
+export function WellenUmriss({ p, href }: { p: Welle; href: string }) {
   const g = p.gestaltung;
   const k = g ? kontur(g.abschnitte) : [];
   if (!k.length) return null;

@@ -2,12 +2,12 @@
  * Beispielwelle für die Startseite: Ritzelwelle mit Entwurf, Gestaltung, Lagern, einer Passfeder und einem Querschnitt,
  * damit jedes Modul einmal gefüllt zu sehen ist. Die Lagerdaten sind Katalogwerte gängiger Lager (Rillenkugellager als Festlager, Zylinderrollenlager als Loslager).
  */
-import { beispielProjekt, type Projekt } from './model';
+import { beispielBasis, type Welle } from './model';
 import { lagerungAnlegen } from './lagerModel';
 import { momentLasten, verbindungAnLast, verbindungStandard } from './passfederModel';
 
-export function beispielWelle(): Projekt {
-  let p: Projekt = { ...beispielProjekt(), drehzahl: 500 };
+export function beispielWelle(): Welle {
+  let p: Welle = { ...beispielBasis(), drehzahl: 500 };
   const lp = lagerungAnlegen(p);
   const l = lp.lagerung!;
   p = {
@@ -23,7 +23,7 @@ export function beispielWelle(): Projekt {
   const ritzel = momentLasten(p).find((x) => x.art === 'zahnrad');
   if (ritzel) {
     const v = verbindungAnLast(p, ritzel);
-    p = { ...p, verbindungen: [v], standard: { ...p.standard, ...verbindungStandard(v) } };
+    p = { ...p, verbindungen: [{ ...v, standard: verbindungStandard(v) }] };
   }
   return p;
 }

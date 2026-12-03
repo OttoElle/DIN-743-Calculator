@@ -3,18 +3,34 @@
 Web-App für den Festigkeitsnachweis von Wellen und Achsen nach **DIN 743-1 bis -3** (Ausgaben 2012-12 bzw. 2024-07).
 Online: https://ottoelle.github.io/ShaftCheck/
 
-Gedacht für Studium und Konstruktionsübungen. Eine Welle oder Achse wird als Projekt angelegt und in vier Modulen
-bearbeitet (Navigation: Projekte → Welle → Modul):
+Gedacht für Studium und Konstruktionsübungen. Jede Welle oder Achse hat Grunddaten und wird in Modulen bearbeitet
+(Navigation: Wellen → Welle → Modul). Die optionalen Module lassen sich in beliebiger Reihenfolge anlegen; was ein Modul
+von einem anderen übernimmt, ist im Feld gekennzeichnet.
 
 | Modul | Inhalt |
 | --- | --- |
-| **Welle** | Werkstoff, Bauteilart, deff, Hohlwelle, Randschicht, Mindestsicherheit |
-| **Entwurf** (optional) | Lager, Zahnräder, Kräfte und Momente mit zeitlichem Verlauf; Lagerkräfte, Schnittgrößenverläufe und Richtdurchmesser d′ nach Roloff/Matek |
-| **Gestaltung** (optional) | Wellenabsätze mit Passfedern, Pressverbänden, Sicherungsringnuten, Querbohrungen, Gewinden und Bohrungen; daraus Kontur, Kerbstellen und Gestaltungshinweise |
-| **Nachweis** | beliebig viele kritische Querschnitte, Schritt für Schritt nach DIN 743; Geometrie aus der Gestaltung und Lasten aus dem Entwurf lassen sich übernehmen |
+| **Grunddaten** | Bauteilart, Werkstoff, Hohlwelle, deff, Randschicht, Betriebsdaten |
+| **Entwurf** (optional) | Lagerstellen, Zahnräder, Kräfte und Momente mit zeitlichem Verlauf; Lagerkräfte, Schnittgrößenverläufe und Richtdurchmesser d′ nach Roloff/Matek |
+| **Lagerung** (optional) | Wälzlager A und B: Lebensdauer (DIN ISO 281) und statische Tragsicherheit (DIN ISO 76) |
+| **Verbindungen** (optional) | Welle-Nabe-Verbindungen: Passfeder (DIN 6892), Pressverband (DIN 7190-1), Profilwelle |
+| **Gestaltung** (optional) | Wellenabsätze mit Passfedern, Pressverbänden, Sicherungsringnuten, Querbohrungen, Gewinden und Bohrungen; daraus Kontur, Kerbstellen und Gestaltungshinweise; Radial-Wellendichtringe (DIN 3760) |
+| **Nachweis** | beliebig viele kritische Querschnitte, Schritt für Schritt nach DIN 743-1 bis -4; Geometrie aus der Gestaltung und Lasten aus dem Entwurf lassen sich übernehmen |
 
-Dazu kommt ein druckbarer Bericht mit vollständigem Rechengang (PDF über den Browser). Projekte liegen im Browser und
+Dazu kommt ein druckbarer Bericht mit vollständigem Rechengang (PDF über den Browser). Wellen liegen im Browser und
 lassen sich als Datei (`.shaftcheck.json`) exportieren und importieren.
+
+### Begriffe im Code
+
+| Oberfläche | Code |
+| --- | --- |
+| Welle (Liste: Wellen) | Typ `Welle`, `neueWelle()`; Route `#/p/<id>/<modul>` |
+| Grunddaten | Felder direkt an `Welle`, Modulschlüssel `grunddaten` |
+| Entwurf, Lagerstellen A/B | `Welle.entwurf` (`Entwurf`), Modulschlüssel `entwurf` |
+| Lagerung | `Welle.lagerung` (`Lagerauslegung`), Modulschlüssel `lagerung` |
+| Verbindungen | `Welle.verbindungen` (`Verbindung[]`), Modulschlüssel `verbindungen` |
+| Gestaltung, Abschnitt, Element | `Welle.gestaltung`, `Abschnitt`, `Element` (jeweils mit `id`) |
+| Nachweis, Querschnitt | `Welle.querschnitte` (`Querschnitt[]`), Modulschlüssel `nachweis` |
+| Standardwert | `standard` am jeweiligen Objekt (Welle, Entwurf, Lagerauslegung, Verbindung, Querschnitt), Pfade relativ zu diesem Objekt |
 
 > Die Norm selbst ist nicht Teil dieses Repositorys. Für die Anwendung sollte DIN 743 vorliegen.
 > Die Ergebnisse ersetzen keine Prüfung durch eine fachkundige Person.
@@ -29,7 +45,7 @@ lassen sich als Datei (`.shaftcheck.json`) exportieren und importieren.
 | Entwurf | Balken auf zwei Lagern (zwei Ebenen, Axialkräfte mit Hebel), Zahnkräfte von Stirnrädern, Vergleichsmoment und Richtdurchmesser |
 | Gestaltung | Kontur aus Abschnitten, Übersetzung der Kerbstellen in die Kerbformen der DIN 743-2 |
 
-Zeitfestigkeit und Lastkollektive (DIN 743-4) sind nicht enthalten. Die Tests rechnen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07 nach.
+Zeit- und Betriebsfestigkeit (DIN 743-4) mit Lastkollektiv und Miner-Regel ist enthalten. Die Tests rechnen alle drei Beispiele aus DIN 743 Beiblatt 1:2024-07 nach.
 
 ```ts
 import { berechneQuerschnitt, findMaterial } from './src/core';

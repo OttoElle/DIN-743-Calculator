@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, entwurfAnlegen, lastStandard, normiere, neuerQuerschnitt, neuesProjekt, pflegeStandard, querschnittAusKerbstelle, gestaltungKerbstellen, type Projekt } from './model';
+import { beispielBasis, entwurfAnlegen, lastStandard, normiere, neuerQuerschnitt, neueWelle, pflegeStandard, querschnittAusKerbstelle, gestaltungKerbstellen, type Welle } from './model';
 import { bereinigeStandard, geaenderteStandardKeys, istStandard, lies, markierer, offeneStandardKeys, schreibe, zuruecksetzen } from './standard';
 
 describe('Standardwerte', () => {
@@ -9,8 +9,8 @@ describe('Standardwerte', () => {
     expect(lies(o, 'a.liste#z.v')).toBeUndefined();
   });
 
-  it('neues Projekt: vorbelegte Werte sind Standardwerte', () => {
-    const p = neuesProjekt();
+  it('neue Welle: vorbelegte Werte sind Standardwerte', () => {
+    const p = neueWelle();
     expect(istStandard(p.standard, 'Smin', 1.2)).toBe(true);
     expect(istStandard(p.standard, 'werkstoffName', '42CrMo4')).toBe(true);
     expect(istStandard(p.standard, 'betrieb.parameter.qSigma', 5)).toBe(true);
@@ -18,7 +18,7 @@ describe('Standardwerte', () => {
   });
 
   it('eine Änderung entfernt die Markierung, auch wenn der alte Wert wieder eingegeben wird', () => {
-    const p = neuesProjekt();
+    const p = neueWelle();
     const p1 = pflegeStandard(p, { ...p, Smin: 1.5 });
     expect(p1.standard && 'Smin' in p1.standard).toBe(false);
     const p2 = pflegeStandard(p1, { ...p1, Smin: 1.2 });
@@ -26,21 +26,23 @@ describe('Standardwerte', () => {
     expect(istStandard(p2.standard, 'KV', 1)).toBe(true);
   });
 
-  it('Entwurf und Lasten werden beim Anlegen eingetragen und bei Änderung gelöscht', () => {
-    const p0 = neuesProjekt();
-    const p = { ...p0, ...entwurfAnlegen(p0) } as Projekt;
-    expect(istStandard(p.standard, 'entwurf.KA', 1)).toBe(true);
+  it('Entwurf und Lasten tragen ihre Standardwerte selbst; Änderungen löschen sie', () => {
+    const p0 = neueWelle();
+    const p = { ...p0, ...entwurfAnlegen() } as Welle;
+    expect(istStandard(p.entwurf!.standard, 'KA', 1)).toBe(true);
     const last = { id: 'l1', art: 'zahnrad' as const, name: 'Z', x: 160, d: 100, beta: 0, alphaN: 20, flanke: 'rechts' as const, phi: 0, T: 0 };
-    const pl = { ...p, entwurf: { ...p.entwurf!, lasten: [last] }, standard: { ...p.standard, ...lastStandard(last) } };
-    expect(istStandard(pl.standard, 'entwurf.lasten#l1.alphaN', 20)).toBe(true);
-    expect(istStandard(pl.standard, 'entwurf.lasten#l1.zeit', 'statisch')).toBe(true);
-    const pT = pflegeStandard(pl, { ...pl, entwurf: { ...pl.entwurf!, lasten: [{ ...last, T: 300 }] } });
-    expect(pT.standard && 'entwurf.lasten#l1.T' in pT.standard).toBe(false);
-    expect(istStandard(pT.standard, 'entwurf.lasten#l1.x', 160)).toBe(true);
+    const pl = { ...p, entwurf: { ...p.entwurf!, lasten: [last], standard: { ...p.entwurf!.standard, ...lastStandard(last) } } };
+    expect(istStandard(pl.entwurf.standard, 'lasten#l1.alphaN', 20)).toBe(true);
+    expect(istStandard(pl.entwurf.standard, 'lasten#l1.zeit', 'statisch')).toBe(true);
+    const pT = pflegeStandard(pl, { ...pl, entwurf: { ...pl.entwurf, lasten: [{ ...last, T: 300 }] } });
+    expect(pT.entwurf!.standard && 'lasten#l1.T' in pT.entwurf!.standard).toBe(false);
+    expect(istStandard(pT.entwurf!.standard, 'lasten#l1.x', 160)).toBe(true);
+    // die Welle selbst bleibt unberührt
+    expect(pT.standard).toBe(pl.standard);
   });
 
   it('Querschnitt: Werte aus Gestaltung und Entwurf sind keine Standardwerte', () => {
-    const p = beispielProjekt();
+    const p = beispielBasis();
     const q = p.querschnitte[0];
     expect(Object.keys(q.standard ?? {})).toEqual(['lastfall']);
     const k = gestaltungKerbstellen(p)[0];
@@ -52,7 +54,7 @@ describe('Standardwerte', () => {
 
   it('Querschnitt: d ändern lässt D markiert', () => {
     const q = neuerQuerschnitt(1);
-    const p = { ...neuesProjekt(), querschnitte: [q] };
+    const p = { ...neueWelle(), querschnitte: [q] };
     const p1 = pflegeStandard(p, { ...p, querschnitte: [{ ...q, d: 30 }] });
     const q1 = p1.querschnitte[0];
     expect(istStandard(q1.standard, 'd', 30)).toBe(false);
@@ -60,7 +62,7 @@ describe('Standardwerte', () => {
   });
 
   it('gespeicherte Standardwerte bleiben beim Laden erhalten', () => {
-    const p = pflegeStandard(neuesProjekt(), { ...neuesProjekt(), Smin: 2 });
+    const p = pflegeStandard(neueWelle(), { ...neueWelle(), Smin: 2 });
     const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.standard).toEqual(p.standard);
   });

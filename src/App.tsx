@@ -3,11 +3,11 @@ import { Icon } from './app/Icons';
 import { Logo } from './app/Logo';
 import { Explain } from './app/help';
 import { Geltungsbereich } from './app/Geltungsbereich';
-import { importiere, laden, neuesProjekt, pflegeStandard, speichern, type Projekt } from './app/model';
+import { importiere, laden, neueWelle, pflegeStandard, speichern, type Welle } from './app/model';
 import { NachweisSeite, WelleSeite } from './app/ProjectView';
 import { EntwurfSeite } from './app/EntwurfView';
 import { GestaltungSeite } from './app/GestaltungView';
-import { href, MODULE, ModulAktionen, ModulKopf, modulTitel, ProjektListe, WellenSeite, type Modul } from './app/Module';
+import { href, MODULE, ModulAktionen, ModulKopf, modulTitel, WellenListe, WellenSeite, type Modul } from './app/Module';
 import { Report } from './app/Report';
 import { LagerSeite } from './app/LagerView';
 import { VerbindungenSeite } from './app/VerbindungenView';
@@ -42,26 +42,26 @@ function useRoute(): [Route, (pid?: string) => void] {
 }
 
 export default function App() {
-  const [projekte, setProjekte] = useState<Projekt[]>(laden);
+  const [wellen, setWellen] = useState<Welle[]>(laden);
   const [route, go] = useRoute();
   const fileRef = useRef<HTMLInputElement>(null);
   const [fehler, setFehler] = useState<string>();
 
-  useEffect(() => speichern(projekte), [projekte]);
+  useEffect(() => speichern(wellen), [wellen]);
 
-  const projekt = projekte.find((p) => p.id === route.pid);
+  const projekt = wellen.find((p) => p.id === route.pid);
 
-  const update = (p: Projekt) =>
-    setProjekte((list) => list.map((x) => (x.id === p.id ? { ...pflegeStandard(x, p), geaendert: new Date().toISOString() } : x)));
+  const update = (p: Welle) =>
+    setWellen((list) => list.map((x) => (x.id === p.id ? { ...pflegeStandard(x, p), geaendert: new Date().toISOString() } : x)));
   const neu = () => {
-    const p = neuesProjekt(`Welle ${projekte.length + 1}`);
-    setProjekte([...projekte, p]);
-    window.location.hash = href(p.id, 'welle');
+    const p = neueWelle(`Welle ${wellen.length + 1}`);
+    setWellen([...wellen, p]);
+    window.location.hash = href(p.id, 'grunddaten');
   };
   const onImport = async (file: File) => {
     try {
       const p = importiere(await file.text());
-      setProjekte((list) => [...list, p]);
+      setWellen((list) => [...list, p]);
       setFehler(undefined);
       go(p.id);
     } catch (e) {
@@ -100,7 +100,7 @@ export default function App() {
             p={projekt}
             set={(patch) => update({ ...projekt, ...patch })}
             onDelete={() => {
-              setProjekte(projekte.filter((p) => p !== projekt));
+              setWellen(wellen.filter((p) => p !== projekt));
               go();
             }}
           />
@@ -114,7 +114,7 @@ export default function App() {
                 <button
                   onClick={() => {
                     const p = beispielWelle();
-                    setProjekte([...projekte, p]);
+                    setWellen([...wellen, p]);
                     window.location.hash = href(p.id);
                   }}
                   title="Ritzelwelle, in der jedes Modul ausgefüllt ist, zum Ausprobieren"
@@ -149,10 +149,10 @@ export default function App() {
               </ol>
               <Geltungsbereich />
             </section>
-            {projekte.length > 0 && (
+            {wellen.length > 0 && (
               <>
                 <h2 className="liste-titel">Wellen</h2>
-                <ProjektListe projekte={projekte} onChange={update} onDelete={(p) => setProjekte((list) => list.filter((x) => x.id !== p.id))} />
+                <WellenListe wellen={wellen} onChange={update} onDelete={(p) => setWellen((list) => list.filter((x) => x.id !== p.id))} />
                 <Explain title="Wo die Daten liegen">
                   Wellen werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie als Datei sichern oder weitergeben.
                 </Explain>
@@ -170,13 +170,13 @@ export default function App() {
 }
 
 /** Inhalt einer Modulseite: Kopf mit Pfad zurück zur Welle, darunter nur dieses Modul */
-function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qid?: string; onChange: (p: Projekt) => void }) {
-  const set = (patch: Partial<Projekt>) => onChange({ ...p, ...patch });
-  const fehlt = (modul === 'entwurf' && !p.entwurf) || (modul === 'gestaltung' && !p.gestaltung) || (modul === 'lager' && !p.lagerung) || (modul === 'verbindungen' && !p.verbindungen);
+function ModulInhalt({ p, modul, qid, onChange }: { p: Welle; modul: Modul; qid?: string; onChange: (p: Welle) => void }) {
+  const set = (patch: Partial<Welle>) => onChange({ ...p, ...patch });
+  const fehlt = (modul === 'entwurf' && !p.entwurf) || (modul === 'gestaltung' && !p.gestaltung) || (modul === 'lagerung' && !p.lagerung) || (modul === 'verbindungen' && !p.verbindungen);
   // Stand beim Öffnen, für „Verwerfen“
   const [start] = useState(p);
   const [runde, setRunde] = useState(0);
-  const ohneZeit = (x: Projekt) => JSON.stringify({ ...x, geaendert: '' });
+  const ohneZeit = (x: Welle) => JSON.stringify({ ...x, geaendert: '' });
   const geaendert = useMemo(() => ohneZeit(p) !== ohneZeit(start), [p, start]);
   const aktionen = (
     <ModulAktionen
@@ -193,7 +193,7 @@ function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qi
       <ModulKopf p={p} m={modul}>{aktionen}</ModulKopf>
       {fehlt ? (
         <p className="hint">Dieses Modul ist für die Welle nicht angelegt. <a href={href(p.id)}>Zur Welle</a></p>
-      ) : modul === 'welle' ? (
+      ) : modul === 'grunddaten' ? (
         <WelleSeite p={p} set={set} />
       ) : modul === 'entwurf' ? (
         <EntwurfSeite p={p} set={set} />
@@ -209,7 +209,7 @@ function ModulInhalt({ p, modul, qid, onChange }: { p: Projekt; modul: Modul; qi
             window.location.hash = href(p.id, 'nachweis', id);
           }}
         />
-      ) : modul === 'lager' ? (
+      ) : modul === 'lagerung' ? (
         <LagerSeite p={p} set={set} />
       ) : modul === 'verbindungen' ? (
         <VerbindungenSeite p={p} set={set} />

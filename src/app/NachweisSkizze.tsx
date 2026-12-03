@@ -3,7 +3,7 @@ import { kontur } from '../core';
 import { HoverEtikett, tagReihen } from './skizzeTags';
 import { fmtS } from './format';
 import { Explain } from './help';
-import { entwurfBereich, kerbstellenStatus, querschnittListe, type Projekt } from './model';
+import { entwurfBereich, kerbstellenStatus, querschnittListe, type Welle } from './model';
 
 const VB = 900;
 const RAND = 24;
@@ -12,7 +12,7 @@ const RAND = 24;
  * Vereinfachte Wellenskizze über der Querschnittsliste: Kerbstellen der Gestaltung als K-Tags (angelegt, kritisch, offen)
  * und freie Querschnitte als Q-Tags. Ein Klick öffnet den Querschnitt oder legt ihn an.
  */
-export function NachweisSkizze(props: { p: Projekt; onOeffnen: (qid: string) => void; onAnlegen: (kid: string) => void }) {
+export function NachweisSkizze(props: { p: Welle; onOeffnen: (qid: string) => void; onAnlegen: (kid: string) => void }) {
   const { p } = props;
   const [hk, setHk] = useState<string | null>(null);
   const g = p.gestaltung;
