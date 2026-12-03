@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { fmt } from './format';
 import { STATUS_TEXT, type PruefStatus } from './labels';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
@@ -10,24 +10,28 @@ export function StandardTag({ marke }: { marke?: StandardMarke }) {
   if (!marke?.aktiv) return null;
   return (
     <button type="button" className="std-tag" title="Standardwert, noch nicht geprüft. Klicken, um ihn zu übernehmen." onClick={marke.ok}>
-      Standard
+      Std
     </button>
   );
 }
 
-/** Schaltfläche ↺ neben dem Feldnamen, wenn der Wert vom Standardwert abweicht */
+/** Schaltfläche ↺ auf dem Feldrahmen, wenn der Wert vom Standardwert abweicht */
 export function ZurueckKnopf({ marke }: { marke?: StandardMarke }) {
   if (!marke?.zurueck) return null;
   const { text, setze } = marke.zurueck;
   return (
     <button type="button" className="std-zurueck" title={`Auf den Standardwert${text ? ` (${text})` : ''} zurücksetzen`} aria-label="Auf Standardwert zurücksetzen" onClick={setze}>
-      ↺
+      ↺ Std
     </button>
   );
 }
 
 /** Kennzeichnung eines Felds, das leer bleiben darf */
-export const Optional = () => <span className="optional">optional</span>;
+export const Optional = () => (
+  <span className="optional" title="optional, darf leer bleiben">
+    opt.
+  </span>
+);
 
 /**
  * Leiste über einem Abschnitt: ungeprüfte Standardwerte übernehmen und geänderte Werte auf den Standard zurücksetzen.
@@ -67,6 +71,10 @@ export function StandardLeiste(props: {
   );
 }
 
+/**
+ * Eingabefeld in allen Modulen gleich: Bezeichnung mit ⓘ darüber, Einheit rechts im Feld, Status auf dem Rahmen
+ * (Std = ungeprüfter Standardwert, ↺ Std = zurücksetzen, opt. = darf leer bleiben, Tab. = Wert aus Tabelle, aus … = übernommen).
+ */
 export function Field(props: {
   label: ReactNode;
   unit?: string;
@@ -77,31 +85,37 @@ export function Field(props: {
   standard?: StandardMarke;
   /** darf leer bleiben */
   optional?: boolean;
+  /** weitere Etiketten auf dem Rahmen (z. B. Quelle eines übernommenen Werts) */
+  tags?: ReactNode;
   children: (id: string) => ReactNode;
 }) {
   const id = useId();
   const { open, rechts, toggle, ref } = useInfo();
   const [tabOffen, setTabOffen] = useState(false);
   const showHint = props.hint && open;
+  const unitStil = props.unit ? ({ '--unit-ch': props.unit.length } as CSSProperties) : undefined;
   return (
     <div className={['field', tabOffen ? 'field-wide' : '', props.standard?.aktiv ? 'std' : ''].filter(Boolean).join(' ')} ref={ref}>
       <div className="field-label">
         <label htmlFor={id}>{props.label}</label>
-        {props.optional && <Optional />}
         {props.hint && <InfoButton open={open} onClick={toggle} />}
-        <ZurueckKnopf marke={props.standard} />
-        {props.tabelle && (
-          <button type="button" className={tabOffen ? 'table-btn open' : 'table-btn'} aria-expanded={tabOffen} title="Wert aus Tabelle wählen" onClick={() => setTabOffen(!tabOffen)}>
-            Tabelle
-          </button>
-        )}
       </div>
       <div className="field-input">
-        <span className="eingabe">
+        <span className={props.unit ? 'eingabe mit-unit' : 'eingabe'} style={unitStil}>
           {props.children(id)}
-          <StandardTag marke={props.standard} />
+          {props.unit && <span className="unit">{props.unit}</span>}
+          <span className="rahmen-tags">
+            {props.tags}
+            {props.optional && <Optional />}
+            {props.tabelle && (
+              <button type="button" className={tabOffen ? 'table-btn open' : 'table-btn'} aria-expanded={tabOffen} title="Wert aus Tabelle wählen" onClick={() => setTabOffen(!tabOffen)}>
+                Tab.
+              </button>
+            )}
+            <ZurueckKnopf marke={props.standard} />
+            <StandardTag marke={props.standard} />
+          </span>
         </span>
-        {props.unit && <span className="unit">{props.unit}</span>}
       </div>
       {showHint && <div className={rechts ? 'hint pop rechts' : 'hint pop'}>{props.hint}</div>}
       {tabOffen && props.tabelle && <div className="table-pick">{props.tabelle(() => setTabOffen(false))}</div>}
@@ -116,13 +130,19 @@ export function Field(props: {
 export function Uebernommen(props: { label: ReactNode; wert?: ReactNode; unit?: string; quelle: string; href?: string; hint?: ReactNode }) {
   const fehlt = props.wert === undefined || props.wert === '';
   return (
-    <Field label={props.label} unit={props.unit} hint={props.hint}>
+    <Field
+      label={props.label}
+      unit={fehlt ? undefined : props.unit}
+      hint={props.hint}
+      tags={
+        <a className="quelle-tag" href={props.href} title={`Wert aus ${props.quelle}; dort ändern`}>
+          aus {props.quelle}
+        </a>
+      }
+    >
       {(id) => (
         <span id={id} className={fehlt ? 'uebernommen-wert fehlt' : 'uebernommen-wert'}>
           {fehlt ? `fehlt, in ${props.quelle} eingeben` : props.wert}
-          <a className="quelle-tag" href={props.href} title={`Wert aus ${props.quelle}; dort ändern`}>
-            aus {props.quelle}
-          </a>
         </span>
       )}
     </Field>
@@ -320,7 +340,7 @@ export function SelectField<T extends string | number>(props: {
   hint?: ReactNode;
   standard?: StandardMarke;
   optional?: boolean;
-  /** Auswahl aus einer Tabelle (Knopf TABELLE) */
+  /** Auswahl aus einer Tabelle (Etikett TAB. am Feld) */
   tabelle?: (schliessen: () => void) => ReactNode;
 }) {
   return (

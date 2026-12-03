@@ -184,7 +184,7 @@ export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>
             <div className="field">
               <span className="label">Drehung</span>
               <Checkbox
-                label="Umlaufbiegung (Welle dreht, Kräfte stehen)"
+                label="Umlaufbiegung"
                 checked={e.umlaufend}
                 onChange={(umlaufend) => setE({ umlaufend })}
                 standard={std('umlaufend', e.umlaufend)}

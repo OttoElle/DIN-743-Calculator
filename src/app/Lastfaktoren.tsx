@@ -19,12 +19,12 @@ const KA_LABEL = (
     Anwendungsfaktor K<sub>A</sub>
   </>
 );
-const STOSS_LABEL = 'Faktor für Maximalbelastung';
+const STOSS_LABEL = 'Faktor Maximallast';
 
 export const KA_HILFE = (
   <Hilfe
     was="Faktor für Stöße und Ungleichförmigkeit von Antrieb und Arbeitsmaschine."
-    woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)."
+    woher="Aufgabenstellung oder Tabelle (Etikett TAB. am Feld)."
     wofuer={<>Eingegeben werden Nennlasten; gerechnet wird mit K<sub>A</sub>·Nennlast.</>}
   />
 );

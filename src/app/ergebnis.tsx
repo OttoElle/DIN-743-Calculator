@@ -1,8 +1,9 @@
 /**
  * Ergebnisblock aller Module nach einem Muster:
- * Kriterien (Ist, Soll, Auslastung, Status) → Befunde → Daraus berechnet → Diagramme → Hinweise.
+ * Kriterien (Ist, Soll, Auslastung, Status) → Befunde → Diagramme → Hinweise → Daraus berechnet (eingeklappt).
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { ImBerechnet } from './Derived';
 import { Befunde, type Befund } from './befund';
 import { fmt, fmtS } from './format';
 import { massgebendesKriterium, type Kriterium } from './kriterien';
@@ -77,15 +78,28 @@ export function KriterienTabelle({ kriterien }: { kriterien: Kriterium[] }) {
   );
 }
 
+/** Zwischenwerte zum Nachschlagen, ganz unten und standardmäßig eingeklappt */
+function Berechnet({ children }: { children: ReactNode }) {
+  const [auf, setAuf] = useState(false);
+  return (
+    <div className={auf ? 'derived berechnet' : 'derived berechnet zu'}>
+      <button type="button" className="derived-head klapp-kopf" aria-expanded={auf} onClick={() => setAuf(!auf)}>
+        <span className="chevron" aria-hidden>▸</span> Daraus berechnet
+      </button>
+      {auf && <ImBerechnet.Provider value={true}>{children}</ImBerechnet.Provider>}
+    </div>
+  );
+}
+
 /** Ergebnisblock in fester Reihenfolge */
 export function Ergebnis(props: { kriterien: Kriterium[]; befunde?: Befund[]; berechnet?: ReactNode; diagramme?: ReactNode; hinweise?: Hinweis[] }) {
   return (
     <div className="ergebnis">
       <KriterienTabelle kriterien={props.kriterien} />
       {props.befunde && <Befunde befunde={props.befunde} />}
-      {props.berechnet}
       {props.diagramme}
       {props.hinweise && <Hinweise liste={props.hinweise} />}
+      {props.berechnet && <Berechnet>{props.berechnet}</Berechnet>}
     </div>
   );
 }

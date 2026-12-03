@@ -394,7 +394,7 @@ function VerbindungKarte(props: {
               {(ausEntwurf ? e.eingabe?.MtmaxRueck : v.zeit === 'wechselnd') ? (
                 <>
                   <HerkunftWahl
-                    label={<>Herkunft Lastrichtungswechsel N<sub>W</sub></>}
+                    label={<>Herkunft N<sub>W</sub></>}
                     value={v.NWQuelle}
                     aus="grunddaten"
                     eigen="eigen"
@@ -404,9 +404,9 @@ function VerbindungKarte(props: {
                     onChange={(NWQuelle) => set(NWQuelle === 'eigen' ? { NWQuelle, NW: lastwechsel(p, v) ?? v.NW } : { NWQuelle })}
                   />
                   {v.NWQuelle === 'eigen' ? (
-                    <NumberField label={<>Lastrichtungswechsel N<sub>W</sub></>} value={v.NW} min={0} onChange={(NW) => set({ NW })} />
+                    <NumberField label={<>Lastwechsel N<sub>W</sub></>} value={v.NW} min={0} onChange={(NW) => set({ NW })} />
                   ) : (
-                    <Uebernommen label={<>Lastrichtungswechsel N<sub>W</sub></>} wert={lastwechsel(p, v) !== undefined ? fmtN(lastwechsel(p, v)!) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />
+                    <Uebernommen label={<>Lastwechsel N<sub>W</sub></>} wert={lastwechsel(p, v) !== undefined ? fmtN(lastwechsel(p, v)!) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />
                   )}
                 </>
               ) : null}
@@ -632,7 +632,7 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
           value={pv.nu}
           min={0}
           onChange={(nu) => setP({ nu })}
-          hint={<Hilfe was="Reibwert in der Fuge in Umfangs- und Längsrichtung." woher="Tabelle (Knopf TABELLE) nach Werkstoffpaarung und Fügeart." wofuer="Übertragbares Moment." />}
+          hint={<Hilfe was="Reibwert in der Fuge in Umfangs- und Längsrichtung." woher="Tabelle (Etikett TAB. am Feld) nach Werkstoffpaarung und Fügeart." wofuer="Übertragbares Moment." />}
           standard={std('pv.nu', pv.nu)}
           tabelle={HAFT_TABELLE}
         />
@@ -646,9 +646,10 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         />
       </div>
       <Checkbox
-        label="Elastisch-plastische Auslegung zulassen (DIN 7190-1, 4.3)"
+        label="elastisch-plastisch zulassen"
         checked={pv.plastisch}
         onChange={(plastisch) => setP({ plastisch })}
+        hint={<Hilfe was="Die Nabe darf an der Fuge teilweise plastisch werden (DIN 7190-1, 4.3)." wofuer="Höherer zulässiger Fugendruck." />}
       />
 
       <Kopf titel="Fügen" />
@@ -666,12 +667,12 @@ function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el
         />
         {pv.fuegeart === 'quer' ? (
           <>
-            <NumberField label="zulässige Temperatur Nabe" unit="°C" value={pv.tAzul} min={20} onChange={(tAzul) => setP({ tAzul })} tabelle={TEMP_TABELLE} standard={std('pv.tAzul', pv.tAzul)} hint={<Hilfe was="Höchste Temperatur, auf die die Nabe zum Fügen erwärmt werden darf." woher="Tabelle (Knopf TABELLE) nach Werkstoff und Wärmebehandlung." wofuer="Prüfung, ob sich die Nabe weit genug aufweiten lässt." />} />
+            <NumberField label="zul. Temperatur Nabe" unit="°C" value={pv.tAzul} min={20} onChange={(tAzul) => setP({ tAzul })} tabelle={TEMP_TABELLE} standard={std('pv.tAzul', pv.tAzul)} hint={<Hilfe was="Höchste Temperatur, auf die die Nabe zum Fügen erwärmt werden darf." woher="Tabelle (Etikett TAB. am Feld) nach Werkstoff und Wärmebehandlung." wofuer="Prüfung, ob sich die Nabe weit genug aufweiten lässt." />} />
             <NumberField label="Temperatur der Welle" unit="°C" value={pv.tI} onChange={(tI) => setP({ tI })} hint={<Hilfe woher="20 °C ohne Unterkühlen; Trockeneis −78 °C, flüssiger Stickstoff −196 °C." wofuer="Fügespiel beim Querpressverband." />} />
           </>
         ) : (
           <NumberField
-            label={<>Haftbeiwert Lösen ν<sub>ll</sub></>}
+            label={<>Haftbeiwert ν<sub>ll</sub> (Lösen)</>}
             value={pv.nuLoes}
             min={0}
             onChange={(nuLoes) => setP({ nuLoes })}
@@ -813,7 +814,7 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: 
                   }}
                 />
               )}
-              hint={<Hilfe woher="Tabelle (Knopf TABELLE). Kleine Moduln ergeben mehr Zähne und eine feinere Teilung; Bezugsdurchmesser und Modul legen die Zähnezahl fest (DIN 5480-2)." wofuer="Zähnezahl, Durchmesser und tragende Zahnhöhe." />}
+              hint={<Hilfe woher="Tabelle (Etikett TAB. am Feld). Kleine Moduln ergeben mehr Zähne und eine feinere Teilung; Bezugsdurchmesser und Modul legen die Zähnezahl fest (DIN 5480-2)." wofuer="Zähnezahl, Durchmesser und tragende Zahnhöhe." />}
             />
             <Field label="Zähnezahl z" hint={<Hilfe was="Ergibt sich aus Bezugsdurchmesser und Modul: größte Zähnezahl mit nicht negativer Profilverschiebung." woher="DIN 5480-2; vor der Fertigung mit der Normtabelle abgleichen." />}>
               {(id) => <input id={id} readOnly value={`${zahnwelle(d, pw.m).z} (berechnet)`} title={`aus dB = ${fmt(d)} mm und m = ${fmt(pw.m)} mm`} />}
@@ -827,7 +828,7 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: Verbindung; d: number; dFrei: 
           onChange={(S) => setW({ S })}
           standard={std('pw.S', pw.S)}
           tabelle={PROFIL_S_TABELLE}
-          hint={<Hilfe woher="Tabelle (Knopf TABELLE); bei Richtungswechsel des Moments oder Stößen deutlich höher." wofuer={<>p<sub>zul</sub> = R<sub>e</sub>/S des schwächeren Werkstoffs (GJL: R<sub>m</sub>/S).</>} />}
+          hint={<Hilfe woher="Tabelle (Etikett TAB. am Feld); bei Richtungswechsel des Moments oder Stößen deutlich höher." wofuer={<>p<sub>zul</sub> = R<sub>e</sub>/S des schwächeren Werkstoffs (GJL: R<sub>m</sub>/S).</>} />}
         />
       </div>
       <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" fS={false} w={v.nabe} onChange={(nabe) => set({ nabe })} />

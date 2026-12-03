@@ -122,7 +122,7 @@ function LagerEingabe(props: {
         <NumberField label={<>stat. Tragzahl C<sub>0</sub></>} unit="kN" value={l.C0 ? kN(l.C0) : undefined} onChange={(v) => set({ C0: v * 1000 })} hint={<Hilfe woher="Katalog." wofuer={<>Statische Tragsicherheit S<sub>0</sub> = C<sub>0</sub>/P<sub>0</sub>.</>} />} />
         {props.erweitert && (
           <NumberField
-            label={<>Ermüdungsgrenzbel. C<sub>u</sub> (P<sub>u</sub>)</>}
+            label={<>C<sub>u</sub> (P<sub>u</sub>)</>}
             unit="kN"
             value={l.Cu ? kN(l.Cu) : undefined}
             onChange={(v) => set({ Cu: v * 1000 })}
@@ -220,7 +220,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             <NumberField label={<>Radialkraft F<sub>rA</sub></>} unit="N" value={l.eigen.FrA} min={0} onChange={(FrA) => setL({ eigen: { ...l.eigen, FrA } })} />
             <NumberField label={<>Radialkraft F<sub>rB</sub></>} unit="N" value={l.eigen.FrB} min={0} onChange={(FrB) => setL({ eigen: { ...l.eigen, FrB } })} />
             <NumberField
-              label={<>äußere Axialkraft K<sub>a</sub></>}
+              label={<>Axialkraft K<sub>a</sub></>}
               unit="N"
               value={l.eigen.Ka}
               onChange={(Ka) => setL({ eigen: { ...l.eigen, Ka } })}
@@ -270,7 +270,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               />
             }
           />
-          <Uebernommen label={<>geforderte Lebensdauer L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
+          <Uebernommen label={<>Lebensdauer L<sub>h</sub></>} unit="h" wert={fmt(p.Lh, 0)} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Grenze für den Nachweis der Lebensdauer." />} />
           <SelectField
             label="Zuverlässigkeit"
             value={l.zuverlaessigkeit}
@@ -315,19 +315,19 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             <NumberField label="Betriebsviskosität ν" unit="mm²/s" value={sm.nu} min={0} onChange={(nu) => setS({ nu })} hint={<Hilfe was="Kinematische Viskosität bei Betriebstemperatur." woher="Datenblatt des Schmierstoffs (Viskosität-Temperatur-Diagramm)." />} />
           )}
           <NumberField
-            label={<>Verunreinigungsbeiwert e<sub>C</sub></>}
+            label={<>Verunreinigung e<sub>C</sub></>}
             value={sm.eC}
             min={0}
             onChange={(eC) => setS({ eC })}
             tabelle={EC_TABELLE}
             standard={std('schmierung.eC', sm.eC)}
-            hint={<Hilfe was="Einfluss von Partikeln im Schmierstoff." woher="Tabelle (Knopf TABELLE); normale Sauberkeit mit Feinfilter oder gefettet mit Deckscheiben: 0,5 bis 0,6." wofuer={<>Beiwert a<sub>ISO</sub> der erweiterten Lebensdauer.</>} />}
+            hint={<Hilfe was="Einfluss von Partikeln im Schmierstoff." woher="Tabelle (Etikett TAB. am Feld); normale Sauberkeit mit Feinfilter oder gefettet mit Deckscheiben: 0,5 bis 0,6." wofuer={<>Beiwert a<sub>ISO</sub> der erweiterten Lebensdauer.</>} />}
           />
         </div>
         )}
         <div className="lager-optionen">
-          {erweitert && <Checkbox label="Schmierstoff mit wirksamen EP-Zusätzen" checked={sm.ep} onChange={(ep) => setS({ ep })} hint={<Hilfe woher="Datenblatt des Öls; Getriebeöle der Klasse CLP haben sie meist." wofuer={<>Darf bei geringer Viskosität a<sub>ISO</sub> verbessern (DIN ISO 281).</>} />} />}
-          {kollektivDa && <Checkbox label="Lastkollektiv aus den Grunddaten verwenden" checked={l.kollektiv} onChange={(kollektiv) => setL({ kollektiv })} />}
+          {erweitert && <Checkbox label="EP-Zusätze im Öl" checked={sm.ep} onChange={(ep) => setS({ ep })} hint={<Hilfe woher="Datenblatt des Öls; Getriebeöle der Klasse CLP haben sie meist." wofuer={<>Darf bei geringer Viskosität a<sub>ISO</sub> verbessern (DIN ISO 281).</>} />} />}
+          {kollektivDa && <Checkbox label="Lastkollektiv verwenden" checked={l.kollektiv} onChange={(kollektiv) => setL({ kollektiv })} />}
         </div>
         {erweitert && sm.eingabe === 'vg' && <DerivedBar titel="Schmierung" items={[{ key: 'nu', sym: 'ν', wert: betriebsviskositaet(sm), digits: 1, einheit: 'mm²/s', info: `ISO VG ${sm.vg} bei ${fmt(sm.t)} °C, Näherung für Mineralöl` }]} />}
 

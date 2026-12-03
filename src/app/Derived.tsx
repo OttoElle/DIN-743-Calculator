@@ -2,7 +2,7 @@
  * Leiste „Daraus berechnet“: zeigt, welche Größen der Rechner aus den Eingaben eines Schritts ableitet.
  * Ein Klick auf einen Wert blendet Formel, eingesetzte Zahlen und Normstelle ein.
  */
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { K1, k1Equation, type CrossSectionResult, type LoadType, type Material } from '../core';
 import { fmt } from './format';
 import type { Welle, Querschnitt } from './model';
@@ -18,14 +18,28 @@ export interface Derived {
   info?: ReactNode;
 }
 
-export function DerivedBar({ items, titel = 'Daraus berechnet' }: { items: Derived[]; titel?: string }) {
+/** Innerhalb des eingeklappten Bereichs „Daraus berechnet“ eines Ergebnisblocks: ohne eigenen Klappkopf */
+export const ImBerechnet = createContext(false);
+
+/** Zwischenwerte zum Nachschlagen: immer ganz unten und standardmäßig eingeklappt */
+export function DerivedBar({ items, titel }: { items: Derived[]; titel?: string }) {
+  const imErgebnis = useContext(ImBerechnet);
   const [offen, setOffen] = useState<string>();
+  const [aufState, setAuf] = useState(false);
+  const auf = imErgebnis || aufState;
   const sichtbar = items.filter((i) => i.wert !== undefined);
   if (!sichtbar.length) return null;
   const aktiv = sichtbar.find((i) => i.key === offen);
   return (
-    <div className="derived">
-      <div className="derived-head">{titel}</div>
+    <div className={auf ? 'derived' : 'derived zu'}>
+      {imErgebnis ? (
+        titel && <div className="derived-head">{titel}</div>
+      ) : (
+        <button type="button" className="derived-head klapp-kopf" aria-expanded={auf} onClick={() => setAuf(!auf)}>
+          <span className="chevron" aria-hidden>▸</span> {titel ?? 'Daraus berechnet'} <span className="derived-anzahl">({sichtbar.length})</span>
+        </button>
+      )}
+      {auf && (<>
       <div className="derived-chips">
         {sichtbar.map((i) => (
           <button key={i.key} className={i.key === offen ? 'dchip active' : 'dchip'} aria-expanded={i.key === offen} onClick={() => setOffen(i.key === offen ? undefined : i.key)}>
@@ -46,6 +60,7 @@ export function DerivedBar({ items, titel = 'Daraus berechnet' }: { items: Deriv
           {aktiv.quelle && <div className="ref">{aktiv.quelle}</div>}
         </div>
       )}
+      </>)}
     </div>
   );
 }

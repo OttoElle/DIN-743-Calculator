@@ -543,7 +543,7 @@ function AbschnittZeile(props: {
           />
         )}
         {kegel && steil && (
-          <NumberField label="Radius am kleinen Ende r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ kind: 'absatz', r })} hint={<Hilfe was={`Steiler Kegel (α/2 > ${KEGEL_STEIL}°): wird wie ein Absatz mit diesem Radius nachgewiesen.`} woher="Richtwert d/20 bis d/10 (Roloff/Matek)." />} />
+          <NumberField label="Radius r (kleines Ende)" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ kind: 'absatz', r })} hint={<Hilfe was={`Steiler Kegel (α/2 > ${KEGEL_STEIL}°): wird wie ein Absatz mit diesem Radius nachgewiesen.`} woher="Richtwert d/20 bis d/10 (Roloff/Matek)." />} />
         )}
         {!kegel && (!props.letzter || props.first) && (
           <>
@@ -641,14 +641,14 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
     felder = (
       <>
         <SelectField label="Anzahl" value={e.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => set({ anzahl })} />
-        <NumberField label="Nutbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Abstand vom linken Abschnittsrand bis zum Nutanfang." woher="Meist mittig im Nabensitz, einige Millimeter vom Absatz entfernt." />} />
+        <NumberField label="Nutbeginn ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Abstand vom linken Abschnittsrand bis zum Nutanfang." woher="Meist mittig im Nabensitz, einige Millimeter vom Absatz entfernt." />} />
         <NumberField label="Nutlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe woher="Passfederlänge nach DIN 6885-1, etwas kürzer als die Nabe; das Modul Welle-Nabe-Verbindungen schlägt sie vor." wofuer="Breite und Tiefe der Nut folgen aus dem Durchmesser (DIN 6885-1)." />} />
       </>
     );
   } else if (e.kind === 'sicherungsring') {
     felder = (
       <>
-        <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Abstand vom linken Abschnittsrand bis zur Mitte der Nut." woher="Zeichnung; Sicherungsringnuten liegen meist direkt neben dem Lager oder der Nabe." wofuer="Lage x der Kerbstelle." />} />
+        <NumberField label="Nutmitte ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Abstand vom linken Abschnittsrand bis zur Mitte der Nut." woher="Zeichnung; Sicherungsringnuten liegen meist direkt neben dem Lager oder der Nabe." wofuer="Lage x der Kerbstelle." />} />
         <SelectField
           label="Nutmaße"
           value={e.norm ?? 'eigen'}
@@ -682,7 +682,7 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
             <>
               <NumberField label="Nutbreite m" unit="mm" value={e.m} min={0} onChange={(m) => set({ m })} />
               <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint={<Hilfe was="Tiefe der Nut, Nutgrunddurchmesser = d − 2t." woher="Zeichnung oder Norm der Nut." wofuer="Durchmesser im Kerbgrund für den Nachweis." />} />
-              <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
+              <NumberField label="Nutgrundradius r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
             </>
           );
         })()}
@@ -691,30 +691,30 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
   } else if (e.kind === 'pressverband') {
     felder = (
       <>
-        <NumberField label="Nabenbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Lage der linken Nabenkante." wofuer="Beide Nabenkanten werden als Kerbstellen nachgewiesen (DIN 743-2)." />} />
+        <NumberField label="Nabenbeginn ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} hint={<Hilfe was="Lage der linken Nabenkante." wofuer="Beide Nabenkanten werden als Kerbstellen nachgewiesen (DIN 743-2)." />} />
         <NumberField label="Nabenlänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe woher="Fugenlänge aus der Zeichnung oder dem Modul Welle-Nabe-Verbindungen." />} />
       </>
     );
   } else if (e.kind === 'rundnut') {
     felder = (
       <>
-        <NumberField label="Nutmitte ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Nutmitte ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
         <NumberField label="Nuttiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint={<Hilfe was="Tiefe der Rundnut, Kerbgrunddurchmesser = d − 2t." woher="Zeichnung." wofuer="Durchmesser im Kerbgrund für den Nachweis." />} />
-        <NumberField label="Radius im Nutgrund r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
+        <NumberField label="Nutgrundradius r" unit="mm" value={e.r} min={0} onChange={(r) => set({ r })} />
       </>
     );
   } else if (e.kind === 'spitzkerbe') {
     felder = (
       <>
-        <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Lage ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
         <NumberField label="Kerbtiefe t" unit="mm" value={e.t} min={0} onChange={(t) => set({ t })} hint={<Hilfe was="Tiefe der Spitzkerbe, Kerbgrunddurchmesser = d − 2t." woher="Zeichnung, z. B. Gewindetiefe am Auslauf." wofuer="DIN 743-2 gibt für die Spitzkerbe feste Kerbwirkungszahlen (Bild 2)." />} />
       </>
     );
   } else if (e.kind === 'querbohrung') {
     felder = (
       <>
-        <NumberField label="Lage ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
-        <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={e.dL} min={0} onChange={(dL) => set({ dL })} hint={<Hilfe was="Durchmesser einer Querbohrung, z. B. für einen Stift oder Schmierkanal." woher="Zeichnung." wofuer="Kerbwirkung der Querbohrung (DIN 743-2)." />} />
+        <NumberField label="Lage ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label={<>Bohrung d<sub>L</sub></>} unit="mm" value={e.dL} min={0} onChange={(dL) => set({ dL })} hint={<Hilfe was="Durchmesser einer Querbohrung, z. B. für einen Stift oder Schmierkanal." woher="Zeichnung." wofuer="Kerbwirkung der Querbohrung (DIN 743-2)." />} />
       </>
     );
   } else {
@@ -731,9 +731,9 @@ function ElementZeile({ e, d, onChange, onRemove }: { e: Element; d: number; onC
           onChange={(profil) => set({ profil })}
           hint={<Hilfe woher="Keilwelle DIN ISO 14, Zahnwelle DIN 5480; Auslegung im Modul Welle-Nabe-Verbindungen." wofuer="Kerbwirkungszahlen im Nachweis." />}
         />
-        <NumberField label="Profilbeginn ab Abschnittsanfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
+        <NumberField label="Profilbeginn ab Anfang" unit="mm" value={e.xRel} min={0} onChange={(xRel) => set({ xRel })} />
         <NumberField label="Profillänge" unit="mm" value={e.laenge} min={0} onChange={(laenge) => set({ laenge })} hint={<Hilfe was="Länge mit voller Profiltiefe, ohne Auslauf." woher="Nabenbreite oder Zeichnung; das Modul Welle-Nabe-Verbindungen schlägt sie vor." wofuer="Tragende Länge der Profilwelle." />} />
-        <NumberField label={<>Fußkreisdurchmesser d<sub>f</sub></>} unit="mm" value={e.df} min={0} onChange={(df) => set({ df })} hint={<Hilfe was={<>Fußkreisdurchmesser d<sub>f</sub> des Wellenprofils.</>} woher="Profilnorm, z. B. DIN 5480 oder DIN ISO 14." wofuer={<>Mit d<sub>f</sub> wird die Profilwelle nachgewiesen (DIN 743-2).</>} />} />
+        <NumberField label={<>Fußkreis d<sub>f</sub></>} unit="mm" value={e.df} min={0} onChange={(df) => set({ df })} hint={<Hilfe was={<>Fußkreisdurchmesser d<sub>f</sub> des Wellenprofils.</>} woher="Profilnorm, z. B. DIN 5480 oder DIN ISO 14." wofuer={<>Mit d<sub>f</sub> wird die Profilwelle nachgewiesen (DIN 743-2).</>} />} />
         <NumberField label="Auslauf" unit="mm" value={e.auslauf} min={0} onChange={(auslauf) => set({ auslauf })} hint={<Hilfe was="Länge, auf der das Profil hinter der Profillänge ausläuft (Fräser- oder Wälzfräserauslauf)." woher="Werkzeugdurchmesser und Profiltiefe; 0, wenn das Profil am Abschnittsende endet." wofuer="Lage der Kerbstelle am Profilende." />} />
       </>
     );

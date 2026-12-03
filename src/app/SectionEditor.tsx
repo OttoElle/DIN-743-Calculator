@@ -310,7 +310,7 @@ function GeometrieEigen({ p, q, set, std }: { p: Welle; q: Querschnitt; set: Set
         {'D' in n && <NumberField label="großer Durchmesser D" unit="mm" value={n.D} min={0} onChange={(D) => setN({ D })} standard={std('notch.D', n.D)} hint={<Hilfe was="Durchmesser des größeren Nachbarabschnitts." woher="Zeichnung oder Gestaltung." wofuer={`Kerbtiefe t = (D − d)/2 = ${fmt((n.D - q.d) / 2)} mm für die Formzahl.`} />} />}
         {'r' in n && <NumberField label={n.kind === 'rechtecknut' ? 'Radius im Nutgrund r' : 'Kerbradius r'} unit="mm" value={n.r} min={0} onChange={(r) => setN({ r })} standard={std('notch.r', n.r)} hint={<Hilfe woher="Zeichnung; bei Sicherungsringnuten aus DIN 471, sonst Richtwert d/20 bis d/10." wofuer="Formzahl: je kleiner der Radius, desto stärker die Kerbe." />} />}
         {n.kind === 'rechtecknut' && <NumberField label="Nutbreite m" unit="mm" value={n.m} min={0} onChange={(m) => setN({ m })} standard={std('notch.m', n.m)} hint={<Hilfe woher="Zeichnung; bei Sicherungsringnuten DIN 471." />} />}
-        {n.kind === 'querbohrung' && <NumberField label={<>Bohrungsdurchmesser d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} standard={std('notch.dL', n.dL)} hint={<Hilfe woher="Zeichnung." wofuer="Verhältnis dL/d bestimmt die Kerbwirkung." />} />}
+        {n.kind === 'querbohrung' && <NumberField label={<>Bohrung d<sub>L</sub></>} unit="mm" value={n.dL} min={0} onChange={(dL) => setN({ dL })} standard={std('notch.dL', n.dL)} hint={<Hilfe woher="Zeichnung." wofuer="Verhältnis dL/d bestimmt die Kerbwirkung." />} />}
         {n.kind === 'passfeder' && (
           <SelectField label="Anzahl Passfedern" value={n.anzahl} options={[{ value: 1, label: 'eine' }, { value: 2, label: 'zwei' }]} onChange={(anzahl) => setN({ anzahl })} standard={std('notch.anzahl', n.anzahl)} />
         )}
@@ -327,7 +327,7 @@ function GeometrieEigen({ p, q, set, std }: { p: Welle; q: Querschnitt; set: Set
             standard={std('notch.profil', n.profil)}
           />
         )}
-        <NumberField label="Lage x auf der Welle" optional unit="mm" value={q.x} onChange={(x) => set({ x })} hint={<Hilfe woher="Zeichnung, gemessen vom linken Wellenende wie im Entwurf." wofuer="Lasten aus dem Entwurf an dieser Stelle und Lage in der Skizze." />} />
+        <NumberField label="Lage x" optional unit="mm" value={q.x} onChange={(x) => set({ x })} hint={<Hilfe woher="Zeichnung, gemessen vom linken Wellenende wie im Entwurf." wofuer="Lasten aus dem Entwurf an dieser Stelle und Lage in der Skizze." />} />
       </div>
       <NotchSketch notch={n} d={q.d} />
       </div>
@@ -359,7 +359,7 @@ function EigeneWerte({ q, set, std }: { q: Querschnitt; set: SetQ; std: Std }) {
             <NumberField key={'g' + l} label={`G′ ${BEANSPRUCHUNG[l]}`} unit="1/mm" value={n.G[l]} min={0} standard={std(`notch.G.${l}`, n.G[l])} onChange={(v) => set({ notch: { ...n, G: { ...n.G, [l]: v } } })} />
           ))}
         </div>
-        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} standard={std('notch.umlaufend', n.umlaufend)} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
+        <Checkbox label="Umlaufende Kerbe (γF)" checked={n.umlaufend} standard={std('notch.umlaufend', n.umlaufend)} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} hint={<Hilfe was="Die Kerbe läuft um den ganzen Umfang (Umdrehungskerbe)." wofuer={<>Erhöhungsfaktor γ<sub>F</sub> der Fließgrenze (DIN 743-1).</>} />} />
       </>
     );
   }
@@ -371,7 +371,7 @@ function EigeneWerte({ q, set, std }: { q: Querschnitt; set: SetQ; std: Std }) {
             <NumberField key={l} label={`β ${BEANSPRUCHUNG[l]}`} value={n.beta[l]} min={1} standard={std(`notch.beta.${l}`, n.beta[l])} onChange={(v) => set({ notch: { ...n, beta: { ...n.beta, [l]: v } } })} />
           ))}
         </div>
-        <Checkbox label="Umdrehungskerbe (umlaufend, für γF)" checked={n.umlaufend} standard={std('notch.umlaufend', n.umlaufend)} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} />
+        <Checkbox label="Umlaufende Kerbe (γF)" checked={n.umlaufend} standard={std('notch.umlaufend', n.umlaufend)} onChange={(umlaufend) => set({ notch: { ...n, umlaufend } })} hint={<Hilfe was="Die Kerbe läuft um den ganzen Umfang (Umdrehungskerbe)." wofuer={<>Erhöhungsfaktor γ<sub>F</sub> der Fließgrenze (DIN 743-1).</>} />} />
       </>
     );
   }
@@ -389,9 +389,9 @@ function OberflaecheSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set:
       <h3>Oberflächenrauheit im Kerbgrund</h3>
       <div className="grid">
         {k ? (
-          <Uebernommen label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" wert={fmt(Rz)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={hilfe} />
+          <Uebernommen label={<>Rautiefe R<sub>z</sub></>} unit="µm" wert={fmt(Rz)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={hilfe} />
         ) : (
-          <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} tabelle={RZ_TABELLE} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} hint={hilfe} />
+          <NumberField label={<>Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} tabelle={RZ_TABELLE} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} hint={hilfe} />
         )}
       </div>
       {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}

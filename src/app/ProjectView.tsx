@@ -130,10 +130,10 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             <HerkunftWahl label={<>Herkunft d<sub>eff</sub></>} value={p.deffQuelle} aus="gestaltung" eigen="eigen" modul="Gestaltung" detail="größter Durchmesser" onChange={(deffQuelle) => set(deffQuelle === 'eigen' ? { deffQuelle, deff: deff } : { deffQuelle })} />
           )}
           {p.gestaltung && p.deffQuelle === 'gestaltung' ? (
-            <Uebernommen label={<>Wärmebehandlungsdurchmesser d<sub>eff</sub></>} unit="mm" wert={fmt(deff)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={hilfeDeff} />
+            <Uebernommen label={<>Wärmebeh.-Ø d<sub>eff</sub></>} unit="mm" wert={fmt(deff)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={hilfeDeff} />
           ) : (
             <NumberField
-              label={<>Wärmebehandlungsdurchmesser d<sub>eff</sub></>}
+              label={<>Wärmebeh.-Ø d<sub>eff</sub></>}
               unit="mm"
               value={p.deff}
               min={0}
@@ -187,20 +187,20 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
         )}
         <div className="grid">
           <NumberField
-            label={<>Oberflächenverfestigung K<sub>V</sub></>}
+            label={<>Verfestigung K<sub>V</sub></>}
             value={p.KV}
             min={1}
             onChange={(KV) => set({ KV })}
             standard={std('KV', p.KV)}
             tabelle={KV_TABELLE}
-            hint={<Hilfe was="Steigerung der Dauerfestigkeit durch Randschichtbehandlung; 1 ohne Behandlung." woher="Tabelle (Knopf TABELLE) nach Verfahren: Nitrieren, Einsatzhärten, Festwalzen, Kugelstrahlen." wofuer="Erhöht die Bauteil-Wechselfestigkeit aller Querschnitte." />}
+            hint={<Hilfe was="Steigerung der Dauerfestigkeit durch Randschichtbehandlung; 1 ohne Behandlung." woher="Tabelle (Etikett TAB. am Feld) nach Verfahren: Nitrieren, Einsatzhärten, Festwalzen, Kugelstrahlen." wofuer="Erhöht die Bauteil-Wechselfestigkeit aller Querschnitte." />}
           />
           <div className="field">
             <span className="label">Randschicht</span>
-            <Checkbox label="harte Randschicht (einsatzgehärtet, nitriert, induktiv-/flammgehärtet)" checked={p.hardLayer} onChange={(hardLayer) => set({ hardLayer })} standard={std('hardLayer', p.hardLayer)} hint={<Hilfe woher="Wärmebehandlungsangabe der Zeichnung." wofuer="Zusätzlich wird gegen Anriss unter der harten Randschicht nachgewiesen (DIN 743-1)." />} />
+            <Checkbox label="harte Randschicht" checked={p.hardLayer} onChange={(hardLayer) => set({ hardLayer })} standard={std('hardLayer', p.hardLayer)} hint={<Hilfe was="Einsatzgehärtet, nitriert, induktiv- oder flammgehärtet." woher="Wärmebehandlungsangabe der Zeichnung." wofuer="Zusätzlich wird gegen Anriss unter der harten Randschicht nachgewiesen (DIN 743-1)." />} />
             {p.hardLayer && (
               <NumberField
-                label={<>Randschichtfestigkeit σ<sub>B,Rand</sub></>}
+                label={<>σ<sub>B,Rand</sub></>}
                 unit="N/mm²"
                 value={p.sigmaBRand}
                 min={0}

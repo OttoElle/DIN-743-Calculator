@@ -188,17 +188,17 @@ export function VerformungSeite({ p, set }: { p: Welle; set: (patch: Partial<Wel
           <Kopf titel="Zulässige Werte" />
           <div className="grid three">
             <NumberField
-              label={<>Durchbiegung f<sub>zul</sub> = l / …</>}
+              label={<>f<sub>zul</sub> = l / …</>}
               value={v.fZulTeiler}
               min={1}
               onChange={(fZulTeiler) => setV({ fZulTeiler })}
               standard={std('fZulTeiler', v.fZulTeiler)}
               hint={<Hilfe was="Zulässige Durchbiegung als Anteil des Lagerabstands l." woher="Richtwerte (Literatur, z. B. Roloff/Matek): allgemeiner Maschinenbau l/3000, an Zahnrädern strenger (etwa 0,01·m), Werkzeugmaschinen l/5000." wofuer="Eingriff der Verzahnung, Spalt an Dichtungen." />}
             />
-            <NumberField label={<>Neigung Lager A β<sub>A,zul</sub></>} unit="′" value={v.neigungA} min={0} tabelle={NEIGUNG_TABELLE} onChange={(neigungA) => setV({ neigungA })} standard={std('neigungA', v.neigungA)} hint={<Hilfe was="Zulässige Schiefstellung des Lagers in Winkelminuten." woher="Herstellerkatalog; Tabelle (Knopf TABELLE) mit Richtwerten. Vorbelegt aus der Lagerbauart der Lagerung." />} />
-            <NumberField label={<>Neigung Lager B β<sub>B,zul</sub></>} unit="′" value={v.neigungB} min={0} tabelle={NEIGUNG_TABELLE} onChange={(neigungB) => setV({ neigungB })} standard={std('neigungB', v.neigungB)} hint={<Hilfe was="Zulässige Schiefstellung des Lagers in Winkelminuten." woher="Herstellerkatalog; Tabelle (Knopf TABELLE) mit Richtwerten." />} />
-            {v.phiPruefen && <NumberField label={<>Verdrehwinkel φ′<sub>zul</sub></>} unit="°/m" value={v.phiZul} min={0} onChange={(phiZul) => setV({ phiZul })} standard={std('phiZul', v.phiZul)} hint={<Hilfe woher="Richtwert für Getriebewellen etwa 0,25 °/m; bei Gelenk- und Fahrwerkswellen größer." wofuer="Verdrehsteifigkeit, Tragbild breiter Zahnräder." />} />}
-            <NumberField label={<>Abstand n / n<sub>krit</sub> ≤</>} value={v.nAbstand} min={0} onChange={(nAbstand) => setV({ nAbstand })} standard={std('nAbstand', v.nAbstand)} hint={<Hilfe was="Betriebsdrehzahl höchstens dieser Anteil der biegekritischen Drehzahl (unterkritischer Lauf)." woher="Üblich 0,7 bis 0,8; überkritisch laufende Wellen brauchen eine eigene Betrachtung." />} />
+            <NumberField label={<>β<sub>A,zul</sub> Lager A</>} unit="′" value={v.neigungA} min={0} tabelle={NEIGUNG_TABELLE} onChange={(neigungA) => setV({ neigungA })} standard={std('neigungA', v.neigungA)} hint={<Hilfe was="Zulässige Schiefstellung des Lagers in Winkelminuten." woher="Herstellerkatalog; Tabelle (Etikett TAB. am Feld) mit Richtwerten. Vorbelegt aus der Lagerbauart der Lagerung." />} />
+            <NumberField label={<>β<sub>B,zul</sub> Lager B</>} unit="′" value={v.neigungB} min={0} tabelle={NEIGUNG_TABELLE} onChange={(neigungB) => setV({ neigungB })} standard={std('neigungB', v.neigungB)} hint={<Hilfe was="Zulässige Schiefstellung des Lagers in Winkelminuten." woher="Herstellerkatalog; Tabelle (Etikett TAB. am Feld) mit Richtwerten." />} />
+            {v.phiPruefen && <NumberField label={<>φ′<sub>zul</sub></>} unit="°/m" value={v.phiZul} min={0} onChange={(phiZul) => setV({ phiZul })} standard={std('phiZul', v.phiZul)} hint={<Hilfe woher="Richtwert für Getriebewellen etwa 0,25 °/m; bei Gelenk- und Fahrwerkswellen größer." wofuer="Verdrehsteifigkeit, Tragbild breiter Zahnräder." />} />}
+            <NumberField label={<>n/n<sub>krit</sub> ≤</>} value={v.nAbstand} min={0} onChange={(nAbstand) => setV({ nAbstand })} standard={std('nAbstand', v.nAbstand)} hint={<Hilfe was="Betriebsdrehzahl höchstens dieser Anteil der biegekritischen Drehzahl (unterkritischer Lauf)." woher="Üblich 0,7 bis 0,8; überkritisch laufende Wellen brauchen eine eigene Betrachtung." />} />
           </div>
 
           <div className="lager-optionen">

@@ -47,7 +47,7 @@ export function BetriebGrunddaten({ p, set }: { p: Welle; set: (patch: Partial<W
           hint={<Hilfe was="Betriebsdrehzahl dieser Welle." woher="Aufgabenstellung; bei Zwischenwellen über die Übersetzung aus der Antriebsdrehzahl." wofuer="Lagerlebensdauer, Dichtringe und Lastspielzahl für DIN 743-4." />}
         />
         <NumberField
-          label={<>geforderte Lebensdauer L<sub>h</sub></>}
+          label={<>Lebensdauer L<sub>h</sub></>}
           unit="h"
           value={p.Lh}
           min={0}
@@ -56,7 +56,7 @@ export function BetriebGrunddaten({ p, set }: { p: Welle; set: (patch: Partial<W
           hint={<Hilfe woher="Aufgabenstellung. Richtwerte: allgemeine Getriebe etwa 4 000 bis 20 000 h, im Dauerbetrieb höher." wofuer="Lebensdauer der Lager und Lastspielzahl N = 60·n·Lh für DIN 743-4." />}
         />
         <SelectField
-          label="Belastung im Betrieb"
+          label="Belastung"
           value={p.lastkollektiv ? 'kollektiv' : 'gleich'}
           options={[
             { value: 'gleich', label: 'gleichbleibend' },
@@ -95,7 +95,7 @@ export function NachweisEinstellungenAbschnitt({ p, set }: { p: Welle; set: (pat
           hint={<Hilfe was="Geforderte Sicherheit gegen Ermüdungsbruch und bleibende Verformung." woher="DIN 743 fordert mindestens 1,2; höhere Werte nach Aufgabenstellung oder Vereinbarung." wofuer="Grenze, ab der ein Querschnitt als nachgewiesen gilt." />}
         />
         <SelectField
-          label="Nachweis gegen Ermüdungsbruch"
+          label="Ermüdung"
           value={e.ermuedung}
           options={[
             { value: 'teil1', label: 'Dauerfestigkeit (DIN 743-1)' },
@@ -116,7 +116,7 @@ export function NachweisEinstellungenAbschnitt({ p, set }: { p: Welle; set: (pat
         <>
           <div className="grid three">
             <HerkunftWahl
-              label={<>Herkunft Lastspielzahl N<sub>L</sub></>}
+              label={<>Herkunft N<sub>L</sub></>}
               value={e.NLQuelle}
               aus="grunddaten"
               eigen="eigen"
@@ -132,7 +132,7 @@ export function NachweisEinstellungenAbschnitt({ p, set }: { p: Welle; set: (pat
             )}
           </div>
           <div className="grid three">
-            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug/Druck)</>} value={e.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('parameter.qSigma', e.parameter.qSigma)} hint={<Hilfe was="Neigung der Wöhlerlinie im Zeitfestigkeitsbereich." woher="Normwert 5 für gekerbte Rundstäbe (DIN 743-4)." />} />
+            <NumberField label={<>q<sub>σ</sub> (Biegung, Zug)</>} value={e.parameter.qSigma} min={0} onChange={(qSigma) => setP({ qSigma })} standard={std('parameter.qSigma', e.parameter.qSigma)} hint={<Hilfe was="Neigung der Wöhlerlinie im Zeitfestigkeitsbereich." woher="Normwert 5 für gekerbte Rundstäbe (DIN 743-4)." />} />
             <NumberField label={<>q<sub>τ</sub> (Torsion)</>} value={e.parameter.qTau} min={0} onChange={(qTau) => setP({ qTau })} standard={std('parameter.qTau', e.parameter.qTau)} hint={<Hilfe was="Neigung der Wöhlerlinie für Torsion." woher="Normwert 8 für gekerbte Rundstäbe (DIN 743-4)." />} />
             <NumberField label={<>Knickpunkt N<sub>D</sub></>} value={e.parameter.ND} min={0} onChange={(ND) => setP({ ND })} standard={std('parameter.ND', e.parameter.ND)} hint={<Hilfe was="Lastspielzahl, ab der die Dauerfestigkeit gilt." woher="Normwert 10^6 (DIN 743-4)." />} />
             <NumberField label={<>Knickpunkt N<sub>S</sub></>} value={e.parameter.NS} min={0} onChange={(NS) => setP({ NS })} standard={std('parameter.NS', e.parameter.NS)} hint={<Hilfe was="Untere Grenze der Zeitfestigkeit; darunter gilt Teil 4 nicht." woher="Normwert 10^3 (DIN 743-4)." />} />
