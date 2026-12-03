@@ -83,6 +83,10 @@ export interface Abschnitt {
   l: number;
   elemente: Element[];
   uebergang: Uebergang;
+  /** nur bei art 'lagersitz': Lagerstelle A oder B (fehlt = nach Lage im Entwurf bzw. Reihenfolge) */
+  lagerstelle?: 'A' | 'B';
+  /** gemittelte Rautiefe Rz in µm laut Zeichnung (fehlt = übliche Rauheit nach Art des Abschnitts) */
+  Rz?: number;
   /** nur bei art 'gewinde' */
   gewinde?: Gewinde;
   /** nur bei art 'dichtung': Radial-Wellendichtring nach DIN 3760 */

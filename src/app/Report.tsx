@@ -6,12 +6,13 @@ import { Icon } from './Icons';
 import { Checkbox } from './ui';
 import { MATERIAL_GROUP_LABELS, type Betrieb, type CrossSectionResult, type LoadType, type Woehlerparameter } from '../core';
 import { fmt, fmtS } from './format';
-import { BEANSPRUCHUNG, kerbLabel } from './labels';
-import { fmtN, NACHWEISART, SymErm } from './BetriebView';
-import { berechne, betriebTeil4, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
+import { BEANSPRUCHUNG, kerbLabel, ZEIT_LABEL } from './labels';
+import { NACHWEISART, SymErm } from './BetriebView';
+import { fmtN } from './format';
+import { berechne, betriebTeil4, deffWirksam, ermuedung, geoFehler, lastFehler, mittelAmplitude, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { NotchSketch } from './Sketch';
 import { zahnkraefte } from '../core';
-import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe, ZEIT_LABEL } from './EntwurfView';
+import { entwurfItems, entwurfKennwerte, istDynamisch, LAGE_TEXT, lagerMax, Verlaeufe } from './EntwurfView';
 import { gestaltungKerbstellen, loeseEntwurf, querschnittListe } from './model';
 import { ART_LABEL, dStrichFunktion, WellenSkizze, zuDuenn } from './GestaltungView';
 import { bohrerwinkel, kontur, werteKollektivAus, WOEHLER_STANDARD } from '../core';
@@ -127,7 +128,8 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Welle; q: Querschnitt;
                     </tr>
                   );
                 })}
-              {ausEntwurf && <tr><td>Herkunft der Lasten</td><td>Entwurf an x = {n(q.x, 1)} mm, K<sub>A</sub> = {n(p.entwurf!.KA)}</td></tr>}
+              {ausEntwurf && <tr><td>Herkunft der Lasten</td><td>Entwurf an x = {n(q.x, 1)} mm (Nennwerte)</td></tr>}
+              <tr><td>Anwendungsfaktor K<sub>A</sub></td><td>{n(q.KA)}</td></tr>
               <tr><td>Faktor Maximalbelastung</td><td>{n(q.stossfaktor)}</td></tr>
               <tr><td>Beanspruchungsfall</td><td>Fall {q.lastfall}</td></tr>
             </tbody>
@@ -376,7 +378,7 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
           <tbody>
             <tr><td>Bauteil</td><td>{p.art === 'welle' ? 'Welle' : 'Achse'}{p.di > 0 ? `, Hohlwelle d_i = ${n(p.di)} mm` : ''}</td></tr>
             <tr><td>Werkstoff</td><td>{w.name} ({MATERIAL_GROUP_LABELS[w.group]}), σ<sub>B</sub>(d<sub>B</sub>) = {n(w.sigmaB)} N/mm², σ<sub>S</sub>(d<sub>B</sub>) = {n(w.sigmaS)} N/mm²</td></tr>
-            <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(p.deff)} mm</td></tr>
+            <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(deffWirksam(p))} mm</td></tr>
             <tr><td>Oberflächenverfestigung</td><td>K<sub>V</sub> = {n(p.KV)}{p.hardLayer ? `, harte Randschicht${p.sigmaBRand ? `, σB,Rand = ${n(p.sigmaBRand)} N/mm²` : ''}` : ''}</td></tr>
             <tr><td>Betrieb</td><td>{p.drehzahl ? `n = ${n(p.drehzahl)} 1/min, ` : ''}geforderte Lebensdauer L<sub>h</sub> = {n(p.Lh, 0)} h{p.lastkollektiv ? `, Lastkollektiv mit ${p.lastkollektiv.length} Stufen` : ', gleichbleibende Belastung'}</td></tr>
             <tr><td>Mindestsicherheit</td><td>S<sub>min</sub> = {fmtS(p.nachweis.Smin)}</td></tr>

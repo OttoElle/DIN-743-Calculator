@@ -10,9 +10,10 @@ import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { kerbLabel, VERLAEUFE } from './labels';
-import { berechne, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
+import { berechne, deffWirksam, ermuedung, gestaltungKerbstellen, querschnittAusKerbstelle, querschnittListe, mittelAmplitude, neuerQuerschnitt, querschnittStandard, uid, werkstoff, wirksam, type Welle, type Querschnitt } from './model';
 import { SCHRITTE, SectionWizard, schrittStatus } from './SectionEditor';
-import { Badge, Checkbox, Field, NumberField, SelectField, StandardLeiste } from './ui';
+import { Badge, Checkbox, Field, HerkunftWahl, NumberField, SelectField, StandardLeiste, Uebernommen } from './ui';
+import { href } from './navigation';
 import { WellenWerkstoffTabelle } from './werkstoffWahl';
 import { Bereiche, Kopf } from './bereiche';
 
@@ -44,6 +45,14 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
   const w = werkstoff(p);
   const std = markierer(p, p.standard, (patch) => set(patch as Partial<Welle>));
   const ew = p.eigenerWerkstoff;
+  const deff = deffWirksam(p);
+  const hilfeDeff = (
+    <Hilfe
+      was="Durchmesser, mit dem das Rohteil wärmebehandelt (vergütet, gehärtet) wurde."
+      woher="Ohne genauere Kenntnis der größte Durchmesser der Welle; mit Gestaltung wird er von dort übernommen."
+      wofuer={<>Große Querschnitte härten schlechter durch: K<sub>1</sub> = {fmt(K1(deff, w.group, 'B'))} (σ<sub>B</sub>) und {fmt(K1(deff, w.group, 'S'))} (σ<sub>S</sub>) mindern die Festigkeit.</>}
+    />
+  );
   return (
     <section className="card">
       <Bereiche schluessel="grunddaten">
@@ -65,17 +74,21 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             standard={std('art', p.art)}
             hint={<Hilfe was="Eine Welle überträgt ein Drehmoment, eine Achse trägt nur Biegung (umlaufend oder stehend)." wofuer="Bei einer Achse entfallen Torsion und Torsionsnachweis." />}
           />
-          <NumberField
-            label={<>Innendurchmesser d<sub>i</sub></>}
-            unit="mm"
-            value={p.di}
-            min={0}
-            onChange={(di) => set({ di })}
-            standard={std('di', p.di)}
-            hint={<Hilfe was="Bohrung einer Hohlwelle; 0 für Vollwelle." woher="Zeichnung. Mit Gestaltung werden die Bohrungen dort eingegeben." wofuer="Widerstandsmomente im Nachweis." />}
-          />
+          {p.gestaltung ? (
+            <Uebernommen label={<>Innendurchmesser d<sub>i</sub></>} wert={p.gestaltung.bohrungen?.links || p.gestaltung.bohrungen?.rechts ? 'Bohrungen je Stelle' : 'Vollwelle'} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe was="Mit Gestaltung gelten deren Bohrungen an jeder Stelle (Innenkontur)." wofuer="Widerstandsmomente im Nachweis." />} />
+          ) : (
+            <NumberField
+              label={<>Innendurchmesser d<sub>i</sub></>}
+              unit="mm"
+              value={p.di}
+              min={0}
+              onChange={(di) => set({ di })}
+              standard={std('di', p.di)}
+              hint={<Hilfe was="Bohrung einer Hohlwelle; 0 für Vollwelle." woher="Zeichnung. Mit Gestaltung werden die Bohrungen dort eingegeben." wofuer="Widerstandsmomente im Nachweis." />}
+            />
+          )}
         </div>
-            <Kopf titel="Werkstoff und Wärmebehandlung" info={`${p.werkstoffName === 'eigener' ? p.eigenerWerkstoff.name || 'eigener Werkstoff' : p.werkstoffName} · deff ${fmt(p.deff)} mm`} />
+            <Kopf titel="Werkstoff und Wärmebehandlung" info={`${p.werkstoffName === 'eigener' ? p.eigenerWerkstoff.name || 'eigener Werkstoff' : p.werkstoffName} · deff ${fmt(deff)} mm`} />
         <div className="grid">
           <Field
             label="Werkstoff"
@@ -111,27 +124,28 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               </div>
             )}
           </Field>
-          <NumberField
-            label={<>Wärmebehandlungsdurchmesser d<sub>eff</sub></>}
-            unit="mm"
-            value={p.deff}
-            min={0}
-            onChange={(deff) => set({ deff, deffQuelle: 'eigen' })}
-            standard={p.deffQuelle === 'gestaltung' ? undefined : std('deff', p.deff)}
-            hint={
-              <Hilfe
-                was="Durchmesser, mit dem das Rohteil wärmebehandelt (vergütet, gehärtet) wurde."
-                woher={p.deffQuelle === 'gestaltung' ? 'Aus der Gestaltung übernommen (größter Durchmesser). Eine Eingabe hier hebt die Verknüpfung auf.' : 'Ohne genauere Kenntnis der größte Durchmesser der Welle. Mit Gestaltung lässt er sich dort übernehmen.'}
-                wofuer={<>Große Querschnitte härten schlechter durch: K<sub>1</sub> = {fmt(K1(p.deff, w.group, 'B'))} (σ<sub>B</sub>) und {fmt(K1(p.deff, w.group, 'S'))} (σ<sub>S</sub>) mindern die Festigkeit.</>}
-              />
-            }
-          />
+          {p.gestaltung && (
+            <HerkunftWahl label={<>Herkunft d<sub>eff</sub></>} value={p.deffQuelle} aus="gestaltung" eigen="eigen" modul="Gestaltung" detail="größter Durchmesser" onChange={(deffQuelle) => set(deffQuelle === 'eigen' ? { deffQuelle, deff: deff } : { deffQuelle })} />
+          )}
+          {p.gestaltung && p.deffQuelle === 'gestaltung' ? (
+            <Uebernommen label={<>Wärmebehandlungsdurchmesser d<sub>eff</sub></>} unit="mm" wert={fmt(deff)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={hilfeDeff} />
+          ) : (
+            <NumberField
+              label={<>Wärmebehandlungsdurchmesser d<sub>eff</sub></>}
+              unit="mm"
+              value={p.deff}
+              min={0}
+              onChange={(deff) => set({ deff })}
+              standard={std('deff', p.deff)}
+              hint={hilfeDeff}
+            />
+          )}
         </div>
         {(() => {
           const g = groessterDurchmesser(p);
-          return g && p.deff < g.d - 0.05 ? (
+          return g && deff < g.d - 0.05 ? (
             <ul className="notes"><li className="warn">
-              d<sub>eff</sub> = {fmt(p.deff)} mm ist kleiner als der größte Durchmesser {g.quelle === 'Entwurf' ? <>(d′ = {fmt(g.d, 1)} mm im Entwurf)</> : <>der Gestaltung ({fmt(g.d)} mm)</>}.
+              d<sub>eff</sub> = {fmt(deff)} mm ist kleiner als der größte Durchmesser {g.quelle === 'Entwurf' ? <>(d′ = {fmt(g.d, 1)} mm im Entwurf)</> : <>der Gestaltung ({fmt(g.d)} mm)</>}.
               Der Wärmebehandlungsdurchmesser sollte mindestens so groß sein.
             </li></ul>
           ) : null;
@@ -141,7 +155,7 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             Große Querschnitte lassen sich beim Vergüten oder Härten weniger gut durchhärten. Die Festigkeitswerte aus DIN 743-3
             gelten für den Bezugsdurchmesser und werden deshalb mit K<sub>1</sub> abgemindert.
           </Explain>
-          <K1Diagramm deff={p.deff} group={w.group} />
+          <K1Diagramm deff={deff} group={w.group} />
         </Collapsible>
         {p.werkstoffName === 'eigener' && (
           <div className="grid sub">
@@ -186,7 +200,7 @@ export function WelleSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             )}
           </div>
         </div>
-      <DerivedBar items={werkstoffItems(w, p.deff)} />
+      <DerivedBar items={werkstoffItems(w, deff)} />
       <Kopf titel="Betrieb" info={`${p.drehzahl ? `n = ${fmt(p.drehzahl)} 1/min · ` : ''}Lh = ${fmt(p.Lh, 0)} h${p.lastkollektiv ? ' · Lastkollektiv' : ''}`} />
       <BetriebGrunddaten p={p} set={set} />
       </Bereiche>
@@ -400,7 +414,7 @@ function Uebersicht({ p, q: qEingabe }: { p: Welle; q: Querschnitt }) {
   const items: [string, string][] = [
     [SCHRITTE[0], `${kerbLabel(n.kind)}; ${masse.join(', ')}`],
     [SCHRITTE[1], `Rz = ${fmt(q.oberflaeche.Rz)} µm`],
-    [SCHRITTE[2], (q.lastQuelle === 'entwurf' && p.entwurf ? 'aus Entwurf: ' : '') + (lasten.length ? `${lasten.join('; ')}; Fall ${q.lastfall}${q.stossfaktor !== 1 ? `, Faktor Maximalbelastung ${fmt(q.stossfaktor)}` : ''}` : 'keine Lasten')],
+    [SCHRITTE[2], (q.lastQuelle === 'entwurf' && p.entwurf ? 'aus Entwurf: ' : '') + (lasten.length ? `${lasten.join('; ')}; KA = ${fmt(q.KA)}; Fall ${q.lastfall}${q.stossfaktor !== 1 ? `, Faktor Maximalbelastung ${fmt(q.stossfaktor)}` : ''}` : 'keine Lasten')],
     [
       SCHRITTE[3],
       result && !fehler

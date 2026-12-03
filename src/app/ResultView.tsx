@@ -2,7 +2,8 @@ import type { CrossSectionResult, LoadType } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG } from './labels';
 import { ermuedung, type BauteilArt } from './model';
-import { fmtN, NACHWEISART } from './BetriebView';
+import { NACHWEISART } from './BetriebView';
+import { fmtN } from './format';
 import { Badge } from './ui';
 import { Befunde, type Befund } from './befund';
 

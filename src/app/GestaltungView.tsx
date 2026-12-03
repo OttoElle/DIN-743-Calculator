@@ -12,6 +12,8 @@ import { DerivedBar, type Derived } from './Derived';
 import { kerbLabel } from './labels';
 import {
   deffAusGestaltung,
+  rauheitAbschnitt,
+  deffWirksam,
   dStrichFunktion,
   entwurfBereich,
   gestaltungKerbstellen,
@@ -31,6 +33,7 @@ import {
 } from './model';
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
 import { href } from './navigation';
+import { RZ_TABELLE } from './tabellen';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
 import { RwdrPanel } from './RwdrPanel';
@@ -138,20 +141,20 @@ export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefi
 
 /** Patch zum Anlegen einer Gestaltung (beginnt mit dem linken Wellenende) */
 export function gestaltungAnlegen(p: Welle): Partial<Welle> {
-  const neu = neueGestaltung(p);
-  return { gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
+  return { gestaltung: neueGestaltung(p) };
 }
 
 /** Patch zum Löschen der Gestaltung: verknüpfte Querschnitte behalten ihre zuletzt wirksamen Maße */
 export function gestaltungLoeschen(p: Welle): Partial<Welle> {
   return {
     gestaltung: undefined,
-    deffQuelle: 'eigen',
+    // zuletzt übernommener Wert bleibt als eigene Eingabe
+    deff: deffWirksam(p),
     verbindungen: p.verbindungen?.map((v) => ({ ...v, elementId: undefined })),
     querschnitte: p.querschnitte.map((q) => {
       if (q.geoQuelle !== 'gestaltung') return q;
       const w = wirksam(p, q);
-      return { ...q, d: w.d, notch: w.notch, x: w.x, geoQuelle: 'eigen' as const, kerbstelle: undefined, di: undefined };
+      return { ...q, d: w.d, di: w.di, notch: w.notch, x: w.x, oberflaeche: w.oberflaeche, geoQuelle: 'eigen' as const, kerbstelle: undefined };
     }),
   };
 }
@@ -165,7 +168,7 @@ export function GestaltungSeite(props: {
 }) {
   const { p, set } = props;
   const g = p.gestaltung!;
-  const setG = (neu: Gestaltung) => set({ gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) });
+  const setG = (neu: Gestaltung) => set({ gestaltung: neu });
   const setAbschnitte = (abschnitte: Abschnitt[]) => setG({ ...g, abschnitte: normiereKegel(abschnitte) });
   const ks = gestaltungKerbstellen(p);
   const dStrich = dStrichFunktion(p);
@@ -242,13 +245,6 @@ export function GestaltungSeite(props: {
           <BohrungenEditor g={g} laenge={laenge} onChange={(bohrungen) => setG({ ...g, bohrungen })} />
 
           <NochEinzugeben meldungen={hinweise.filter((h) => !h.abschnittId).map((h) => h.text)} />
-
-          <Kopf id="deff" titel="Wärmebehandlungsdurchmesser" info={`deff ${fmt(p.deff)} mm`} />
-          <Checkbox
-            label={<>d<sub>eff</sub> = größter Durchmesser der Gestaltung ({fmt(deffAusGestaltung(g))} mm) für alle Querschnitte verwenden</>}
-            checked={p.deffQuelle === 'gestaltung'}
-            onChange={(v) => set(v ? { deffQuelle: 'gestaltung', deff: deffAusGestaltung(g) } : { deffQuelle: 'eigen' })}
-          />
 
           <Kopf titel="Kerbstellen" info={`${ks.length} Kerbstellen`} />
           <Kerbstellen p={p} ks={ks} onAnlegen={props.onQuerschnittAnlegen} onOeffnen={props.onQuerschnittOeffnen} />
@@ -483,6 +479,19 @@ function AbschnittZeile(props: {
           onChange={artWechsel}
           hint={<Hilfe was="Funktion des Abschnitts." wofuer="Rauheitsvorschlag im Nachweis und Verknüpfung mit Lager, Nabe oder Dichtung." />}
         />
+        {a.art === 'lagersitz' && (
+          <SelectField
+            label="Lagerstelle"
+            value={a.lagerstelle ?? ''}
+            options={[
+              { value: '', label: 'automatisch' },
+              { value: 'A', label: 'Lager A' },
+              { value: 'B', label: 'Lager B' },
+            ]}
+            onChange={(v) => set({ lagerstelle: v || undefined })}
+            hint={<Hilfe was="Welches Lager hier sitzt." woher="Automatisch: nach der Lage im Entwurf, ohne Entwurf der erste Lagersitz A und der letzte B." wofuer="Lagerbohrung und Breite in der Lagerung." />}
+          />
+        )}
         <NumberField label="Länge l" unit="mm" value={a.l} min={0} onChange={(l) => set({ l })} hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbreite B aus dem Katalog.' : a.art === 'nabensitz' ? 'Nabenbreite des Rads oder der Kupplung, meist etwas länger als die Nabe.' : 'Konstruktion; Lagerabstände und Lastlagen aus dem Entwurf.'} />} />
         {kegel ? (
           <Field label="Durchmesser" hint={<Hilfe was="Der Kegel verbindet den linken und rechten Nachbarn geradlinig." wofuer={`Bis ${KEGEL_STEIL}° halbem Kegelwinkel ohne Kerbwirkung; steiler zählt er als Absatz mit dem Radius am kleinen Ende.`} />}>
@@ -497,6 +506,18 @@ function AbschnittZeile(props: {
           onChange={(d) => set({ d })}
           hint={<Hilfe woher={a.art === 'lagersitz' ? 'Lagerbohrung; ab 20 mm in Schritten von 5 mm.' : a.art === 'dichtung' ? 'Wellendurchmesser d₁ des Dichtrings nach DIN 3760.' : 'Mindestens d′ aus dem Entwurf, auf ein Normmaß aufgerundet; Absätze für Anlageschultern etwa 10 % größer.'} />}
         />
+        )}
+        {!kegel && (
+          <NumberField
+            label={<>Rautiefe R<sub>z</sub></>}
+            unit="µm"
+            value={rauheitAbschnitt(a)}
+            min={0}
+            onChange={(Rz) => set({ Rz })}
+            tabelle={RZ_TABELLE}
+            standard={{ aktiv: a.Rz === undefined, ok: () => set({ Rz: rauheitAbschnitt(a) }) }}
+            hint={<Hilfe was="Gemittelte Rautiefe der Oberfläche dieses Abschnitts, auch im Kerbgrund seiner Übergänge und Nuten." woher="Zeichnung; ohne Angabe übliche Rauheit nach Art (Lager- und Dichtungssitz geschliffen, Nabensitz feingedreht, sonst geschlichtet)." wofuer="Rauheitsfaktor im Nachweis und Glättung beim Pressverband." />}
+          />
         )}
         {kegel && steil && (
           <NumberField label="Radius am kleinen Ende r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ kind: 'absatz', r })} hint={<Hilfe was={`Steiler Kegel (α/2 > ${KEGEL_STEIL}°): wird wie ein Absatz mit diesem Radius nachgewiesen.`} woher="Richtwert d/20 bis d/10 (Roloff/Matek)." />} />

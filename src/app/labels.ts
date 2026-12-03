@@ -1,5 +1,5 @@
 import type { LoadType, Notch, NotchKind } from '../core';
-import type { Verlauf } from './model';
+import type { Verlauf, Zeitverlauf } from './model';
 
 export interface KerbInfo {
   kind: NotchKind;
@@ -53,11 +53,18 @@ export function standardKerbe(kind: NotchKind, d: number, alt: Notch): Notch {
 
 export const BEANSPRUCHUNG: Record<LoadType, string> = { zd: 'Zug/Druck', b: 'Biegung', t: 'Torsion' };
 
+/** zeitlicher Verlauf einer Last über eine Periode; gleiche Begriffe in Entwurf, Verbindungen und Nachweis */
+export const ZEIT_LABEL: Record<Zeitverlauf, string> = {
+  statisch: 'statisch',
+  schwellend: 'schwellend 0 … max',
+  wechselnd: 'wechselnd ±max',
+};
+
 export const VERLAEUFE: { v: Verlauf; label: string; hilfe: string }[] = [
   { v: 'keine', label: 'keine', hilfe: 'Diese Belastung tritt nicht auf.' },
   { v: 'statisch', label: 'statisch', hilfe: 'Konstante Last (nur Mittelwert), z. B. Torsion bei konstantem Drehmoment.' },
   { v: 'umlaufend', label: 'Umlaufbiegung', hilfe: 'Ruhende Kraft an drehender Welle: das Moment wirkt als reine Wechselbelastung.' },
-  { v: 'wechselnd', label: 'wechselnd', hilfe: 'Last schwankt zwischen −Wert und +Wert (Mittelwert 0).' },
-  { v: 'schwellend', label: 'schwellend', hilfe: 'Last schwankt zwischen 0 und Wert.' },
+  { v: 'wechselnd', label: ZEIT_LABEL.wechselnd, hilfe: 'Last schwankt zwischen −Wert und +Wert (Mittelwert 0).' },
+  { v: 'schwellend', label: ZEIT_LABEL.schwellend, hilfe: 'Last schwankt zwischen 0 und Wert.' },
   { v: 'allgemein', label: 'Mittelwert ± Amplitude', hilfe: 'Allgemeiner Verlauf, Mittelwert und Amplitude getrennt eingeben.' },
 ];

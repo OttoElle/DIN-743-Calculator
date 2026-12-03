@@ -77,12 +77,22 @@ export function neuesLager(d = 40): LagerDaten {
   return { bauart: 'rillenkugel', bezeichnung: '', d, D: 0, B: 0, C: 0, C0: 0, Cu: 0, f0: 14 };
 }
 
-/** Bohrung des Lagersitzes, an dem die Lagerstelle liegt (falls eine Gestaltung vorhanden ist) */
+/**
+ * Lagersitz einer Lagerstelle in der Gestaltung: ausdrücklich zugeordnet (Abschnitt.lagerstelle), sonst der Lagersitz an der
+ * Lage im Entwurf, ohne Entwurf der erste (A) bzw. letzte (B) freie Lagersitz.
+ */
 export function lagersitz(p: Welle, k: 'A' | 'B') {
   const g = p.gestaltung;
-  const x = k === 'A' ? p.entwurf?.xA : p.entwurf?.xB;
-  if (!g || x === undefined) return undefined;
-  const stueck = kontur(g.abschnitte).find((s) => x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6 && s.abschnitt.art === 'lagersitz');
+  if (!g) return undefined;
+  const sitze = kontur(g.abschnitte).filter((s) => s.abschnitt.art === 'lagersitz');
+  let stueck = sitze.find((s) => s.abschnitt.lagerstelle === k);
+  if (!stueck) {
+    const frei = sitze.filter((s) => !s.abschnitt.lagerstelle);
+    const x = k === 'A' ? p.entwurf?.xA : p.entwurf?.xB;
+    const andere = sitze.some((s) => s.abschnitt.lagerstelle === (k === 'A' ? 'B' : 'A'));
+    if (x !== undefined) stueck = frei.find((s) => x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6);
+    else if (frei.length >= 2 || (frei.length === 1 && andere)) stueck = k === 'A' ? frei[0] : frei[frei.length - 1];
+  }
   return stueck ? { id: stueck.abschnitt.id, d: stueck.abschnitt.d, l: stueck.abschnitt.l, name: stueck.abschnitt.name, x0: stueck.x0, x1: stueck.x1 } : undefined;
 }
 

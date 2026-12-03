@@ -24,7 +24,8 @@ import {
   type Welle,
   type Zeitverlauf,
 } from './model';
-import { KA_TABELLE } from './tabellen';
+import { Lastfaktoren } from './Lastfaktoren';
+import { ZEIT_LABEL } from './labels';
 import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste } from './ui';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, kopieName, ListenWerkzeug, verschiebe } from './liste';
@@ -36,11 +37,6 @@ const LAST_ART: Record<EntwurfLast['art'], string> = {
   moment: 'Drehmoment',
 };
 
-export const ZEIT_LABEL: Record<Zeitverlauf, string> = {
-  statisch: 'statisch',
-  schwellend: 'schwellend 0 … max',
-  wechselnd: 'wechselnd ±max',
-};
 
 function neueLast(art: EntwurfLast['art'], x: number, vorhanden: EntwurfLast[]): EntwurfLast {
   const nr = vorhanden.filter((l) => l.art === art).length + 1;
@@ -178,23 +174,7 @@ export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>
 
           <Kopf titel="Faktoren" info={`KA = ${fmt(e.KA)} · Maximalbelastung ${fmt(e.stossfaktor)} · S für d′ ${fmt(e.SD)}`} />
           <div className="grid">
-            <NumberField
-              label={<>Anwendungsfaktor K<sub>A</sub></>}
-              value={e.KA}
-              min={1}
-              onChange={(KA) => setE({ KA })}
-              standard={std('KA', e.KA)}
-              tabelle={KA_TABELLE}
-              hint={<Hilfe was="Faktor für Stöße und Ungleichförmigkeit von Antrieb und Arbeitsmaschine." woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Die Verläufe zeigen Nennwerte. Für d′, Lager, Verbindungen und Nachweis werden die Lasten mit K<sub>A</sub> multipliziert.</>} />}
-            />
-            <NumberField
-              label="Faktor für Maximalbelastung"
-              value={e.stossfaktor}
-              min={1}
-              onChange={(stossfaktor) => setE({ stossfaktor })}
-              standard={std('stossfaktor', e.stossfaktor)}
-              hint={<Hilfe was={<>Seltene Höchstlast (z. B. Anfahren, Blockieren) geteilt durch die K<sub>A</sub>-fache Last.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment aus dem Motorkatalog (oft 2 bis 3)." wofuer="Nachweis gegen bleibende Verformung und statische Lagersicherheit." />}
-            />
+            <Lastfaktoren werte={e} onChange={setE} std={std} />
             <NumberField
               label="Sicherheit für d′"
               value={e.SD}

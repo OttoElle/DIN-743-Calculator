@@ -23,14 +23,17 @@ import {
   type PassfederWerkstoffGruppe,
 } from '../core';
 import { DerivedBar, type Derived } from './Derived';
-import { fmt, fmtS } from './format';
+import { fmt, fmtN, fmtS } from './format';
 import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
-import { uid, type Welle } from './model';
+import { uid, type Welle, type Zeitverlauf } from './model';
 import { markierer, type StandardMarke } from './standard';
-import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, ZeilenWahl, type Wertetabelle } from './ui';
-import { KA_TABELLE } from './tabellen';
+import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, lastwechsel, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
+import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
+import { href } from './navigation';
+import { RZ_TABELLE } from './tabellen';
+import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
+import { ZEIT_LABEL } from './labels';
 import { Befunde } from './befund';
 import { verbindungBefunde } from './verbindungBefund';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
@@ -202,7 +205,7 @@ function VerbindungKarte(props: {
     if (r.patch) props.onPatch(r.patch);
   };
   const setGeo = (patch: Partial<Verbindung>) => (el ? setGestaltung(patch) : set(patch));
-  const uebernahme = !el && p.gestaltung && last ? inGestaltung(p, v) : undefined;
+  const uebernahme = !el && p.gestaltung ? inGestaltung(p, v) : undefined;
   const m = v.art === 'passfeder' ? passfederFuer(d) : undefined;
   const kurz =
     v.art === 'passfeder'
@@ -348,6 +351,20 @@ function VerbindungKarte(props: {
           ) : null}
         </ul>
         {uebernahme && (
+          <div className="grid">
+            <SelectField
+              label="Abschnitt in der Gestaltung"
+              value={v.abschnittId ?? ''}
+              options={[
+                { value: '', label: last ? `an der Last „${last.name}“ (x = ${fmt(last.x)} mm)` : 'bitte wählen' },
+                ...p.gestaltung!.abschnitte.filter((a) => a.art !== 'kegel').map((a) => ({ value: a.id, label: `${a.name} (Ø${fmt(a.d)} × ${fmt(a.l)} mm)` })),
+              ]}
+              onChange={(abschnittId) => set({ abschnittId: abschnittId || undefined })}
+              hint={<Hilfe was="Abschnitt, in den die Verbindung als Element übernommen wird." wofuer="Danach gelten Durchmesser und Länge aus der Gestaltung." />}
+            />
+          </div>
+        )}
+        {uebernahme && (
           <div className="actions">
             {uebernahme.patch ? (
               <>
@@ -365,21 +382,27 @@ function VerbindungKarte(props: {
         <Kopf titel="Belastung" />
         <div className="grid three">
           {(el || last) && p.entwurf && (
-            <SelectField
-              label="Drehmoment"
-              value={v.lastQuelle}
-              options={[
-                { value: 'entwurf', label: 'aus dem Entwurf' },
-                { value: 'eigen', label: 'eigene Eingabe' },
-              ]}
-              onChange={(lastQuelle) => set({ lastQuelle })}
-            />
+            <HerkunftWahl label="Herkunft Drehmoment" value={v.lastQuelle} aus="entwurf" eigen="eigen" modul="Entwurf" onChange={(lastQuelle) => set({ lastQuelle })} />
           )}
-          {!ausEntwurf && (
+          {ausEntwurf ? (
+            <>
+              <Uebernommen label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" wert={e.eingabe ? fmt(e.eingabe.Mtnenn, 1) : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
+              <Uebernommen label="Zeitlicher Verlauf" wert={e.eingabe ? (e.eingabe.MtmaxRueck ? ZEIT_LABEL.wechselnd : 'ohne Richtungswechsel') : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
+              <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf!} />
+            </>
+          ) : (
             <>
               <NumberField label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" value={v.Mtnenn} min={0} onChange={(Mtnenn) => set({ Mtnenn })} hint={<Hilfe woher="Aufgabenstellung oder aus der Leistung: T = 9550·P/n (P in kW, n in 1/min)." />} />
-              <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={v.KA} min={1} onChange={(KA) => set({ KA })} tabelle={KA_TABELLE} hint={<Hilfe woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." />} />
-              <NumberField label="Faktor für Maximalbelastung" value={v.stossfaktor} min={1} onChange={(stossfaktor) => set({ stossfaktor })} hint={<Hilfe was={<>Seltenes Spitzenmoment: M<sub>tmax</sub> = Faktor · K<sub>A</sub> · M<sub>tnenn</sub>.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." />} />
+              {v.art === 'passfeder' && (
+                <SelectField
+                  label="Zeitlicher Verlauf"
+                  value={v.zeit}
+                  options={(Object.keys(ZEIT_LABEL) as Zeitverlauf[]).map((z) => ({ value: z, label: ZEIT_LABEL[z] }))}
+                  onChange={(zeit) => set({ zeit })}
+                  hint={<Hilfe was="Wie sich das Moment über eine Periode ändert; eingegeben wird der Höchstwert." wofuer={<>„wechselnd“ heißt Lastrichtungswechsel (Reversierbetrieb) mit dem Faktor f<sub>W</sub> nach DIN 6892.</>} />}
+                />
+              )}
+              <Lastfaktoren werte={v} onChange={set} std={std} />
             </>
           )}
           {v.art === 'passfeder' && (
@@ -400,14 +423,24 @@ function VerbindungKarte(props: {
                 standard={std('NL', v.NL)}
                 hint={<Hilfe was="Anzahl der Spitzenmomente (Anfahren, Blockieren) über die Lebensdauer." woher="Schätzung, z. B. Anläufe pro Tag mal Betriebstage; ohne Kenntnis 10⁸ (sichere Seite)." wofuer={<>Lastspitzenfaktor f<sub>L</sub>: ab 10⁸ gilt 1, seltene Spitzen erlauben bis 1,5.</>} />}
               />
-              {(ausEntwurf ? e.eingabe?.MtmaxRueck : v.wechselnd) ? (
-                <NumberField
-                  label={<>Lastrichtungswechsel N<sub>W</sub></>}
-                  value={v.NW}
-                  min={0}
-                  onChange={(NW) => set({ NW })}
-                  hint={<Hilfe was="Anzahl der Richtungswechsel des Moments über die Lebensdauer." woher="Bei einer Kurbel zwei Wechsel je Umdrehung, also 2·60·n·Lh." wofuer={<>Lastrichtungswechselfaktor f<sub>W</sub> = 2·N<sub>W</sub><sup>−0,1</sup> ≤ 1 (DIN 6892).</>} />}
-                />
+              {(ausEntwurf ? e.eingabe?.MtmaxRueck : v.zeit === 'wechselnd') ? (
+                <>
+                  <HerkunftWahl
+                    label={<>Herkunft Lastrichtungswechsel N<sub>W</sub></>}
+                    value={v.NWQuelle}
+                    aus="grunddaten"
+                    eigen="eigen"
+                    modul="Grunddaten"
+                    detail="2·60·n·Lh"
+                    was={<>Anzahl der Richtungswechsel des Moments über die Lebensdauer; bei einer Kurbel zwei je Umdrehung. Lastrichtungswechselfaktor f<sub>W</sub> = 2·N<sub>W</sub><sup>−0,1</sup> ≤ 1 (DIN 6892).</>}
+                    onChange={(NWQuelle) => set(NWQuelle === 'eigen' ? { NWQuelle, NW: lastwechsel(p, v) ?? v.NW } : { NWQuelle })}
+                  />
+                  {v.NWQuelle === 'eigen' ? (
+                    <NumberField label={<>Lastrichtungswechsel N<sub>W</sub></>} value={v.NW} min={0} onChange={(NW) => set({ NW })} />
+                  ) : (
+                    <Uebernommen label={<>Lastrichtungswechsel N<sub>W</sub></>} wert={lastwechsel(p, v) !== undefined ? fmtN(lastwechsel(p, v)!) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />
+                  )}
+                </>
               ) : null}
             </>
           )}
@@ -423,12 +456,11 @@ function VerbindungKarte(props: {
             />
           )}
         </div>
-        {!ausEntwurf && v.art === 'passfeder' && <Checkbox label="Drehmoment wechselt die Richtung (Reversierbetrieb)" checked={v.wechselnd} onChange={(wechselnd) => set({ wechselnd })} />}
 
         <Kopf ende />
         <VStd.Provider value={std}>
           {v.art === 'passfeder' && <PassfederTeil v={v} e={e} set={set} />}
-          {v.art === 'pressverband' && <PressverbandTeil v={v} d={d} e={e} set={set} />}
+          {v.art === 'pressverband' && <PressverbandTeil p={p} v={v} el={el} d={d} e={e} set={set} />}
           {v.art === 'profil' && <ProfilTeil v={v} d={d} dFrei={!el} e={e} set={set} />}
         </VStd.Provider>
         {e.ok !== undefined && <Kopf id="diagramm" titel="Auslastung über der Länge" />}
@@ -514,19 +546,6 @@ const TEMP_TABELLE: Wertetabelle = {
   spalten: [{ label: 'ϑ', sub: '°C' }],
   zeilen: FUEGETEMPERATUREN.map((t) => ({ label: t.text, werte: [t.t] })),
 };
-const RZ_TABELLE: Wertetabelle = {
-  titel: 'Gemittelte Rautiefe Rz',
-  quelle: 'DIN 7190-1, Tabelle 1 (Vergleich Ra – Rz); übliche Werte für Passflächen',
-  ecke: 'Bearbeitung',
-  spalten: [{ label: 'Rz', sub: 'µm' }],
-  zeilen: [
-    { label: 'fein geschliffen (Ra 0,4)', werte: [[1.6, 2.5]] },
-    { label: 'geschliffen (Ra 0,8)', werte: [[3.15, 4]] },
-    { label: 'fein gedreht, gerieben (Ra 1,6)', werte: [[6.3, 10]] },
-    { label: 'Ra 3,15 bis 6,3', werte: [[10, 20]] },
-  ],
-  hinweis: 'Ra 3,15 entspricht etwa Rz 10, Ra 6,3 etwa Rz 20, Ra 12,5 etwa Rz 31,5 (Tabelle 1).',
-};
 
 /** gebräuchliche Toleranzfelder der Welle für Übermaßpassungen */
 const PRESSFELDER = ['n6', 'p6', 'r5', 'r6', 's5', 's6', 's7', 't6', 'u6', 'u7', 'u8', 'v6', 'x6', 'x7', 'x8', 'y6', 'z6', 'z7', 'z8', 'za7', 'za8', 'zb8', 'zc8'];
@@ -580,8 +599,9 @@ function UebermassVorschlag(props: { x: PressverbandEingabe; d: number; aktiv?: 
   );
 }
 
-function PressverbandTeil({ v, d, e, set }: { v: Verbindung; d: number; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
+function PressverbandTeil({ p, v, el, d, e, set }: { p: Welle; v: Verbindung; el?: WnvElement; d: number; e: VerbindungsErgebnis; set: (patch: Partial<Verbindung>) => void }) {
   const pv = v.pv;
+  const ws = wellenseite(p, v, el);
   const std = useContext(VStd);
   const setP = (patch: Partial<PvDaten>) => set({ pv: { ...pv, ...patch } });
   const felder = PRESSFELDER.filter((f) => {
@@ -624,8 +644,17 @@ function PressverbandTeil({ v, d, e, set }: { v: Verbindung; d: number; e: Verbi
           </>
         )}
         <NumberField label={<>Rautiefe Nabe R<sub>zA</sub></>} unit="µm" value={pv.RzA} min={0} onChange={(RzA) => setP({ RzA })} tabelle={RZ_TABELLE} standard={std('pv.RzA', pv.RzA)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
-        <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
-        <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} optional unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
+        {ws.aus ? (
+          <>
+            <Uebernommen label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" wert={fmt(ws.RzI)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+            <Uebernommen label={<>Wellenbohrung D<sub>iI</sub></>} unit="mm" wert={fmt(ws.DiI)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={<Hilfe was="Größte Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
+          </>
+        ) : (
+          <>
+            <NumberField label={<>Rautiefe Welle R<sub>zI</sub></>} unit="µm" value={pv.RzI} min={0} onChange={(RzI) => setP({ RzI })} tabelle={RZ_TABELLE} standard={std('pv.RzI', pv.RzI)} hint={<Hilfe woher="Zeichnung (oft als Ra: Rz ≈ 4 bis 7·Ra) oder Tabelle nach Bearbeitung." wofuer="Glättung beim Fügen mindert das wirksame Übermaß." />} />
+            <NumberField label={<>Wellenbohrung D<sub>iI</sub></>} optional unit="mm" value={pv.DiI} min={0} onChange={(DiI) => setP({ DiI })} hint={<Hilfe was="Bohrung der Welle im Bereich der Fuge; 0 bei Vollwelle." />} />
+          </>
+        )}
       </div>
 
       {x && <UebermassVorschlag x={x} d={d} aktiv={pv.passung === 'iso' ? `H${pv.bohrungGrad}/${pv.wellenfeld}` : undefined} onWahl={(bohrungGrad, wellenfeld) => setP({ passung: 'iso', bohrungGrad, wellenfeld })} />}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielBasis, berechne, betriebFehler, betriebTeil4, ermuedung, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, neuerEntwurf, neueWelle, wirksam } from './model';
+import { beispielBasis, berechne, betriebFehler, betriebTeil4, ermuedung, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, rechenEingabe, neuerEntwurf, neueWelle, wirksam } from './model';
 import { kerbstellen, type Abschnitt } from '../core';
 
 /** Welle mit unvollständig gespeicherten Feldern */
@@ -86,21 +86,26 @@ describe('Lasten aus dem Entwurf', () => {
     },
   };
 
-  it('liest Mb, Mt und F an der Stelle x ab und multipliziert mit KA', () => {
+  it('liest die Nennwerte Mb, Mt und F an der Stelle x ab und gibt KA mit', () => {
     const r = entwurfsLasten(p, 50);
     if ('fehler' in r) throw new Error(r.fehler);
     expect(r.lasten.Mb.verlauf).toBe('umlaufend');
-    expect(r.lasten.Mb.wert).toBeCloseTo(1.5 * 25, 6);
+    expect(r.lasten.Mb.wert).toBeCloseTo(25, 6);
     expect(r.lasten.Mt).toMatchObject({ verlauf: 'schwellend' });
-    expect(r.lasten.Mt.wert).toBeCloseTo(150, 6); // schwellend: Höchstwert 1,5 · 100
+    expect(r.lasten.Mt.wert).toBeCloseTo(100, 6); // schwellend: Höchstwert 100
+    expect(r.KA).toBe(1.5);
     expect(r.lasten.F.verlauf).toBe('keine');
     expect(r.stossfaktor).toBe(2);
   });
 
   it('nutzt die Entwurfslasten nur bei gewählter Herkunft und meldet fehlendes x', () => {
     const q = { ...p.querschnitte[0], lastQuelle: 'entwurf' as const, x: 50 };
-    expect(wirksam(p, q).lasten.Mb.wert).toBeCloseTo(37.5, 6);
+    expect(wirksam(p, q).lasten.Mb.wert).toBeCloseTo(25, 6);
+    expect(wirksam(p, q).KA).toBe(1.5);
+    // gerechnet wird mit KA · Nennwert
+    expect(rechenEingabe(p, q).loads.Mb.a).toBeCloseTo(37.5, 6);
     expect(wirksam(p, { ...q, lastQuelle: 'eigen' }).lasten.Mb.wert).toBe(250);
+    expect(rechenEingabe(p, { ...q, lastQuelle: 'eigen', KA: 1.2 }).loads.Mb.a).toBeCloseTo(300, 6);
     expect(lastFehler(p, { ...q, x: undefined })).toMatch(/Lage x/);
     // ohne Entwurf gelten die eigenen Werte
     expect(wirksam({ ...p, entwurf: undefined }, q).lasten.Mb.wert).toBe(250);

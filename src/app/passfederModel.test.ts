@@ -77,7 +77,10 @@ describe('Modul Verbindungen', () => {
     const e = rechneVerbindung(p, { ...v, Mtnenn: 200, KA: 1.25, stossfaktor: 2 });
     expect(e.eingabe!.Mtmax).toBeCloseTo(500, 9);
     expect(e.eingabe!.MtmaxRueck).toBe(0);
-    const w = rechneVerbindung(p, { ...v, Mtnenn: 200, wechselnd: true });
+    // Lastrichtungswechsel aus den Grunddaten: ohne Drehzahl ein Hinweis, sonst 2·60·n·Lh
+    expect(rechneVerbindung({ ...p, drehzahl: undefined }, { ...v, Mtnenn: 200, zeit: 'wechselnd' }).fehler).toMatch(/Drehzahl/);
+    expect(rechneVerbindung({ ...p, drehzahl: 100, Lh: 1000 }, { ...v, Mtnenn: 200, zeit: 'wechselnd' }).eingabe!.NW).toBe(2 * 60 * 100 * 1000);
+    const w = rechneVerbindung(p, { ...v, Mtnenn: 200, zeit: 'wechselnd', NWQuelle: 'eigen' });
     expect(w.eingabe!.MtmaxRueck).toBeCloseTo(200, 9);
     expect(w.r!.methodeC.zulaessig).toBe(false);
   });

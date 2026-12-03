@@ -62,3 +62,17 @@ describe('Modul Lager', () => {
     expect(lagerInGestaltung(q).patch).toBeUndefined();
   });
 });
+
+describe('Lagersitz ohne Entwurf', () => {
+  const ab = (id: string, art: 'lagersitz' | 'zylinder', lagerstelle?: 'A' | 'B') => ({ id, art, name: id, d: 40, l: 20, elemente: [], uebergang: { kind: 'absatz' as const, r: 1 }, lagerstelle });
+  const welle = (abschnitte: ReturnType<typeof ab>[]): Welle => ({ ...beispielBasis(), entwurf: undefined, gestaltung: { abschnitte } });
+  it('nimmt den ersten Lagersitz als A und den letzten als B, ausdrückliche Zuordnung geht vor', () => {
+    const p = welle([ab('s1', 'lagersitz'), ab('z', 'zylinder'), ab('s2', 'lagersitz')]);
+    expect(lagersitz(p, 'A')?.id).toBe('s1');
+    expect(lagersitz(p, 'B')?.id).toBe('s2');
+    const q = welle([ab('s1', 'lagersitz', 'B'), ab('z', 'zylinder'), ab('s2', 'lagersitz')]);
+    expect(lagersitz(q, 'B')?.id).toBe('s1');
+    expect(lagersitz(q, 'A')?.id).toBe('s2');
+    expect(lagersitz(welle([ab('s1', 'lagersitz')]), 'A')).toBeUndefined();
+  });
+});

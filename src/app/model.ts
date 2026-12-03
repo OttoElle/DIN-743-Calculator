@@ -5,6 +5,8 @@ import {
   balken,
   berechneQuerschnitt,
   K1,
+  innendurchmesserBei,
+  kontur,
   mindestdurchmesser,
   vergleichsmoment,
   wechselfestigkeiten,
@@ -67,7 +69,10 @@ export interface Querschnitt {
   d: number;
   notch: Notch;
   oberflaeche: Oberflaeche;
+  /** Nennlasten (ohne K_A) */
   lasten: { F: LastEingabe; Mb: LastEingabe; Mt: LastEingabe };
+  /** Anwendungsfaktor K_A: gerechnet wird mit K_A · Nennlast */
+  KA: number;
   /** Faktor für Maximalbelastung (Anfahr-/Stoßfaktor), Maximalwert = Faktor · (|Mittelwert| + Amplitude) */
   stossfaktor: number;
   lastfall: LoadCase;
@@ -273,7 +278,7 @@ export function alpha0An(e: Entwurf, l: EntwurfLoesung, x: number): number {
 /** zulässige Biegespannung für den Richtdurchmesser: σbW(deff) / SD */
 export function sigmaZulEntwurf(p: Welle, e: Entwurf): { sigmaBW: number; sigmaZul: number } {
   const w = werkstoff(p);
-  const sigmaBW = wechselfestigkeiten(w).b * K1(p.deff, w.group, 'B');
+  const sigmaBW = wechselfestigkeiten(w).b * K1(deffWirksam(p), w.group, 'B');
   return { sigmaBW, sigmaZul: sigmaBW / e.SD };
 }
 
@@ -396,8 +401,8 @@ export interface Welle {
   lastkollektiv?: KollektivAnteil[];
   /** Einstellungen des Nachweises (Mindestsicherheit, Ermüdung nach Teil 1 oder Teil 4) */
   nachweis: NachweisEinstellungen;
-  /** deff aus der Gestaltung (größter Durchmesser) oder eigene Eingabe */
-  deffQuelle?: 'gestaltung' | 'eigen';
+  /** deff aus der Gestaltung (größter Durchmesser, Vorgabe sobald es eine Gestaltung gibt) oder eigene Eingabe */
+  deffQuelle: 'gestaltung' | 'eigen';
   querschnitte: Querschnitt[];
   geaendert: string;
   /** noch nicht geänderte Standardwerte der Grunddaten (Pfad → vorbelegter Wert), siehe standard.ts */
@@ -437,6 +442,7 @@ export function neuerQuerschnitt(nr: number, d = 40): Querschnitt {
       Mb: { verlauf: 'umlaufend', wert: 0, mittel: 0, amplitude: 0 },
       Mt: { verlauf: 'statisch', wert: 0, mittel: 0, amplitude: 0 },
     },
+    KA: 1,
     stossfaktor: 1,
     lastfall: 2,
     lastQuelle: 'eigen',
@@ -456,6 +462,7 @@ export function neueWelle(name = 'Neue Welle'): Welle {
     di: 0,
     KV: 1,
     hardLayer: false,
+    deffQuelle: 'gestaltung',
     Lh: 10000,
     nachweis: neueNachweisEinstellungen(),
     querschnitte: [],
@@ -523,8 +530,23 @@ export function rauheitFuer(abschnitte: Abschnitt[], k: Kerbstelle): number {
   if (i < 0) return 6.3;
   const a = abschnitte[i];
   const n = abschnitte[i + 1];
-  const massgebend = k.id === `${a.id}:uebergang` && n && n.d < a.d ? n : a;
-  return RZ_ART[massgebend.art];
+  return rauheitAbschnitt(k.id === `${a.id}:uebergang` && n && n.d < a.d ? n : a);
+}
+
+/** Rautiefe eines Abschnitts: Zeichnungsangabe, sonst übliche Rauheit nach Art */
+export const rauheitAbschnitt = (a: Abschnitt) => a.Rz ?? RZ_ART[a.art];
+
+/** wirksamer Wärmebehandlungsdurchmesser: größter Durchmesser der Gestaltung oder eigene Eingabe */
+export function deffWirksam(p: Welle): number {
+  return p.deffQuelle !== 'eigen' && p.gestaltung?.abschnitte.length ? deffAusGestaltung(p.gestaltung) : p.deff;
+}
+
+/** Innendurchmesser an der Stelle x: aus den Bohrungen der Gestaltung, ohne Gestaltung aus den Grunddaten */
+export function innendurchmesser(p: Welle, x?: number): number {
+  const g = p.gestaltung;
+  if (!g?.abschnitte.length) return p.di;
+  if (x === undefined) return 0;
+  return innendurchmesserBei(g.bohrungen, kontur(g.abschnitte).reduce((s, k) => Math.max(s, k.x1), 0), x);
 }
 
 /** Kontur der Beispielwelle (Ritzelwelle, Lager bei 60 und 260 mm) */
@@ -595,11 +617,11 @@ export function werkstoff(p: Welle): Material {
 
 // ---------- Lasten aus dem Entwurf ----------
 
-/** Lasten eines Querschnitts an der Stelle x aus dem Entwurf (KA-fach), sofern möglich */
+/** Nennlasten eines Querschnitts an der Stelle x aus dem Entwurf (ohne K_A) mit den Faktoren des Entwurfs, sofern möglich */
 export function entwurfsLasten(
   p: Welle,
   x: number | undefined,
-): { lasten: Querschnitt['lasten']; stossfaktor: number; schnitt: Schnittgroessen } | { fehler: string } {
+): { lasten: Querschnitt['lasten']; KA: number; stossfaktor: number; schnitt: Schnittgroessen } | { fehler: string } {
   const e = p.entwurf;
   if (!e) return { fehler: 'Für diese Welle ist kein Entwurf angelegt.' };
   if (x === undefined || !Number.isFinite(x)) return { fehler: 'Für Lasten aus dem Entwurf fehlt die Lage x des Querschnitts (Schritt „Geometrie und Kerbe“).' };
@@ -608,11 +630,10 @@ export function entwurfsLasten(
   const s = ergebnis.spitze.amStelle(x);
   const m = ergebnis.mittel.amStelle(x);
   const a = ergebnis.ampl.amStelle(x);
-  const KA = e.KA;
   // Mittelwert und Amplitude in eine Lasteingabe übersetzen (alle Anteile phasengleich)
   const last = (mittel: number, amplitude: number): LastEingabe => {
-    const mw = KA * mittel;
-    const am = KA * Math.abs(amplitude);
+    const mw = mittel;
+    const am = Math.abs(amplitude);
     const eps = 1e-9 * Math.max(1, Math.abs(mw), am);
     if (Math.abs(mw) < eps && am < eps) return { verlauf: 'keine', wert: 0, mittel: 0, amplitude: 0 };
     if (am < eps) return { verlauf: 'statisch', wert: mw, mittel: 0, amplitude: 0 };
@@ -625,12 +646,13 @@ export function entwurfsLasten(
   const Mb: LastEingabe = e.umlaufend
     ? MbMax < 1e-9
       ? { verlauf: 'keine', wert: 0, mittel: 0, amplitude: 0 }
-      : { verlauf: 'umlaufend', wert: KA * MbMax, mittel: 0, amplitude: 0 }
+      : { verlauf: 'umlaufend', wert: MbMax, mittel: 0, amplitude: 0 }
     : last(m.Mb, Math.hypot(a.Mby, a.Mbz));
   // Torsion: Vorzeichen so, dass der Mittelwert positiv ist
   const sT = Math.sign(m.T) || 1;
   return {
     lasten: { Mb, Mt: last(sT * m.T, a.T), F: last(m.N, a.N) },
+    KA: e.KA,
     stossfaktor: e.stossfaktor,
     schnitt: s,
   };
@@ -646,11 +668,11 @@ export function verknuepfteKerbstelle(p: Welle, q: Querschnitt): Kerbstelle | un
 export function wirksam(p: Welle, q: Querschnitt): Querschnitt {
   let r = q;
   const k = verknuepfteKerbstelle(p, q);
-  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x, ...(q.eigenerName ? {} : { name: k.name }) };
+  if (k) r = { ...r, d: k.d, di: k.di, notch: k.notch, x: k.x, oberflaeche: { Rz: rauheitFuer(p.gestaltung!.abschnitte, k) }, ...(q.eigenerName ? {} : { name: k.name }) };
   if (r.lastQuelle !== 'entwurf') return r;
   const l = entwurfsLasten(p, r.x);
   if ('fehler' in l) return r;
-  return { ...r, lasten: l.lasten, stossfaktor: l.stossfaktor };
+  return { ...r, lasten: l.lasten, KA: l.KA, stossfaktor: l.stossfaktor };
 }
 
 /**
@@ -725,14 +747,16 @@ export function geoFehler(p: Welle, q: Querschnitt): string | undefined {
 export function rechenEingabe(p: Welle, qEingabe: Querschnitt): CrossSectionInput {
   const q = wirksam(p, qEingabe);
   const comp = (l: LastEingabe) => {
-    const { m, a } = mittelAmplitude(l);
+    const n = mittelAmplitude(l);
+    const m = q.KA * n.m;
+    const a = q.KA * n.a;
     return { m, a, max: q.stossfaktor * (Math.abs(m) + a) * (m < 0 ? -1 : 1) };
   };
   const Mt = p.art === 'achse' ? { m: 0, a: 0, max: 0 } : comp(q.lasten.Mt);
   return {
     d: q.d,
-    di: q.di ?? p.di,
-    deff: p.deff,
+    di: q.di ?? innendurchmesser(p, q.x),
+    deff: deffWirksam(p),
     notch: q.notch,
     material: werkstoff(p),
     surface: { Rz: q.oberflaeche.Rz, KV: p.KV, hardLayer: p.hardLayer, sigmaBRand: p.sigmaBRand },
@@ -795,8 +819,8 @@ export function pruefeEingaben(p: Welle, q: Querschnitt): string | undefined {
   const w = werkstoff(p);
   if (!(w.sigmaB > 0 && w.sigmaS > 0)) return 'Werkstoffkennwerte fehlen.';
   if (!(q.d > 0)) return 'Der Durchmesser d muss größer als 0 sein.';
-  if ((q.di ?? p.di) >= q.d) return 'Der Innendurchmesser muss kleiner als d sein.';
-  if (!(p.deff > 0)) return 'deff muss größer als 0 sein.';
+  if ((q.di ?? innendurchmesser(p, q.x)) >= q.d) return 'Der Innendurchmesser muss kleiner als d sein.';
+  if (!(deffWirksam(p) > 0)) return 'deff muss größer als 0 sein.';
   const n = q.notch;
   if ('D' in n && !(n.D > q.d)) return 'Der große Durchmesser D muss größer als d sein.';
   if ('r' in n && !(n.r > 0)) return 'Der Radius r muss größer als 0 sein.';
@@ -829,7 +853,7 @@ const LAST_STD: Record<EntwurfLast['art'], string[]> = {
 export const Q_GEO_STD = ['d', 'notch.kind', 'notch.D', 'notch.r', 'notch.m', 'notch.dL', 'notch.anzahl', 'notch.profil', 'notch.umlaufend',
   ...['alpha', 'G', 'beta'].flatMap((g) => ['zd', 'b', 't'].map((l) => `notch.${g}.${l}`))];
 export const Q_OFL_STD = ['oberflaeche.Rz'];
-export const Q_LAST_STD = ['lasten.Mb.verlauf', 'lasten.Mb.wert', 'lasten.Mt.verlauf', 'lasten.Mt.wert', 'lasten.F.verlauf', 'lasten.F.wert', 'stossfaktor'];
+export const Q_LAST_STD = ['lasten.Mb.verlauf', 'lasten.Mb.wert', 'lasten.Mt.verlauf', 'lasten.Mt.wert', 'lasten.F.verlauf', 'lasten.F.wert', 'KA', 'stossfaktor'];
 
 /** Einträge für die Standardwerte des Entwurfs (ohne Lasten; die werden beim Hinzufügen eingetragen) */
 export function entwurfStandard(e: Entwurf): Standardwerte {

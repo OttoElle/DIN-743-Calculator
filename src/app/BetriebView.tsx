@@ -15,26 +15,14 @@ import {
 } from '../core';
 import { AchsTitel, FARBEN } from './Chart';
 import { DerivedBar, type Derived } from './Derived';
-import { fmt } from './format';
+import { fmt, fmtN } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { betriebFehler, betriebTeil4, kollektivFehler, KOLLEKTIV_VORGABE, lastspiele, type KollektivAnteil, type NachweisEinstellungen, type Welle } from './model';
 import { href } from './navigation';
 import { istAusdruck, merkeTerm, rechne } from './rechnen';
-import { NochEinzugeben, NumberField, SelectField, StandardTag, Uebernommen } from './ui';
+import { HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardTag, Uebernommen } from './ui';
 import { markierer, type StandardMarke } from './standard';
-
-const HOCH = '⁰¹²³⁴⁵⁶⁷⁸⁹';
-
-/** große Zahlen als a·10ⁿ (z. B. 6,31·10⁵), kleine normal */
-export function fmtN(n: number | undefined): string {
-  if (n === undefined || !Number.isFinite(n)) return fmt(n);
-  if (Math.abs(n) < 1e4) return fmt(n, 0);
-  const e = Math.floor(Math.log10(Math.abs(n)));
-  const m = n / 10 ** e;
-  const hoch = String(e).split('').map((c) => HOCH[Number(c)]).join('');
-  return `${Math.abs(m - 1) < 1e-9 ? '' : `${fmt(m, 3)}·`}10${hoch}`;
-}
 
 export const NACHWEISART: Record<Nachweisart, string> = {
   dauer: 'Dauerfestigkeit (DIN 743-1)',
@@ -127,15 +115,15 @@ export function NachweisEinstellungenAbschnitt({ p, set }: { p: Welle; set: (pat
       {e.ermuedung === 'teil4' && (
         <>
           <div className="grid three">
-            <SelectField
-              label={<>Lastspielzahl N<sub>L</sub></>}
+            <HerkunftWahl
+              label={<>Herkunft Lastspielzahl N<sub>L</sub></>}
               value={e.NLQuelle}
-              options={[
-                { value: 'grunddaten', label: 'aus den Grunddaten (60·n·Lh)' },
-                { value: 'eigen', label: 'eigene Eingabe' },
-              ]}
-              onChange={(NLQuelle) => setE({ NLQuelle })}
-              hint={<Hilfe was="Zahl der Lastwechsel über die Lebensdauer; bei Umlaufbiegung einer je Umdrehung." woher="Aus Drehzahl und Lebensdauer der Grunddaten oder aus der Aufgabenstellung." wofuer={<>Erhöht die ertragbare Amplitude, solange N<sub>L</sub> unter N<sub>D</sub> liegt; beim Kollektiv die Summe aller Stufen.</>} />}
+              aus="grunddaten"
+              eigen="eigen"
+              modul="Grunddaten"
+              detail="60·n·Lh"
+              was={<>Zahl der Lastwechsel über die Lebensdauer, bei Umlaufbiegung einer je Umdrehung; beim Kollektiv die Summe aller Stufen. Erhöht die ertragbare Amplitude, solange N<sub>L</sub> unter N<sub>D</sub> liegt.</>}
+              onChange={(NLQuelle) => setE(NLQuelle === 'eigen' ? { NLQuelle, NL: N ?? e.NL } : { NLQuelle })}
             />
             {e.NLQuelle === 'grunddaten' ? (
               <Uebernommen label={<>N<sub>L</sub> = 60·n·L<sub>h</sub></>} wert={N !== undefined ? fmtN(N) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} />

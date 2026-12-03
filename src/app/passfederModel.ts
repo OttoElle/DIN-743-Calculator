@@ -31,7 +31,7 @@ import {
   type PassfederForm,
   type PassfederWerkstoffGruppe,
 } from '../core';
-import { dStrichFunktion, loeseEntwurf, uid, werkstoff, type EntwurfLast, type Gestaltung, type Welle } from './model';
+import { dStrichFunktion, innendurchmesser, lastspiele, loeseEntwurf, rauheitAbschnitt, uid, werkstoff, type EntwurfLast, type Gestaltung, type Welle, type Zeitverlauf } from './model';
 import { eintraege, type Standardwerte } from './standard';
 
 export interface PfWerkstoffEingabe {
@@ -105,6 +105,8 @@ export interface Verbindung {
   art: VerbindungsArt;
   /** Last des Entwurfs, an der die Nabe sitzt (Lage und Drehmoment) */
   lastId?: string;
+  /** Abschnitt der Gestaltung, in den die Verbindung übernommen wird (ohne Last; mit Last gilt deren Lage) */
+  abschnittId?: string;
   /** verknüpftes Passfeder-Element der Gestaltung (Kennung des Elements); dann gelten dessen Maße */
   elementId?: string;
   /** Maße der Verbindung; bei Verknüpfung mit der Gestaltung deren letzter Stand */
@@ -125,9 +127,12 @@ export interface Verbindung {
   KA: number;
   /** Faktor Spitzenmoment / (KA · Nennmoment) bei eigener Eingabe */
   stossfaktor: number;
-  wechselnd: boolean;
+  /** zeitlicher Verlauf des Moments bei eigener Eingabe; „wechselnd“ heißt Lastrichtungswechsel */
+  zeit: Zeitverlauf;
   /** minimales Reibschlussmoment einer Übermaßpassung in Nm */
   MtRmin: number;
+  /** Lastrichtungswechsel: aus den Grunddaten (zwei je Umdrehung, 2·60·n·Lh) oder eigene Eingabe */
+  NWQuelle: 'grunddaten' | 'eigen';
   NW: number;
   NL: number;
   /** Wellenwerkstoff aus den Grunddaten; nur fS wird hier gewählt */
@@ -207,8 +212,9 @@ export function neueVerbindung(p: Welle, el?: WnvElement, last?: EntwurfLast, ar
     Mtnenn: 0,
     KA: 1,
     stossfaktor: 1,
-    wechselnd: false,
+    zeit: 'statisch',
     MtRmin: 0,
+    NWQuelle: 'grunddaten',
     NW: 1e7,
     NL: 1e8,
     fSWelle: 1.3,
@@ -360,7 +366,7 @@ interface Moment {
 }
 
 function momentVon(p: Welle, v: Verbindung, el?: WnvElement): Moment | { fehler: string; momentQuelle?: string } {
-  let m: Moment = { Mtnenn: v.Mtnenn, KA: v.KA, stoss: v.stossfaktor, wechselnd: v.wechselnd };
+  let m: Moment = { Mtnenn: v.Mtnenn, KA: v.KA, stoss: v.stossfaktor, wechselnd: v.zeit === 'wechselnd' };
   if (v.lastQuelle === 'entwurf' && (el || v.lastId)) {
     const em = entwurfsMoment(p, el, v.lastId);
     if (!em) return { fehler: v.lastId && !momentLasten(p).some((l) => l.id === v.lastId) ? 'Die Last im Entwurf gibt es nicht mehr.' : 'Der Entwurf ist unvollständig.' };
@@ -368,6 +374,13 @@ function momentVon(p: Welle, v: Verbindung, el?: WnvElement): Moment | { fehler:
   }
   if (!(m.Mtnenn > 0)) return { fehler: 'Das Drehmoment fehlt.', momentQuelle: m.momentQuelle };
   return m;
+}
+
+/** Zahl der Lastrichtungswechsel über die Lebensdauer */
+export function lastwechsel(p: Welle, v: Verbindung): number | undefined {
+  if (v.NWQuelle === 'eigen') return v.NW;
+  const n = lastspiele(p);
+  return n === undefined ? undefined : 2 * n;
 }
 
 /** Rechnet eine Verbindung */
@@ -398,6 +411,8 @@ function rechnePassfeder(p: Welle, v: Verbindung, el: WnvElement | undefined, mo
     fH: stuetzfaktoren(teil, x.gruppe)?.fH ?? 1,
   });
   const Mtmax = mo.stoss * KA * Mtnenn;
+  const NW = lastwechsel(p, v);
+  if (mo.wechselnd && NW === undefined) return { fehler: 'Für die Lastrichtungswechsel N_W fehlen Drehzahl und Lebensdauer in den Grunddaten.', momentQuelle };
   const eingabe: PassfederEingabe = {
     d,
     b: m.b,
@@ -417,7 +432,7 @@ function rechnePassfeder(p: Welle, v: Verbindung, el: WnvElement | undefined, mo
     Mtmax,
     MtmaxRueck: mo.wechselnd ? Mtmax : 0,
     MtRmin: v.MtRmin,
-    NW: v.NW,
+    NW: NW ?? v.NW,
     NL: v.NL,
     welle: { name: w.name, R: w.sigmaS, sproede: false, fS: v.fSWelle, fH: fHW },
     nabe: pf(v.nabe, 'nabe'),
@@ -439,10 +454,24 @@ export function pvUebermass(pv: PvDaten, d: number): { Ug: number; Uk: number; t
   return { ...passung(b, w), text: `H${pv.bohrungGrad}/${pv.wellenfeld}` };
 }
 
+/**
+ * Wellenseite einer Verbindung, die mit einem Element der Gestaltung verknüpft ist: Rautiefe des Abschnitts und größte
+ * Bohrung im Bereich der Fuge. Ohne Verknüpfung gelten die eigenen Eingaben.
+ */
+export function wellenseite(p: Welle, v: Verbindung, el: WnvElement | undefined): { RzI: number; DiI: number; aus: boolean } {
+  const g = p.gestaltung;
+  const a = el && g?.abschnitte.find((x) => x.elemente.some((e) => e.id === el.id));
+  if (!el || !g || !a) return { RzI: v.pv.RzI, DiI: v.pv.DiI, aus: false };
+  let DiI = 0;
+  for (let i = 0; i <= 10; i++) DiI = Math.max(DiI, innendurchmesser(p, el.x0 + ((el.x1 - el.x0) * i) / 10));
+  return { RzI: rauheitAbschnitt(a), DiI, aus: true };
+}
+
 function rechnePressverband(p: Welle, v: Verbindung, el: WnvElement | undefined, mo: Moment): VerbindungsErgebnis {
   const d = el?.d ?? v.d;
   const l = el?.l ?? v.l;
-  const pv = v.pv;
+  const ws = wellenseite(p, v, el);
+  const pv = { ...v.pv, RzI: ws.RzI, DiI: ws.DiI };
   const { momentQuelle } = mo;
   const U = pvUebermass(pv, d);
   if (!U) return { fehler: `Die Passung H${pv.bohrungGrad}/${pv.wellenfeld} gibt es für d = ${d} mm nicht (ISO 286-1, bis 500 mm).`, momentQuelle };
@@ -585,9 +614,12 @@ export function inGestaltung(p: Welle, v: Verbindung): { patch?: Partial<Welle>;
   const el = v.elementId ? wnvElemente(p).find((e) => e.id === v.elementId && e.kind === kind) : undefined;
   let a: Abschnitt | undefined;
   if (el) a = g.abschnitte.find((x) => x.elemente.some((e) => e.id === el.id));
-  else {
+  else if (v.abschnittId) {
+    a = g.abschnitte.find((x) => x.id === v.abschnittId);
+    if (!a) return { fehler: 'Den gewählten Abschnitt gibt es in der Gestaltung nicht mehr.' };
+  } else {
     const last = momentLasten(p).find((l) => l.id === v.lastId);
-    if (!last) return { fehler: 'Die Verbindung hat keine Lage. Sie wird an einer Last des Entwurfs angelegt.' };
+    if (!last) return { fehler: 'Für die Übernahme einen Abschnitt der Gestaltung wählen.' };
     a = abschnittBei(g, last.x);
     if (!a) return { fehler: `An der Stelle x = ${last.x} mm hat die Gestaltung keinen Abschnitt.` };
   }

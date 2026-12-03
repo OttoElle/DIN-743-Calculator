@@ -14,7 +14,9 @@ export function LastverlaufDiagramme({ p, q }: { p: Welle; q: Querschnitt }) {
     <div className="chart-grid">
       {arten.map((k) => {
         const l = w.lasten[k];
-        const { m, a } = mittelAmplitude(l);
+        const n = mittelAmplitude(l);
+        const m = w.KA * n.m;
+        const a = w.KA * n.a;
         const einheit = k === 'F' ? 'N' : 'Nm';
         const name = k === 'Mb' ? 'Biegemoment Mb' : k === 'Mt' ? 'Torsionsmoment Mt' : 'Längskraft F';
         const verlauf = VERLAEUFE.find((v) => v.v === l.verlauf)?.label ?? l.verlauf;
@@ -31,7 +33,7 @@ export function LastverlaufDiagramme({ p, q }: { p: Welle; q: Querschnitt }) {
         return (
           <LineChart
             key={k}
-            title={`${name}: ${verlauf}${l.verlauf === 'umlaufend' ? ' (an einem Punkt der Oberfläche)' : ''}`}
+            title={`${name}: ${verlauf}${w.KA !== 1 ? `, mit KA = ${fmt(w.KA)}` : ''}${l.verlauf === 'umlaufend' ? ' (an einem Punkt der Oberfläche)' : ''}`}
             xLabel={l.verlauf === 'umlaufend' ? 'Drehwinkel in °' : 'Zeit, eine Periode in °'}
             yLabel={`${k} in ${einheit}`}
             x={[0, 360]}

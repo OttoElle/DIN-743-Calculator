@@ -23,8 +23,8 @@ import { Icon } from './Icons';
 import { betriebsviskositaet, lagerErgebnis, lagerInGestaltung, lagersitz, lagerVorauswahl, lastzustaende, type Lagerauslegung, type LagerstellenErgebnis } from './lagerModel';
 import type { Welle } from './model';
 import { markierer } from './standard';
-import { KA_TABELLE } from './tabellen';
-import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, Uebernommen, type Wertetabelle } from './ui';
+import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
+import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, Uebernommen, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { ANORDNUNG_BILD, LAGER_BILD, LAGER_GRUPPE } from './Bilder';
 import { LebensdauerDiagramm } from './ergebnisDiagramme';
@@ -197,17 +197,9 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             hint={<Hilfe was="Fest-/Loslagerung: ein Lager nimmt die ganze Axialkraft. Angestellt (O oder X): zwei Schrägkugel- oder Kegelrollenlager stützen sich gegenseitig." woher="Lagerungskonzept der Konstruktion." wofuer="Aufteilung der Axialkraft und innere Axialkräfte; in O-Anordnung stützt A gegen +x, in X-Anordnung B." />}
           />
           {p.entwurf && (
-            <SelectField
-              label="Lagerkräfte"
-              value={l.lastQuelle}
-              options={[
-                { value: 'entwurf', label: 'aus dem Entwurf' },
-                { value: 'eigen', label: 'eigene Eingabe' },
-              ]}
-              onChange={(lastQuelle) => setL({ lastQuelle })}
-              hint={<Hilfe wofuer="Aus dem Entwurf: Lagerkräfte und Faktoren werden übernommen und folgen Änderungen dort." />}
-            />
+            <HerkunftWahl label="Herkunft Lagerkräfte" value={l.lastQuelle} aus="entwurf" eigen="eigen" modul="Entwurf" onChange={(lastQuelle) => setL({ lastQuelle })} />
           )}
+          {ausEntwurf && l.anordnung === 'festlos' && <Uebernommen label="Festlager" wert={`Lager ${festlager}`} quelle="Entwurf" href={href(p.id, 'entwurf')} />}
           {!ausEntwurf && l.anordnung === 'festlos' && (
             <SelectField
               label="Festlager"
@@ -220,15 +212,16 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
             />
           )}
           <Uebernommen label="Drehzahl n" unit="1/min" wert={p.drehzahl ? fmt(p.drehzahl) : undefined} quelle="Grunddaten" href={href(p.id, 'grunddaten')} hint={<Hilfe wofuer="Umrechnung der Lebensdauer in Stunden." />} />
+          {ausEntwurf && <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf!} />}
         </div>
         {ausEntwurf ? (
-          <ul className="notes">
-            <li className="info">
-              Aus dem Entwurf: Festlager {festlager}, K<sub>A</sub> = {fmt(p.entwurf!.KA)}, Faktor Maximalbelastung {fmt(p.entwurf!.stossfaktor)}
-              {lz.zustaende.length > 1 ? `; veränderliche Lasten, über eine Periode mit ${lz.zustaende.length} Stützstellen gemittelt` : ''}.
-              {lz.fehler && <> {lz.fehler}</>}
-            </li>
-          </ul>
+          (lz.zustaende.length > 1 || lz.fehler) && (
+            <ul className="notes">
+              <li className={lz.fehler ? 'warn' : 'info'}>
+                {lz.fehler ?? `Veränderliche Lasten aus dem Entwurf, über eine Periode mit ${lz.zustaende.length} Stützstellen gemittelt.`}
+              </li>
+            </ul>
+          )
         ) : (
           <div className="grid three">
             <NumberField label={<>Radialkraft F<sub>rA</sub></>} unit="N" value={l.eigen.FrA} min={0} onChange={(FrA) => setL({ eigen: { ...l.eigen, FrA } })} />
@@ -240,15 +233,7 @@ export function LagerSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>) 
               onChange={(Ka) => setL({ eigen: { ...l.eigen, Ka } })}
               hint={<Hilfe was="Summe der äußeren Axialkräfte auf die Welle, positiv in +x-Richtung (von A nach B)." woher="Zum Beispiel Axialkraft aus Schrägverzahnung." />}
             />
-            <NumberField label={<>Anwendungsfaktor K<sub>A</sub></>} value={l.KA} min={1} onChange={(KA) => setL({ KA })} tabelle={KA_TABELLE} standard={std('KA', l.KA)} hint={<Hilfe woher="Aufgabenstellung oder Tabelle (Knopf TABELLE)." wofuer={<>Äquivalente Lagerkraft = K<sub>A</sub>·Nennkraft.</>} />} />
-            <NumberField
-              label="Faktor für Maximalbelastung"
-              value={l.stossfaktor}
-              min={1}
-              onChange={(stossfaktor) => setL({ stossfaktor })}
-              standard={std('stossfaktor', l.stossfaktor)}
-              hint={<Hilfe was={<>Seltene Höchstlast geteilt durch die K<sub>A</sub>-fache Last.</>} woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." wofuer="Statische Tragsicherheit." />}
-            />
+            <Lastfaktoren werte={l} onChange={setL} std={std} />
           </div>
         )}
 

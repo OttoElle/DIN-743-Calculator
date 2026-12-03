@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { fmt } from './format';
 import { istAusdruck, merkeTerm, rechne, termFuer } from './rechnen';
-import { InfoButton, useInfo } from './help';
+import { Hilfe, InfoButton, useInfo } from './help';
 import { geaenderteStandardKeys, offeneStandardKeys, ohne, zuruecksetzen, type StandardMarke, type Standardwerte } from './standard';
 
 /** Kennzeichnung eines noch nicht geprüften Standardwerts; ein Klick übernimmt den Wert bewusst */
@@ -125,6 +125,25 @@ export function Uebernommen(props: { label: ReactNode; wert?: ReactNode; unit?: 
         </span>
       )}
     </Field>
+  );
+}
+
+/**
+ * Baustein „Herkunft“: Ein Wert kommt aus einem anderen Modul und folgt dessen Änderungen, oder er wird selbst eingegeben.
+ * Gleicher Text in allen Modulen; beim Wechsel auf „eigene Eingabe“ übernimmt der Aufrufer den zuletzt übernommenen Wert.
+ */
+export function HerkunftWahl<T extends string>(props: { label: ReactNode; value: T; aus: T; eigen: T; modul: string; detail?: string; onChange: (v: T) => void; was?: ReactNode }) {
+  return (
+    <SelectField
+      label={props.label}
+      value={props.value}
+      options={[
+        { value: props.aus, label: `aus ${props.modul}${props.detail ? ` (${props.detail})` : ''}` },
+        { value: props.eigen, label: 'eigene Eingabe' },
+      ]}
+      onChange={props.onChange}
+      hint={<Hilfe was={props.was} wofuer={<>Aus {props.modul}: Der Wert wird übernommen und folgt Änderungen dort. Eigene Eingabe: von Hand, ausgehend vom zuletzt übernommenen Wert.</>} />}
+    />
   );
 }
 

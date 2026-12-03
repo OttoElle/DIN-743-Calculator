@@ -8,10 +8,13 @@ import { KERB_BILD } from './Bilder';
 import { fmt } from './format';
 import { BEANSPRUCHUNG, KERBEN, VERLAEUFE, standardKerbe } from './labels';
 import { belastungItems, DerivedBar, geometrieItems, oberflaecheItems } from './Derived';
-import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, rauheitFuer, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
+import { Q_GEO_STD, Q_LAST_STD, Q_OFL_STD, berechne, deffWirksam, entwurfsLasten, geoFehler, gestaltungKerbstellen, verknuepfteKerbstelle, mittelAmplitude, pruefeEingaben, werkstoff, wirksam, type LastEingabe, type Welle, type Querschnitt } from './model';
 import { ResultView } from './ResultView';
 import { LastverlaufDiagramme } from './Lastverlauf';
-import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag } from './ui';
+import { Checkbox, HerkunftWahl, NochEinzugeben, NumberField, SelectField, StandardLeiste, StandardTag, Uebernommen } from './ui';
+import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
+import { RZ_TABELLE } from './tabellen';
+import { href } from './navigation';
 import { eintraege, gleich, istStandard, lies, markierer, ohne, type StandardMarke } from './standard';
 
 export const SCHRITTE = ['Geometrie und Kerbe', 'Oberfläche', 'Belastung', 'Ergebnis'] as const;
@@ -45,7 +48,7 @@ function offeneStandardFelder(p: Welle, q: Querschnitt): string[][] {
   return [
     geoEigen ? Q_GEO_STD.filter(offen) : [],
     Q_OFL_STD.filter(offen),
-    [...(lastEigen ? Q_LAST_STD.filter((k) => k === 'stossfaktor' || sichtbar(k)) : []), 'lastfall'].filter(offen),
+    [...(lastEigen ? Q_LAST_STD.filter((k) => k === 'stossfaktor' || k === 'KA' || sichtbar(k)) : []), 'lastfall'].filter(offen),
     [],
   ];
 }
@@ -171,7 +174,7 @@ type Std = (key: string, wert: unknown) => StandardMarke;
 
 function festigkeiten(p: Welle) {
   const w = werkstoff(p);
-  return { sigmaBd: K1(p.deff, w.group, 'B') * w.sigmaB, sigmaSd: K1(p.deff, w.group, 'S') * w.sigmaS };
+  return { sigmaBd: K1(deffWirksam(p), w.group, 'B') * w.sigmaB, sigmaSd: K1(deffWirksam(p), w.group, 'S') * w.sigmaS };
 }
 
 function GeometrieSchritt({ p, q, qw, set, std }: { p: Welle; q: Querschnitt; qw: Querschnitt; set: SetQ; std: Std }) {
@@ -184,21 +187,21 @@ function GeometrieSchritt({ p, q, qw, set, std }: { p: Welle; q: Querschnitt; qw
   };
   return (
     <>
-      <SelectField
-        label="Herkunft von Durchmesser und Kerbe"
+      <HerkunftWahl
+        label="Herkunft Geometrie"
         value={q.geoQuelle}
-        options={[
-          { value: 'gestaltung', label: 'aus der Gestaltung (Kerbstelle wählen)' },
-          { value: 'eigen', label: 'eigene Werte' },
-        ]}
+        aus="gestaltung"
+        eigen="eigen"
+        modul="Gestaltung"
+        detail="Kerbstelle wählen"
+        was="Durchmesser, Bohrung, Kerbform, Lage x und Rauheit."
         onChange={(geoQuelle) =>
           set(
             geoQuelle === 'eigen'
-              ? { geoQuelle, d: qw.d, notch: qw.notch, x: qw.x, standard: ohne(q.standard, Q_GEO_STD) }
+              ? { geoQuelle, d: qw.d, di: qw.di, notch: qw.notch, x: qw.x, oberflaeche: qw.oberflaeche, standard: ohne(q.standard, [...Q_GEO_STD, ...Q_OFL_STD]) }
               : { geoQuelle, kerbstelle: q.kerbstelle && ks.some((k) => k.id === q.kerbstelle) ? q.kerbstelle : naechste() },
           )
         }
-        hint="Aus der Gestaltung: Durchmesser, Kerbform und Lage x kommen aus der gewählten Kerbstelle und ändern sich mit, wenn du die Gestaltung änderst. Eigene Werte: Eingabe von Hand, ausgehend von den zuletzt übernommenen Werten."
       />
       {q.geoQuelle === 'gestaltung' ? <GeometrieAusGestaltung p={p} q={q} qw={qw} set={set} /> : <GeometrieEigen p={p} q={q} set={set} std={std} />}
     </>
@@ -371,44 +374,22 @@ function EigeneWerte({ q, set, std }: { q: Querschnitt; set: SetQ; std: Std }) {
   return null;
 }
 
-const RZ_TYPISCH = [
-  { label: 'geschliffen', Rz: 3.2 },
-  { label: 'feingedreht', Rz: 6.3 },
-  { label: 'geschlichtet', Rz: 16 },
-  { label: 'gedreht', Rz: 25 },
-  { label: 'Walzhaut', Rz: 200 },
-];
-
 function OberflaecheSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: SetQ; std: Std }) {
   const exp = ['passfeder', 'pressverband', 'keilwelle'].includes(q.notch.kind);
-  // Vorschlag aus der Art des Abschnitts, wenn der Querschnitt mit einer Kerbstelle der Gestaltung verknüpft ist
-  const k = q.geoQuelle === 'gestaltung' && q.kerbstelle ? gestaltungKerbstellen(p).find((x) => x.id === q.kerbstelle) : undefined;
-  const ab = p.gestaltung?.abschnitte ?? [];
-  const vorschlag = k ? rauheitFuer(ab, k) : undefined;
+  // mit einer Kerbstelle der Gestaltung verknüpft: Rauheit des Abschnitts (Zeichnungsangabe oder nach Art)
+  const k = verknuepfteKerbstelle(p, q);
+  const Rz = wirksam(p, q).oberflaeche.Rz;
+  const hilfe = <Hilfe was="Gemittelte Rautiefe der Oberfläche im Kerbgrund." woher="Zeichnung. Steht dort Ra, gilt etwa Rz ≈ 4 bis 7·Ra (z. B. Ra 0,8 → Rz 4 bis 6,3). Ohne Angabe die Tabelle nach Bearbeitung." wofuer={<>Rauheitsfaktor K<sub>F</sub> senkt die Dauerfestigkeit.</>} />;
   return (
     <>
       <h3>Oberflächenrauheit im Kerbgrund</h3>
       <div className="grid">
-        <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} hint={<Hilfe was="Gemittelte Rautiefe der Oberfläche im Kerbgrund." woher="Zeichnung. Steht dort Ra, gilt etwa Rz ≈ 4 bis 7·Ra (z. B. Ra 0,8 → Rz 4 bis 6,3). Ohne Angabe die Knöpfe nach Bearbeitung." wofuer={<>Rauheitsfaktor K<sub>F</sub> senkt die Dauerfestigkeit.</>} />} />
+        {k ? (
+          <Uebernommen label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" wert={fmt(Rz)} quelle="Gestaltung" href={href(p.id, 'gestaltung')} hint={hilfe} />
+        ) : (
+          <NumberField label={<>gemittelte Rautiefe R<sub>z</sub></>} unit="µm" value={q.oberflaeche.Rz} min={0} onChange={(Rz) => set({ oberflaeche: { Rz } })} tabelle={RZ_TABELLE} standard={std('oberflaeche.Rz', q.oberflaeche.Rz)} hint={hilfe} />
+        )}
       </div>
-      <div className="chips">
-        {RZ_TYPISCH.map((t) => (
-          <button key={t.label} className={q.oberflaeche.Rz === t.Rz ? 'chip active' : 'chip'} onClick={() => set({ oberflaeche: { Rz: t.Rz } })}>
-            {t.label} ({fmt(t.Rz)} µm)
-          </button>
-        ))}
-      </div>
-      {vorschlag !== undefined && (
-        <p className="hint">
-          Vorschlag aus der Art des Abschnitts: R<sub>z</sub> = {fmt(vorschlag)} µm
-          {q.oberflaeche.Rz !== vorschlag && (
-            <>
-              {' '}
-              <button className="link" onClick={() => set({ oberflaeche: { Rz: vorschlag } })}>übernehmen</button>
-            </>
-          )}
-        </p>
-      )}
       {exp && <p className="hint">Für diese Kerbform ist die Rauheit bereits in den Kerbwirkungszahlen enthalten (K<sub>F</sub> = 1, DIN 743-2, Abschnitt 7).</p>}
       <Explain title="Warum die Rauheit zählt">
         Raue Oberflächen wirken wie viele kleine Kerben und senken die Dauerfestigkeit. Der Einfluss wächst mit der Festigkeit des
@@ -416,7 +397,7 @@ function OberflaecheSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set:
       </Explain>
       {!exp && (
         <Collapsible summary="Diagramm zum Rauheitsfaktor">
-          <RauheitDiagramm Rz={q.oberflaeche.Rz} sigmaBd={festigkeiten(p).sigmaBd} />
+          <RauheitDiagramm Rz={Rz} sigmaBd={festigkeiten(p).sigmaBd} />
         </Collapsible>
       )}
       <Abgeleitet p={p} q={q} build={oberflaecheItems} />
@@ -439,7 +420,7 @@ function SchnittgroessenZeile(props: { titel: string; einheit: string; last: Las
             <NumberField label="Amplitude" unit={props.einheit} value={l.amplitude} min={0} onChange={(amplitude) => props.onChange({ ...l, amplitude })} hint={<Hilfe was="Halbe Schwingbreite um den Mittelwert." />} />
           </>
         ) : l.verlauf !== 'keine' ? (
-          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} standard={props.std('wert', l.wert)} hint={<Hilfe was="Schnittgröße an dieser Stelle der Welle, schon mit K_A." woher="Biegemoment- und Torsionsverlauf, z. B. aus dem Entwurf oder einer eigenen Rechnung." />} />
+          <NumberField label={l.verlauf === 'umlaufend' ? 'Moment' : 'Größtwert'} unit={props.einheit} value={l.wert} onChange={(wert) => props.onChange({ ...l, wert })} standard={props.std('wert', l.wert)} hint={<Hilfe was="Nennwert der Schnittgröße an dieser Stelle der Welle, ohne K_A." woher="Biegemoment- und Torsionsverlauf, z. B. aus dem Entwurf oder einer eigenen Rechnung." />} />
         ) : null}
       </div>
       {l.verlauf !== 'keine' && (
@@ -463,18 +444,18 @@ function BelastungSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: S
         Wechselbelastung.
       </Explain>
       {p.entwurf && (
-        <SelectField
-          label="Herkunft der Lasten"
+        <HerkunftWahl
+          label="Herkunft Lasten"
           value={q.lastQuelle}
-          options={[
-            { value: 'entwurf', label: 'aus dem Entwurf an der Stelle x' },
-            { value: 'eigen', label: 'eigene Werte' },
-          ]}
+          aus="entwurf"
+          eigen="eigen"
+          modul="Entwurf"
+          detail="an x"
+          was="Mb, Mt und F an der Lage x des Querschnitts."
           onChange={(lastQuelle) =>
             // beim Wechsel auf eigene Werte die aktuellen Entwurfswerte als Startwerte übernehmen
-            set(lastQuelle === 'eigen' ? { lastQuelle, lasten: wirksam(p, q).lasten, stossfaktor: wirksam(p, q).stossfaktor, standard: ohne(q.standard, Q_LAST_STD) } : { lastQuelle })
+            set(lastQuelle === 'eigen' ? { lastQuelle, lasten: wirksam(p, q).lasten, KA: wirksam(p, q).KA, stossfaktor: wirksam(p, q).stossfaktor, standard: ohne(q.standard, Q_LAST_STD) } : { lastQuelle })
           }
-          hint="Aus dem Entwurf: Mb, Mt und F werden an der Lage x des Querschnitts abgelesen, mit KA multipliziert und ändern sich mit, wenn du den Entwurf änderst. Eigene Werte: Eingabe von Hand, ausgehend von den zuletzt übernommenen Werten."
         />
       )}
       {!p.entwurf && q.lastQuelle === 'entwurf' && (
@@ -498,16 +479,9 @@ function BelastungSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: S
         <LastverlaufDiagramme p={p} q={q} />
       </Collapsible>
 
-      <h3>Maximalbelastung und Beanspruchungsfall</h3>
+      <h3>Lastfaktoren und Beanspruchungsfall</h3>
       <div className="grid">
-        {!(p.entwurf && q.lastQuelle === 'entwurf') && <NumberField
-          label="Faktor für Maximalbelastung"
-          value={q.stossfaktor}
-          min={1}
-          onChange={(stossfaktor) => set({ stossfaktor })}
-          standard={std('stossfaktor', q.stossfaktor)}
-          hint={<Hilfe was="Seltene Höchstlast: Maximalwert = Faktor · (|Mittelwert| + Amplitude)." woher="Aufgabenstellung; beim Elektromotor etwa Anlauf- zu Nennmoment (oft 2 bis 3)." wofuer="Nachweis gegen bleibende Verformung." />}
-        />}
+        {p.entwurf && q.lastQuelle === 'entwurf' ? <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf} /> : <Lastfaktoren werte={q} onChange={set} std={std} />}
         <SelectField
           label="Beanspruchungsfall"
           value={q.lastfall}
@@ -528,7 +502,6 @@ function BelastungSchritt({ p, q, set, std }: { p: Welle; q: Querschnitt; set: S
 function EntwurfsLastenAnzeige({ p, q }: { p: Welle; q: Querschnitt }) {
   const r = entwurfsLasten(p, q.x);
   if ('fehler' in r) return <NochEinzugeben meldungen={[r.fehler]} />;
-  const e = p.entwurf!;
   const zeile = (titel: string, l: LastEingabe, einheit: string) => {
     const v = VERLAEUFE.find((x) => x.v === l.verlauf)?.label ?? l.verlauf;
     return (
@@ -542,7 +515,7 @@ function EntwurfsLastenAnzeige({ p, q }: { p: Welle; q: Querschnitt }) {
   return (
     <div className="source-box">
       <div>
-        Aus dem Entwurf an x = {fmt(q.x)} mm, Nennwerte mal K<sub>A</sub> = {fmt(e.KA)}
+        Nennwerte aus dem Entwurf an x = {fmt(q.x)} mm
         {' '}(M<sub>b</sub> = {fmt(r.schnitt.Mb, 1)} Nm, T = {fmt(Math.abs(r.schnitt.T), 1)} Nm, N = {fmt(r.schnitt.N, 0)} N):
       </div>
       <table>
@@ -550,11 +523,6 @@ function EntwurfsLastenAnzeige({ p, q }: { p: Welle; q: Querschnitt }) {
           {zeile('Biegemoment Mb', r.lasten.Mb, 'Nm')}
           {p.art === 'welle' && zeile('Torsionsmoment Mt', r.lasten.Mt, 'Nm')}
           {zeile('Längskraft F', r.lasten.F, 'N')}
-          <tr>
-            <td>Faktor Maximalbelastung</td>
-            <td className="num">{fmt(r.stossfaktor)}</td>
-            <td />
-          </tr>
         </tbody>
       </table>
       <p className="hint">Liegt x genau an einer Last, gilt der ungünstigere Wert links oder rechts davon.</p>

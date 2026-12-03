@@ -4,13 +4,14 @@
  */
 import { useState, type ReactNode } from 'react';
 import { kontur } from '../core';
-import { entwurfKennwerte, istDynamisch, lagerMax, ZEIT_LABEL } from './EntwurfView';
+import { entwurfKennwerte, istDynamisch, lagerMax } from './EntwurfView';
 import { fmt, fmtS } from './format';
 import { gestaltungAnlegen, gestaltungLoeschen } from './GestaltungView';
 import { Icon, type IconName } from './Icons';
-import { kerbLabel } from './labels';
+import { kerbLabel, ZEIT_LABEL } from './labels';
 import {
   berechne,
+  deffWirksam,
   ermuedung,
   exportiere,
   gestaltungKerbstellen,
@@ -70,7 +71,7 @@ function modulMeta(p: Welle, m: Modul): ReactNode {
     const w = werkstoff(p);
     return (
       <>
-        {w.name} · d<sub>eff</sub> {fmt(p.deff)} mm{p.di > 0 && <> · d<sub>i</sub> {fmt(p.di)} mm</>}{p.drehzahl ? <> · n {fmt(p.drehzahl)} 1/min</> : null}
+        {w.name} · d<sub>eff</sub> {fmt(deffWirksam(p))} mm{!p.gestaltung && p.di > 0 && <> · d<sub>i</sub> {fmt(p.di)} mm</>}{p.drehzahl ? <> · n {fmt(p.drehzahl)} 1/min</> : null}
       </>
     );
   }
@@ -162,7 +163,7 @@ function modulDetails(p: Welle, m: Modul): [ReactNode, ReactNode][] {
     return [
       ['Bauteil', <>{p.art === 'welle' ? 'Welle' : 'Achse'}{p.di > 0 && <>, hohl d<sub>i</sub> = {fmt(p.di)} mm</>}</>],
       ['Werkstoff', <>{w.name}, σ<sub>B</sub> {fmt(w.sigmaB)} / σ<sub>S</sub> {fmt(w.sigmaS)} N/mm²</>],
-      [<>d<sub>eff</sub></>, `${fmt(p.deff)} mm${p.deffQuelle === 'gestaltung' && p.gestaltung ? ' (aus Gestaltung)' : ''}`],
+      [<>d<sub>eff</sub></>, `${fmt(deffWirksam(p))} mm${p.deffQuelle === 'gestaltung' && p.gestaltung ? ' (aus Gestaltung)' : ''}`],
       ['Oberfläche', <>K<sub>V</sub> = {fmt(p.KV)}{p.hardLayer ? ', harte Randschicht' : ''}</>],
       ['Betrieb', <>{p.drehzahl ? `n = ${fmt(p.drehzahl)} 1/min, ` : 'Drehzahl fehlt, '}L<sub>h</sub> = {fmt(p.Lh, 0)} h{p.lastkollektiv ? `, Lastkollektiv mit ${p.lastkollektiv.length} Stufen` : ''}</>],
     ];

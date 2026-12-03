@@ -46,3 +46,20 @@ export const KV_TABELLE: Wertetabelle = {
     'Beim Anklicken wird der untere, sichere Wert des Bereichs übernommen. Ohne Verfestigung gilt KV = 1; bei Zug/Druck ungekerbter Wellen ist KV = 1.',
   quelle: 'DIN 743-2:2012-12, Tabelle 4 (Richtwerte, für d > 40 mm abnehmend).',
 };
+
+/** Gemittelte Rautiefe nach Bearbeitung; für Kerbgrund (DIN 743) und Passflächen (DIN 7190-1) */
+export const RZ_TABELLE: Wertetabelle = {
+  titel: 'Gemittelte Rautiefe Rz',
+  quelle: 'Übliche Werte nach Bearbeitung; Vergleich Ra – Rz nach DIN 7190-1, Tabelle 1',
+  ecke: 'Bearbeitung',
+  spalten: [{ label: 'Rz', sub: 'µm' }],
+  zeilen: [
+    { label: 'fein geschliffen (Ra 0,4)', werte: [[1.6, 2.5]] },
+    { label: 'geschliffen (Ra 0,8)', werte: [[3.2, 4]] },
+    { label: 'fein gedreht, gerieben (Ra 1,6)', werte: [[6.3, 10]] },
+    { label: 'geschlichtet (Ra 3,2)', werte: [16] },
+    { label: 'gedreht (Ra 6,3)', werte: [25] },
+    { label: 'Walzhaut, unbearbeitet', werte: [200] },
+  ],
+  hinweis: 'Steht auf der Zeichnung Ra, gilt etwa Rz ≈ 4 bis 7·Ra.',
+};
