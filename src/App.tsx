@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './app/Icons';
-import { Logo } from './app/Logo';
+import { DrehLogo, Logo } from './app/Logo';
 import { Explain } from './app/help';
 import { Geltungsbereich } from './app/Geltungsbereich';
 import { importiere, laden, neueWelle, pflegeStandard, speichern, type Welle } from './app/model';
@@ -73,10 +73,17 @@ export default function App() {
   return (
     <div className="layout">
       <header className={projekt ? 'topbar no-print' : 'topbar gross no-print'}>
-        <a className="brand" href="#/">
-          <Logo hoehe={projekt ? 28 : 50} />
-          <span className="brand-sub">{projekt ? 'Wellen und Achsen' : 'Entwurf, Gestaltung und Festigkeitsnachweis von Wellen und Achsen mit Lagern und Welle-Nabe-Verbindungen'}</span>
-        </a>
+        {projekt ? (
+          <a className="brand" href="#/">
+            <Logo hoehe={28} />
+            <span className="brand-sub">Wellen und Achsen</span>
+          </a>
+        ) : (
+          <div className="brand">
+            <DrehLogo hoehe={50} />
+            <span className="brand-sub">Entwurf, Gestaltung und Festigkeitsnachweis von Wellen und Achsen mit Lagern und Welle-Nabe-Verbindungen</span>
+          </div>
+        )}
         {projekt && <nav className="crumbs" aria-label="Pfad">
           <span>/</span>
           <a href="#/">Wellen</a>
@@ -138,27 +145,21 @@ export default function App() {
                 />
               </div>
               {fehler && <p className="error">{fehler}</p>}
-              <ol className="schritte" aria-label="So funktioniert es">
-                <li><span className="nr">1</span> Welle anlegen: Werkstoff und Sicherheit</li>
-                <li>
-                  <span className="nr">2</span> Module nach Bedarf anlegen
-                  <span className="icons" aria-hidden>
-                    {MODULE.filter((m) => m.optional).map((m) => <Icon key={m.key} name={m.icon} size={15} />)}
-                  </span>
-                </li>
-                <li><span className="nr">3</span> Querschnitte nachweisen, Bericht drucken</li>
-              </ol>
-              <Geltungsbereich />
             </section>
-            {wellen.length > 0 && (
+            {wellen.length > 0 ? (
               <>
                 <h2 className="liste-titel">Wellen</h2>
                 <WellenListe wellen={wellen} onChange={update} onDelete={(p) => setWellen((list) => list.filter((x) => x.id !== p.id))} />
-                <Explain title="Wo die Daten liegen">
-                  Wellen werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie als Datei sichern oder weitergeben.
-                </Explain>
               </>
+            ) : (
+              <Ablauf />
             )}
+            <div className="home-info">
+              <Geltungsbereich />
+              <Explain title="Wo die Daten liegen">
+                Wellen werden nur in diesem Browser gespeichert. Mit „Exportieren“ kannst du sie als Datei sichern oder weitergeben.
+              </Explain>
+            </div>
           </div>
         )}
       </main>
@@ -167,6 +168,31 @@ export default function App() {
         fachkundige Prüfung.
       </footer>
     </div>
+  );
+}
+
+/** Leerzustand der Startseite: der Ablauf in drei Schritten, solange noch keine Welle angelegt ist */
+function Ablauf() {
+  return (
+    <ol className="ablauf" aria-label="So funktioniert es">
+      <li>
+        <span className="nr">1</span>
+        <Icon name="welle" size={22} />
+        <span>Welle anlegen: Werkstoff und Sicherheit</span>
+      </li>
+      <li>
+        <span className="nr">2</span>
+        <span className="icons" aria-hidden>
+          {MODULE.filter((m) => m.optional).map((m) => <Icon key={m.key} name={m.icon} size={22} />)}
+        </span>
+        <span>Module nach Bedarf anlegen</span>
+      </li>
+      <li>
+        <span className="nr">3</span>
+        <span className="icons" aria-hidden><Icon name="nachweis" size={22} /><Icon name="report" size={22} /></span>
+        <span>Querschnitte nachweisen, Bericht drucken</span>
+      </li>
+    </ol>
   );
 }
 

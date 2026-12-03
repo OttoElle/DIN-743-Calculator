@@ -117,14 +117,17 @@ export function pruefstellen(p: Welle): Pruefstelle[] {
 }
 
 /** Zusammenfassung mehrerer Prüfstellen: schlechtester Status und höchste Auslastung */
-export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: PruefStatus; anzahl: number; auslastung?: number } {
+export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: PruefStatus; anzahl: number; auslastung?: number; massgebend?: Pruefstelle } {
   const rang: PruefStatus[] = ['unvollstaendig', 'nicht', 'standard', 'erfuellt'];
   const st = rang.find((s) => liste.some((x) => x.status === s));
-  const werte = liste.filter((x) => x.auslastung !== undefined && Number.isFinite(x.auslastung)).map((x) => x.auslastung!);
+  const mitWert = liste.filter((x) => x.auslastung !== undefined && Number.isFinite(x.auslastung));
+  const werte = mitWert.map((x) => x.auslastung!);
+  const massgebend = mitWert.reduce<Pruefstelle | undefined>((m, x) => (!m || x.auslastung! > m.auslastung! ? x : m), undefined);
   return {
     n: liste.length,
     status: st,
     anzahl: st ? liste.filter((x) => x.status === st).length : 0,
     auslastung: werte.length ? Math.max(...werte) : undefined,
+    massgebend,
   };
 }

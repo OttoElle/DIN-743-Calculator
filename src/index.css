@@ -664,3 +664,51 @@ div.hint { margin: 0.35rem 0 0; }
 /* Köpfe mit Status und Knopf: alles auf einer Mittellinie */
 .lager-kopf, .lager-kopf .actions { align-items: center; }
 .lager-kopf .actions > * { margin: 0; }
+
+/* Startseite: Wellenkarten */
+.wellen-karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 0.9rem; }
+.wellen-karte { position: relative; display: flex; flex-direction: column; gap: 0.55rem; margin: 0; padding: 0.85rem 0.95rem 0.6rem; transition: border-color 0.15s; }
+.wellen-karte:hover { border-color: var(--accent); }
+.wk-kopf { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 1.9rem; }
+.card .wk-kopf h3 { margin: 0; padding: 0; border: 0; font-size: 1rem; font-weight: 600; text-transform: none; letter-spacing: normal; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-kopf .umbenennen { flex: 1; } .wk-kopf .umbenennen input { width: 100%; }
+.wk-link { color: inherit; text-decoration: none; }
+/* die ganze Karte öffnet die Welle; Knöpfe liegen darüber */
+.wk-link::after { content: ''; position: absolute; inset: 0; }
+.wk-kopf .badge, .wk-aktionen, .wk-kopf .umbenennen { position: relative; z-index: 1; }
+.wk-meta { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-top: -0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk-skizze { height: 78px; display: grid; place-items: center; background: var(--bg); border-radius: 3px; padding: 0.3rem 0.5rem; }
+.wk-skizze svg { display: block; width: 100%; height: 100%; max-height: 70px; }
+.wk-skizze.leer { color: var(--border-strong); }
+.wk-skizze.leer svg { width: 40px; }
+.wk-auslastung { display: flex; align-items: center; gap: 0.7rem; }
+.wk-wert { font-family: var(--mono); font-size: 0.82rem; white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.auslastung-balken { flex: 1; height: 6px; border-radius: 3px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
+.auslastung-balken > span { display: block; height: 100%; border-radius: 3px; background: var(--muted); transition: width 0.3s; }
+.auslastung-balken.ok > span { background: var(--ok); }
+.auslastung-balken.zu-hoch > span { background: var(--fail); }
+.wk-fuss { display: flex; align-items: center; gap: 0.6rem; border-top: 1px solid var(--border); padding-top: 0.45rem; margin-top: 0.1rem; }
+.wk-module { display: inline-flex; gap: 0.35rem; }
+.wk-module .an { color: var(--accent); } .wk-module .aus { color: var(--border-strong); }
+.wk-module .icon { display: block; }
+.wk-datum { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); margin-left: auto; }
+.wk-aktionen { display: inline-flex; gap: 0.1rem; }
+.icon-btn { display: inline-grid; place-items: center; padding: 0.25rem; border: 1px solid transparent; background: transparent; color: var(--muted); }
+.icon-btn:hover { color: var(--accent); border-color: var(--border); background: var(--surface); }
+.icon-btn.danger { color: var(--muted); } .icon-btn.danger:hover { color: var(--fail); border-color: var(--border); }
+.icon-btn .icon { display: block; }
+.home-info { display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; margin-top: 1.4rem; }
+
+/* Startseite ohne Wellen: Ablauf in drei Schritten */
+.ablauf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 0.9rem; margin: 0.6rem 0 0; padding: 0; list-style: none; counter-reset: none; }
+.ablauf li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 1.3rem 1rem 1.1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); font-size: 0.9rem; text-align: center; }
+.ablauf li > .icon, .ablauf .icons { color: var(--accent); display: inline-flex; gap: 0.35rem; }
+.ablauf .nr { position: absolute; top: 0.5rem; left: 0.6rem; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+
+/* Easter Egg: das Logo dreht sich um seine Mittellinie, hinten steht die Version */
+.dreh-logo { display: block; padding: 0; border: 0; background: none; cursor: pointer; perspective: 600px; line-height: 0; }
+.dreh-logo:hover, .dreh-logo:active { background: none; }
+.dreh-innen { display: grid; transform-style: preserve-3d; transition: transform 0.9s cubic-bezier(0.3, 0.1, 0.2, 1); }
+.dreh-seite { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.dreh-seite.hinten { transform: rotateX(180deg); }
+@media (prefers-reduced-motion: reduce) { .dreh-innen { transition: none; } }

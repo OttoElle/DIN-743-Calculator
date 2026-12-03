@@ -478,6 +478,17 @@ export function Auslastung({ wert }: { wert?: number }) {
   return <span className={wert > 1 + 1e-9 ? 'auslastung zu-hoch' : 'auslastung'}>{fmt(100 * wert, 0)} %</span>;
 }
 
+/** Auslastung als Balken (Ampel): grün bis 100 %, rot darüber, grau ohne Nachweis; der Balken endet bei 100 % */
+export function AuslastungBalken({ wert, status }: { wert?: number; status?: PruefStatus }) {
+  const da = wert !== undefined && Number.isFinite(wert);
+  const klasse = !da || status === 'unvollstaendig' ? 'offen' : wert > 1 + 1e-9 ? 'zu-hoch' : 'ok';
+  return (
+    <span className={`auslastung-balken ${klasse}`} aria-hidden>
+      <span style={{ width: `${da ? Math.min(1, Math.max(0, wert)) * 100 : 0}%` }} />
+    </span>
+  );
+}
+
 /** Meldungen der Rechenkerne, die nur ein leeres Feld bedeuten („… fehlt.“, „… muss größer als 0 sein.“) → Feldname */
 export function fehlendesFeld(meldung: string): string | undefined {
   const m = /^(?:(.+?): )?(?:(?:Der|Die|Das) )?(.+?) (?:fehlt|fehlen|(?:muss|müssen) größer als 0 sein)\.$/.exec(meldung.trim());

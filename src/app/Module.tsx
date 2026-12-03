@@ -19,13 +19,13 @@ import {
   querschnittListe,
   type Welle,
 } from './model';
-import { Auslastung, StatusBadge } from './ui';
+import { Auslastung, AuslastungBalken, StatusBadge } from './ui';
 import { pruefstellen, zusammenfassung, type Pruefstelle } from './pruefstellen';
 import { BAUART_NAME } from '../core';
 import { lagerungAnlegen } from './lagerModel';
 import { ART_NAME, verbindungen, verbindungenAnlegen } from './passfederModel';
 import { verformungAnlegen, verformungsDaten } from './verformungModel';
-import { WellenUmriss } from './WellenUmriss';
+import { WellenSilhouette, WellenUmriss } from './WellenUmriss';
 import { href, type Modul } from './navigation';
 export { href, type Modul };
 
@@ -128,12 +128,6 @@ function modulPruefstellen(p: Welle, m: Modul): Pruefstelle[] {
 /** Status eines Moduls aus seinen Prüfstellen, auf allen Karten gleich */
 function ModulStatus({ p, m }: { p: Welle; m: Modul }) {
   const s = zusammenfassung(modulPruefstellen(p, m));
-  return <StatusBadge status={s.status} anzahl={s.anzahl} n={s.n} />;
-}
-
-/** Status aller Prüfstellen einer Welle */
-function GesamtStatus({ p }: { p: Welle }) {
-  const s = zusammenfassung(pruefstellen(p));
   return <StatusBadge status={s.status} anzahl={s.anzahl} n={s.n} />;
 }
 
@@ -355,81 +349,98 @@ export function ModulAktionen({ p, geaendert, onVerwerfen }: { p: Welle; geaende
   );
 }
 
-/** Welleübersicht: alle Wellen als aufklappbare Zeilen */
+/** Startseite: alle Wellen als Karten mit Skizze, maßgebender Auslastung und angelegten Modulen */
 export function WellenListe(props: {
   wellen: Welle[];
   onChange: (p: Welle) => void;
   onDelete: (p: Welle) => void;
 }) {
-  const [offen, setOffen] = useState<string>();
   const [umbenennen, setUmbenennen] = useState<string>();
   const sortiert = [...props.wellen].sort((a, b) => b.geaendert.localeCompare(a.geaendert));
   return (
-    <>
-      {sortiert.map((p) => {
-        const auf = offen === p.id;
-        return (
-          <section key={p.id} className={auf ? 'card fold open modul' : 'card fold modul'}>
-            <div className="fold-head-row">
-              {umbenennen === p.id ? (
-                <form
-                  className="fold-head umbenennen"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setUmbenennen(undefined);
-                  }}
-                >
-                  <span className="modul-icon"><Icon name="welle" size={18} /></span>
-                  <input autoFocus aria-label="Name" value={p.name} onChange={(e) => props.onChange({ ...p, name: e.target.value })} onBlur={() => setUmbenennen(undefined)} />
-                </form>
-              ) : (
-                <button className="fold-head" aria-expanded={auf} onClick={() => setOffen(auf ? undefined : p.id)}>
-                  <span className="chevron" aria-hidden>▸</span>
-                  <span className="modul-icon"><Icon name="welle" size={18} /></span>
-                  <span className="fold-title">{p.name || 'Unbenannt'}</span>
-                  <span className="fold-meta">
-                    {MODULE.filter((m) => angelegt(p, m.key)).map((m) => m.titel).join(' · ')} · geändert{' '}
-                    {new Date(p.geaendert).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
-                  </span>
-                </button>
-              )}
-              <div className="qs-status">
-                <GesamtStatus p={p} />
-                <a className="button primary" href={href(p.id)}>
-                  <Icon name="oeffnen" /> Öffnen
-                </a>
-              </div>
-            </div>
-            {auf && (
-              <div className="fold-body">
-                <dl className="overview">
-                  {MODULE.map((m) => (
-                    <div key={m.key}>
-                      <dt>
-                        <a href={angelegt(p, m.key) ? href(p.id, m.key) : href(p.id)} className="modul-link">
-                          <Icon name={m.icon} /> {m.titel}
-                        </a>
-                      </dt>
-                      <dd>{modulMeta(p, m.key)}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="fold-actions">
-                  <button onClick={() => setUmbenennen(p.id)}>
-                    <Icon name="edit" /> Umbenennen
-                  </button>
-                  <button onClick={() => exportiere(p)}>
-                    <Icon name="export" /> Exportieren
-                  </button>
-                  <button className="danger" onClick={() => window.confirm(`„${p.name}“ löschen?`) && props.onDelete(p)}>
-                    <Icon name="trash" /> Löschen
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-        );
-      })}
-    </>
+    <div className="wellen-karten">
+      {sortiert.map((p) => (
+        <WellenKarte key={p.id} p={p} umbenennen={umbenennen === p.id} setUmbenennen={(an) => setUmbenennen(an ? p.id : undefined)} onChange={props.onChange} onDelete={props.onDelete} />
+      ))}
+    </div>
+  );
+}
+
+function WellenKarte({ p, umbenennen, setUmbenennen, onChange, onDelete }: {
+  p: Welle;
+  umbenennen: boolean;
+  setUmbenennen: (an: boolean) => void;
+  onChange: (p: Welle) => void;
+  onDelete: (p: Welle) => void;
+}) {
+  const s = zusammenfassung(pruefstellen(p));
+  const m = s.massgebend;
+  const skizze = WellenSilhouette({ p, breite: 420, dickeMax: 64 });
+  const l = p.gestaltung?.abschnitte.reduce((x, a) => x + a.l, 0);
+  return (
+    <section className="card wellen-karte">
+      <div className="wk-kopf">
+        {umbenennen ? (
+          <form
+            className="umbenennen"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setUmbenennen(false);
+            }}
+          >
+            <input autoFocus aria-label="Name" value={p.name} onChange={(e) => onChange({ ...p, name: e.target.value })} onBlur={() => setUmbenennen(false)} />
+          </form>
+        ) : (
+          <h3>
+            <a className="wk-link" href={href(p.id)}>{p.name || 'Unbenannt'}</a>
+          </h3>
+        )}
+        <StatusBadge status={s.status} anzahl={s.anzahl} n={s.n} />
+      </div>
+      <div className="wk-meta">
+        {werkstoff(p).name}
+        {l ? <> · L {fmt(l, 0)} mm</> : null}
+        {p.drehzahl ? <> · n {fmt(p.drehzahl)} 1/min</> : null}
+      </div>
+      <div className={skizze ? 'wk-skizze' : 'wk-skizze leer'} title={skizze ? undefined : 'Noch keine Kontur (Gestaltung)'}>
+        {skizze ?? <Icon name="welle" size={40} />}
+      </div>
+      <div className="wk-auslastung" title={m ? `maßgebend: ${m.kennung}${m.name && m.name !== m.kennung ? ` ${m.name}` : ''}${m.kriterium ? `, ${m.kriterium}` : ''}` : undefined}>
+        <AuslastungBalken wert={s.auslastung} status={s.status} />
+        <span className="wk-wert">
+          {m ? (
+            <>
+              <Auslastung wert={s.auslastung} /> <span className="muted">{m.kennung}{m.name && m.name !== m.kennung ? ` ${m.name}` : ''}</span>
+            </>
+          ) : (
+            <span className="muted">kein Nachweis</span>
+          )}
+        </span>
+      </div>
+      <div className="wk-fuss">
+        <span className="wk-module">
+          {MODULE.filter((x) => x.optional).map((x) => {
+            const da = angelegt(p, x.key);
+            return (
+              <span key={x.key} className={da ? 'an' : 'aus'} title={`${x.titel}${da ? '' : ': nicht angelegt'}`}>
+                <Icon name={x.icon} size={15} />
+              </span>
+            );
+          })}
+        </span>
+        <span className="wk-datum" title="zuletzt geändert">{new Date(p.geaendert).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' })}</span>
+        <span className="wk-aktionen">
+          <button className="icon-btn" title="Umbenennen" aria-label="Umbenennen" onClick={() => setUmbenennen(true)}>
+            <Icon name="edit" size={15} />
+          </button>
+          <button className="icon-btn" title="Exportieren" aria-label="Exportieren" onClick={() => exportiere(p)}>
+            <Icon name="export" size={15} />
+          </button>
+          <button className="icon-btn danger" title="Löschen" aria-label="Löschen" onClick={() => window.confirm(`„${p.name}“ löschen?`) && onDelete(p)}>
+            <Icon name="trash" size={15} />
+          </button>
+        </span>
+      </div>
+    </section>
   );
 }

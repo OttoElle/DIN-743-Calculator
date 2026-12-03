@@ -24,7 +24,8 @@ describe('Prüfstellen', () => {
       { ...basis, kennung: 'K2', status: 'standard', auslastung: 0.8 },
       { ...basis, kennung: 'K3', status: 'standard', auslastung: 0.7 },
     ]);
-    expect(s).toEqual({ n: 3, status: 'standard', anzahl: 2, auslastung: 0.8 });
+    expect(s).toMatchObject({ n: 3, status: 'standard', anzahl: 2, auslastung: 0.8 });
+    expect(s.massgebend?.kennung).toBe('K2');
     expect(zusammenfassung([]).status).toBeUndefined();
   });
 });
