@@ -4,6 +4,9 @@
 import { Fragment, type ReactNode } from 'react';
 import { Icon } from './Icons';
 import { Checkbox } from './ui';
+import { pruefstellen, STATUS_TEXT, zusammenfassung } from './pruefstellen';
+import { modulTitel } from './Module';
+import { mitIndizes } from './ergebnis';
 import { MATERIAL_GROUP_LABELS, type Betrieb, type CrossSectionResult, type LoadType, type Woehlerparameter } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG, kerbLabel, ZEIT_LABEL } from './labels';
@@ -32,6 +35,22 @@ const SYM: Record<LoadType, { s: ReactNode }> = {
 };
 
 const n = (x: number | undefined, d = 3) => fmt(x, d);
+
+/** Normen und Literatur aus den angelegten Modulen */
+function normenListe(p: Welle): string[] {
+  const l = ['DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07 (Tragfähigkeitsberechnung von Wellen und Achsen)'];
+  if (betriebTeil4(p)) l.push('DIN 743-4:2012-12 (Zeitfestigkeit, Dauerfestigkeit, Schädigungsäquivalente Spannungsamplitude)');
+  if (p.entwurf) l.push('Roloff/Matek Maschinenelemente (überschlägige Wellenberechnung, Richtdurchmesser)');
+  if (p.lagerung) l.push('DIN ISO 281 (dynamische Tragzahl und nominelle Lebensdauer), DIN ISO 76 (statische Tragzahl)');
+  const arten = new Set((p.verbindungen ?? []).map((v) => v.art));
+  if (arten.has('passfeder')) l.push('DIN 6892 (Passfedern, Berechnung und Gestaltung), DIN 6885-1 (Passfedern, Maße)');
+  if (arten.has('pressverband')) l.push('DIN 7190-1 (Pressverbände), DIN EN ISO 286 (Passungen)');
+  if (arten.has('profil')) l.push('DIN 5480 (Zahnwellen), DIN ISO 14 (Keilwellen), Roloff/Matek (Flankenpressung)');
+  const g = p.gestaltung;
+  if (g?.abschnitte.some((a) => a.elemente.some((e) => e.kind === 'sicherungsring'))) l.push('DIN 471 (Sicherungsringe für Wellen)');
+  if (g?.abschnitte.some((a) => a.art === 'dichtung' && a.rwdr)) l.push('DIN 3760 (Radial-Wellendichtringe)');
+  return l;
+}
 
 /** Eine Zeile des Rechengangs: Größe = Formel = Ergebnis, Quelle */
 function Step({ sym, formel, wert, einheit, quelle }: { sym: ReactNode; formel?: ReactNode; wert: ReactNode; einheit?: string; quelle?: string }) {
@@ -310,20 +329,21 @@ function Querschnittsbericht({ p, q: qEingabe, nr }: { p: Welle; q: Querschnitt;
 
 export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p: Welle) => void }) {
   const w = werkstoff(p);
-  const ergebnisse = p.querschnitte.map((q) => ({ q, ...berechne(p, q) }));
-  const alleOk = ergebnisse.length > 0 && ergebnisse.every((e) => e.result && !e.fehler && e.result.ok);
+  const stellen = pruefstellen(p);
+  const gesamt = zusammenfassung(stellen);
   const datum = new Date().toLocaleDateString('de-DE');
   const aus = new Set(p.berichtAus ?? []);
   const mit = (k: string) => !aus.has(k);
   const umschalten = (k: string) => onChange({ ...p, berichtAus: aus.has(k) ? [...aus].filter((x) => x !== k) : [...aus, k] });
   const b4 = betriebTeil4(p);
+  // Reihenfolge wie in der App: Grunddaten, Gesamtübersicht, dann die Module
   const teile: { k: string; label: string; da: boolean }[] = [
-    { k: 'betrieb', label: 'Ermüdung (Teil 4)', da: !!b4 },
+    { k: 'uebersicht', label: 'Gesamtübersicht', da: true },
     { k: 'entwurf', label: 'Entwurf', da: !!p.entwurf },
-    { k: 'gestaltung', label: 'Gestaltung', da: !!p.gestaltung },
-    { k: 'uebersicht', label: 'Übersicht Nachweis', da: true },
     { k: 'lagerung', label: 'Lagerung', da: !!p.lagerung },
     { k: 'verbindungen', label: 'Welle-Nabe-Verbindungen', da: !!p.verbindungen?.length },
+    { k: 'gestaltung', label: 'Gestaltung', da: !!p.gestaltung },
+    { k: 'betrieb', label: 'Ermüdung (Teil 4)', da: !!b4 },
   ];
 
   return (
@@ -373,69 +393,83 @@ export function Report({ projekt: p, onChange }: { projekt: Welle; onChange: (p:
           </div>
         </header>
 
-        <h2 className="r-h2">Bauteil und Werkstoff</h2>
+        <h2 className="r-h2">Grunddaten</h2>
         <table className="r-kv">
           <tbody>
-            <tr><td>Bauteil</td><td>{p.art === 'welle' ? 'Welle' : 'Achse'}{p.di > 0 ? `, Hohlwelle d_i = ${n(p.di)} mm` : ''}</td></tr>
+            <tr><td>Bauteil</td><td>{p.art === 'welle' ? 'Welle' : 'Achse'}{!p.gestaltung && p.di > 0 ? `, Hohlwelle d_i = ${n(p.di)} mm` : ''}</td></tr>
             <tr><td>Werkstoff</td><td>{w.name} ({MATERIAL_GROUP_LABELS[w.group]}), σ<sub>B</sub>(d<sub>B</sub>) = {n(w.sigmaB)} N/mm², σ<sub>S</sub>(d<sub>B</sub>) = {n(w.sigmaS)} N/mm²</td></tr>
-            <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(deffWirksam(p))} mm</td></tr>
+            <tr><td>Wärmebehandlungsdurchmesser</td><td>d<sub>eff</sub> = {n(deffWirksam(p))} mm{p.gestaltung && p.deffQuelle === 'gestaltung' ? ' (größter Durchmesser der Gestaltung)' : ''}</td></tr>
             <tr><td>Oberflächenverfestigung</td><td>K<sub>V</sub> = {n(p.KV)}{p.hardLayer ? `, harte Randschicht${p.sigmaBRand ? `, σB,Rand = ${n(p.sigmaBRand)} N/mm²` : ''}` : ''}</td></tr>
             <tr><td>Betrieb</td><td>{p.drehzahl ? `n = ${n(p.drehzahl)} 1/min, ` : ''}geforderte Lebensdauer L<sub>h</sub> = {n(p.Lh, 0)} h{p.lastkollektiv ? `, Lastkollektiv mit ${p.lastkollektiv.length} Stufen` : ', gleichbleibende Belastung'}</td></tr>
+          </tbody>
+        </table>
+
+        {mit('uebersicht') && (
+          <>
+            <h2 className="r-h2">Gesamtübersicht</h2>
+            <table className="r-overview">
+              <thead>
+                <tr>
+                  <th>Modul</th>
+                  <th>Kennung</th>
+                  <th>Prüfstelle</th>
+                  <th>maßgebend</th>
+                  <th className="num">Auslastung</th>
+                  <th>Ergebnis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stellen.map((x) => (
+                  <tr key={`${x.modul}:${x.kennung}`}>
+                    <td>{modulTitel(x.modul)}</td>
+                    <td>{x.kennung}</td>
+                    <td>{x.name}</td>
+                    <td>{x.kriterium ? mitIndizes(x.kriterium) : (x.fehler ?? '–')}</td>
+                    <td className="num">{x.auslastung !== undefined && Number.isFinite(x.auslastung) ? `${fmt(100 * x.auslastung, 0)} %` : '–'}</td>
+                    <td>{STATUS_TEXT[x.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className={gesamt.status === 'erfuellt' || gesamt.status === 'standard' ? 'r-fazit ok' : 'r-fazit fail'}>
+              {!gesamt.n
+                ? 'Es sind noch keine Prüfstellen angelegt.'
+                : gesamt.status === 'erfuellt'
+                  ? `Alle ${gesamt.n} Prüfstellen erfüllen ihre Nachweise; höchste Auslastung ${fmt(100 * (gesamt.auslastung ?? 0), 0)} %.`
+                  : gesamt.status === 'standard'
+                    ? `Alle ${gesamt.n} Prüfstellen erfüllen ihre Nachweise (höchste Auslastung ${fmt(100 * (gesamt.auslastung ?? 0), 0)} %); ${gesamt.anzahl} davon mit noch ungeprüften Standardwerten.`
+                    : gesamt.status === 'nicht'
+                      ? `${gesamt.anzahl} von ${gesamt.n} Prüfstellen erfüllen ihren Nachweis nicht.`
+                      : `${gesamt.anzahl} von ${gesamt.n} Prüfstellen sind unvollständig.`}
+            </p>
+          </>
+        )}
+
+        {p.entwurf && mit('entwurf') && <EntwurfBericht p={p} />}
+        {p.lagerung && mit('lagerung') && <LagerBericht p={p} />}
+        {p.verbindungen && mit('verbindungen') && <VerbindungenBericht p={p} />}
+        {p.gestaltung && mit('gestaltung') && <GestaltungBericht p={p} />}
+
+        <h2 className="r-h2">Nachweis nach DIN 743</h2>
+        <table className="r-kv">
+          <tbody>
             <tr><td>Mindestsicherheit</td><td>S<sub>min</sub> = {fmtS(p.nachweis.Smin)}</td></tr>
             <tr><td>Ermüdung</td><td>{NACHWEISART[b4?.art ?? 'dauer']}</td></tr>
-            <tr><td>Grundlage</td><td>DIN 743-1:2012-12, DIN 743-2:2012-12, DIN 743-3:2024-07{b4 ? ', DIN 743-4:2012-12' : ''}</td></tr>
           </tbody>
         </table>
         {b4 && mit('betrieb') && <BetriebBericht b={b4} />}
-
-        {p.entwurf && mit('entwurf') && <EntwurfBericht p={p} />}
-        {p.gestaltung && mit('gestaltung') && <GestaltungBericht p={p} />}
-
-        {mit('uebersicht') && (<>
-        <h2 className="r-h2">Übersicht</h2>
-        <table className="r-overview">
-          <thead>
-            <tr>
-              <th>Nr.</th>
-              <th>Querschnitt</th>
-              <th>Kerbe</th>
-              <th className="num">d in mm</th>
-              <th className="num"><SymErm teil4={!!b4} /></th>
-              <th className="num">S<sub>F</sub></th>
-              <th>Ergebnis</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ergebnisse.map(({ q, result, fehler }, i) => (
-              <tr key={q.id}>
-                <td>{i + 1}</td>
-                <td>{q.name}</td>
-                <td>{kerbLabel(wirksam(p, q).notch.kind)}</td>
-                <td className="num">{n(wirksam(p, q).d)}</td>
-                <td className="num">{result && !fehler ? fmtS(ermuedung(result).S) : '–'}</td>
-                <td className="num">{result && !fehler ? fmtS(result.SF) : '–'}</td>
-                <td>{fehler ? 'unvollständig' : result?.ok ? 'erfüllt' : 'nicht erfüllt'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className={alleOk ? 'r-fazit ok' : 'r-fazit fail'}>
-          {ergebnisse.length === 0
-            ? 'Es sind noch keine Querschnitte angelegt.'
-            : alleOk
-              ? 'Alle Querschnitte erfüllen den Festigkeitsnachweis.'
-              : 'Mindestens ein Querschnitt erfüllt den Nachweis nicht oder ist unvollständig.'}
-        </p>
-        </>)}
-
         {querschnittListe(p)
           .filter(({ q }) => mit(`q:${q.id}`))
           .map(({ q, kennung }) => (
             <Querschnittsbericht key={q.id} p={p} q={q} nr={kennung} />
           ))}
 
-        {p.lagerung && mit('lagerung') && <LagerBericht p={p} />}
-        {p.verbindungen && mit('verbindungen') && <VerbindungenBericht p={p} />}
+        <h2 className="r-h2">Normen und Grundlagen</h2>
+        <ul className="r-normen">
+          {normenListe(p).map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
 
         <footer className="r-footer">
           Erstellt mit ShaftCheck. Die Berechnung ersetzt keine fachkundige Prüfung.

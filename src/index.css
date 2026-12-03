@@ -635,3 +635,4 @@ div.hint { margin: 0.35rem 0 0; }
 .hinzu-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 .hinzu-titel { min-width: 9rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-family: var(--mono); }
 .hinzufuegen button.vorschlag { border-color: var(--accent); color: var(--accent); }
+.r-normen { margin: 0.25rem 0 1rem 1.1rem; padding: 0; font-size: 0.9em; }
