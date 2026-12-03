@@ -133,19 +133,6 @@ export function lagerungAnlegen(p: Projekt): Partial<Projekt> {
   return { lagerung, standard: { ...p.standard, ...lagerStandard(lagerung) } };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function migriereLagerung(raw: any, p: Projekt): Lagerauslegung {
-  const b = neueLagerauslegung(p);
-  return {
-    ...b,
-    ...raw,
-    A: { ...b.A, ...raw?.A },
-    B: { ...b.B, ...raw?.B },
-    eigen: { ...b.eigen, ...raw?.eigen },
-    schmierung: { ...b.schmierung, ...raw?.schmierung },
-  };
-}
-
 /** Betriebsviskosität ν in mm²/s */
 export function betriebsviskositaet(s: LagerSchmierung): number {
   return s.eingabe === 'nu' ? s.nu : oelViskositaet(s.vg, s.t);

@@ -28,7 +28,7 @@ import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { uid, type Projekt } from './model';
 import { kopiereStandard, markierer, type StandardMarke } from './standard';
-import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
+import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, type PassfederElement, type PassfederVerbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
 import { Badge, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, ZeilenWahl, type Wertetabelle } from './ui';
 import { KA_TABELLE } from './tabellen';
 import { Befunde } from './befund';
@@ -49,18 +49,22 @@ const LAGE = [
 /** Standardwert-Markierung der gerade bearbeiteten Verbindung; Pfade relativ zur Verbindung */
 const VStd = createContext<(pfad: string, wert: unknown) => StandardMarke | undefined>(() => undefined);
 
-function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfWerkstoffEingabe; onChange: (w: PfWerkstoffEingabe) => void }) {
+/** Werkstoffeingabe für Nabe und Passfeder; die Nabe nutzt sie bei allen Verbindungsarten (fS nur bei der Passfeder) */
+function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; teil: PassfederBauteil; w: T; onChange: (w: T) => void; fS?: boolean; children?: ReactNode }) {
   const { w } = props;
   const std = useContext(VStd);
   const gruppen = (Object.keys(PF_GRUPPE_NAME) as PassfederWerkstoffGruppe[]).filter((g) => stuetzfaktoren(props.teil, g));
   const sf = stuetzfaktoren(props.teil, w.gruppe);
+  const mitFS = props.fS !== false;
+  // die Werkstoffart nach DIN 7190-1 folgt der Gruppe, solange sie nicht eigens gewählt wird
+  const art = (gruppe: PassfederWerkstoffGruppe, R: number, pv?: string) => ('pv' in w ? { pv: pv ?? pvArtFuer(gruppe, R) } : {});
   return (
     <div className="grid three">
       <SelectField
         label={props.titel}
         value={w.gruppe}
         options={gruppen.map((g) => ({ value: g, label: PF_GRUPPE_NAME[g] }))}
-        onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS })}
+        onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS, ...art(gruppe, w.R) })}
       />
       <Field
         label="Bezeichnung"
@@ -70,7 +74,7 @@ function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfW
             teil={props.teil}
             aktiv={w.name}
             onWahl={(n) => {
-              props.onChange({ ...w, name: n.name, gruppe: n.gruppe, R: n.R, fS: stuetzfaktoren(props.teil, n.gruppe)?.fS[0] ?? w.fS });
+              props.onChange({ ...w, name: n.name, gruppe: n.gruppe, R: n.R, fS: stuetzfaktoren(props.teil, n.gruppe)?.fS[0] ?? w.fS, ...art(n.gruppe, n.R, n.pv) });
               schliessen();
             }}
           />
@@ -85,16 +89,19 @@ function WerkstoffEingabe(props: { titel: string; teil: PassfederBauteil; w: PfW
         min={0}
         onChange={(R) => props.onChange({ ...w, R })}
         standard={std(`${props.teil}.R`, w.R)}
-        hint={<Hilfe woher="Werkstoffnorm für die vorliegende Abmessung; bei Gusseisen mit Lamellengraphit die Zugfestigkeit." wofuer={<>Zulässige Flächenpressung p<sub>zul</sub> = f<sub>S</sub>·R<sub>e</sub>.</>} />}
+        hint={<Hilfe woher="Werkstoffnorm für die vorliegende Abmessung; bei Gusseisen mit Lamellengraphit die Zugfestigkeit." wofuer={mitFS ? <>Zulässige Flächenpressung p<sub>zul</sub> = f<sub>S</sub>·R<sub>e</sub>.</> : 'Zulässige Spannung bzw. Pressung in der Nabe; maßgebend ist der schwächere Werkstoff.'} />}
       />
-      <NumberField
-        label={<>Stützfaktor f<sub>S</sub></>}
-        value={w.fS}
-        min={1}
-        onChange={(fS) => props.onChange({ ...w, fS })}
-        standard={std(`${props.teil}.fS`, w.fS)}
-        hint={sf ? <Hilfe was="Stützwirkung bei örtlich begrenzter Pressung." woher={`DIN 6892, Tabelle B.1: ${sf.fS[0] === sf.fS[1] ? fmt(sf.fS[0]) : `${fmt(sf.fS[0])} bis ${fmt(sf.fS[1])}`}${sf.fS[0] !== sf.fS[1] ? '; bei ungenügender Kenntnis des Werkstoffs der kleinere Wert' : ''}.`} /> : undefined}
-      />
+      {mitFS && (
+        <NumberField
+          label={<>Stützfaktor f<sub>S</sub></>}
+          value={w.fS}
+          min={1}
+          onChange={(fS) => props.onChange({ ...w, fS })}
+          standard={std(`${props.teil}.fS`, w.fS)}
+          hint={sf ? <Hilfe was="Stützwirkung bei örtlich begrenzter Pressung." woher={`DIN 6892, Tabelle B.1: ${sf.fS[0] === sf.fS[1] ? fmt(sf.fS[0]) : `${fmt(sf.fS[0])} bis ${fmt(sf.fS[1])}`}${sf.fS[0] !== sf.fS[1] ? '; bei ungenügender Kenntnis des Werkstoffs der kleinere Wert' : ''}.`} /> : undefined}
+        />
+      )}
+      {props.children}
     </div>
   );
 }
@@ -584,7 +591,9 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
     const m = /^([a-z]+)(\d+)$/.exec(f)!;
     return wellenfeld(m[1], Number(m[2]), d);
   });
-  const sproede = PV_WERKSTOFFE[pv.nabeArt]?.sproede;
+  // Nabenwerkstoff mit anderer Werkstoffart: Haftbeiwert und Fügetemperatur passend vorbelegen
+  const nabeAendern = (nabe: PassfederVerbindung['nabe']) =>
+    set({ nabe, ...(nabe.pv !== v.nabe.pv ? { pv: { ...pv, nu: nabe.pv.startsWith('gj') ? 0.1 : pv.nu, tAzul: nabe.pv === 'stahl' ? pv.tAzul : 350 } } : {}) });
   const r = e.pv?.r;
   const x = e.pv?.eingabe;
   return (
@@ -625,38 +634,16 @@ function PressverbandTeil({ v, d, e, set }: { v: PassfederVerbindung; d: number;
       {x && <UebermassVorschlag x={x} d={d} aktiv={pv.passung === 'iso' ? `H${pv.bohrungGrad}/${pv.wellenfeld}` : undefined} onWahl={(bohrungGrad, wellenfeld) => setP({ passung: 'iso', bohrungGrad, wellenfeld })} />}
 
       <Kopf titel="Werkstoffe und Sicherheiten" />
-      <div className="grid three">
+      <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" fS={false} w={v.nabe} onChange={nabeAendern}>
         <SelectField
-          label="Nabenwerkstoff"
-          value={pv.nabeArt}
+          label="Elastizitätswerte"
+          value={v.nabe.pv}
           options={Object.keys(PV_WERKSTOFFE).map((k) => ({ value: k, label: PV_WERKSTOFF_NAME[k] }))}
-          onChange={(nabeArt) => setP({ nabeArt, nu: nabeArt.startsWith('gj') ? 0.1 : pv.nu, tAzul: nabeArt === 'stahl' ? pv.tAzul : 350 })}
-          hint={<Hilfe woher="Zeichnung des Rads." wofuer="E-Modul, Querdehnzahl und Ausdehnungskoeffizient (DIN 7190-1). Die Welle ist aus Stahl." />}
+          onChange={(art) => nabeAendern({ ...v.nabe, pv: art })}
+          hint={<Hilfe was="E-Modul, Querdehnzahl und Ausdehnungskoeffizient der Nabe." woher="DIN 7190-1, Tabelle 7; folgt der Werkstoffgruppe. Die Welle ist aus Stahl." />}
         />
-        <Field
-          label="Bezeichnung"
-          optional
-          tabelle={(schliessen) => (
-            <NabenWerkstoffTabelle
-              aktiv={pv.nabeName}
-              onWahl={(n) => {
-                setP({ nabeName: n.name, nabeArt: n.pv, nabeRe: n.R, nu: n.pv.startsWith('gj') ? 0.1 : pv.nu, tAzul: n.pv === 'stahl' ? pv.tAzul : 350 });
-                schliessen();
-              }}
-            />
-          )}
-        >
-          {(id) => <input id={id} value={pv.nabeName} onChange={(ev) => setP({ nabeName: ev.target.value })} />}
-        </Field>
-        <NumberField
-          label={sproede ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>eL</sub></>}
-          unit="N/mm²"
-          value={pv.nabeRe}
-          min={0}
-          onChange={(nabeRe) => setP({ nabeRe })}
-          standard={std('pv.nabeRe', pv.nabeRe)}
-          hint={<Hilfe woher={sproede ? 'Werkstoffnorm; spröder Werkstoff, daher nur elastische Auslegung gegen die Zugfestigkeit.' : <>Werkstoffnorm: untere Streckgrenze bzw. R<sub>p0,2</sub> für die Abmessung der Nabe.</>} wofuer="Zulässige Spannung in der Nabe." />}
-        />
+      </WerkstoffEingabe>
+      <div className="grid three">
         <NumberField label={<>Sicherheit Nabe S<sub>PA</sub></>} value={pv.SPA} min={1} onChange={(SPA) => setP({ SPA })} standard={std('pv.SPA', pv.SPA)} hint={<Hilfe was="Sicherheit der Nabe gegen plastische Dehnung (spröde: gegen Bruch)." woher="Die Beispiele der Norm verwenden 1,1 bis 1,25." />} />
         <NumberField label={<>Sicherheit Welle S<sub>PI</sub></>} value={pv.SPI} min={1} onChange={(SPI) => setP({ SPI })} standard={std('pv.SPI', pv.SPI)} hint={<Hilfe was="Sicherheit der Welle gegen plastische Dehnung." woher="Wie die Nabe; kleiner zulässig, wenn Anschlussteile die Verformung behindern." />} />
         <NumberField
@@ -850,22 +837,6 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: PassfederVerbindung; d: number
             </Field>
           </>
         )}
-        <Field
-          label="Nabenwerkstoff"
-          optional
-          tabelle={(schliessen) => (
-            <NabenWerkstoffTabelle
-              aktiv={v.nabe.name}
-              onWahl={(n) => {
-                set({ nabe: { ...v.nabe, name: n.name, gruppe: n.gruppe, R: n.R } });
-                schliessen();
-              }}
-            />
-          )}
-        >
-          {(id) => <input id={id} value={v.nabe.name} onChange={(ev) => set({ nabe: { ...v.nabe, name: ev.target.value } })} />}
-        </Field>
-        <NumberField label={<>Streckgrenze Nabe R<sub>e</sub></>} unit="N/mm²" value={v.nabe.R} min={0} onChange={(R) => set({ nabe: { ...v.nabe, R } })} standard={std('nabe.R', v.nabe.R)} hint="Bei GJL die Zugfestigkeit Rm eintragen. Die Welle nimmt die Streckgrenze aus den Grunddaten; maßgebend ist der schwächere Werkstoff." />
         <NumberField
           label="Sicherheit S"
           value={pw.S}
@@ -876,6 +847,7 @@ function ProfilTeil({ v, d, dFrei, e, set }: { v: PassfederVerbindung; d: number
           hint={<Hilfe woher="Tabelle (Knopf TABELLE); bei Richtungswechsel des Moments oder Stößen deutlich höher." wofuer={<>p<sub>zul</sub> = R<sub>e</sub>/S des schwächeren Werkstoffs (GJL: R<sub>m</sub>/S).</>} />}
         />
       </div>
+      <WerkstoffEingabe titel="Nabenwerkstoff" teil="nabe" fS={false} w={v.nabe} onChange={(nabe) => set({ nabe })} />
 
       <Kopf titel="Ergebnis" />
       <Fehler e={e} />

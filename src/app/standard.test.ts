@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, entwurfAnlegen, lastStandard, migriereProjekt, neuerQuerschnitt, neuesProjekt, pflegeStandard, querschnittAusKerbstelle, gestaltungKerbstellen, type Projekt } from './model';
+import { beispielProjekt, entwurfAnlegen, lastStandard, normiere, neuerQuerschnitt, neuesProjekt, pflegeStandard, querschnittAusKerbstelle, gestaltungKerbstellen, type Projekt } from './model';
 import { bereinigeStandard, geaenderteStandardKeys, istStandard, lies, markierer, offeneStandardKeys, schreibe, zuruecksetzen } from './standard';
 
 describe('Standardwerte', () => {
@@ -59,20 +59,9 @@ describe('Standardwerte', () => {
     expect(istStandard(q1.standard, 'notch.D', 48)).toBe(true);
   });
 
-  it('ältere Projekte: Standardwerte aus dem Vergleich mit den Vorgaben', () => {
-    const alt = { ...neuesProjekt(), Smin: 1.5, querschnitte: [{ ...neuerQuerschnitt(1), d: 30, notch: { kind: 'absatz', D: 48, r: 3 }, standard: undefined }] };
-    delete (alt as Partial<Projekt>).standard;
-    const p = migriereProjekt(JSON.parse(JSON.stringify(alt)));
-    expect(p.standard && 'Smin' in p.standard).toBe(false);
-    expect(istStandard(p.standard, 'KV', 1)).toBe(true);
-    const q = p.querschnitte[0];
-    expect(Object.keys(q.standard ?? {})).toEqual(expect.arrayContaining(['notch.D', 'notch.kind', 'oberflaeche.Rz', 'lastfall']));
-    expect(q.standard && ('d' in q.standard || 'notch.r' in q.standard)).toBe(false);
-  });
-
   it('gespeicherte Standardwerte bleiben beim Laden erhalten', () => {
     const p = pflegeStandard(neuesProjekt(), { ...neuesProjekt(), Smin: 2 });
-    const q = migriereProjekt(JSON.parse(JSON.stringify(p)));
+    const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.standard).toEqual(p.standard);
   });
 

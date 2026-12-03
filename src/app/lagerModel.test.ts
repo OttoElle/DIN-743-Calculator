@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, loeseEntwurf, migriereProjekt, type Projekt } from './model';
+import { beispielProjekt, loeseEntwurf, normiere, type Projekt } from './model';
 import { lagerErgebnis, lagerInGestaltung, lagersitz, lagerungAnlegen, lagerVorauswahl } from './lagerModel';
 
 const mitLager = (p: Projekt): Projekt => {
@@ -32,7 +32,7 @@ describe('Modul Lager', () => {
 
   it('bleibt beim Speichern und Laden erhalten', () => {
     const p = mitLager(beispielProjekt());
-    const q = migriereProjekt(JSON.parse(JSON.stringify(p)));
+    const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.lagerung).toEqual(p.lagerung);
     expect(q.drehzahl).toBe(1000);
   });

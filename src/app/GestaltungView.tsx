@@ -32,7 +32,6 @@ import {
 import { Checkbox, Field, NochEinzugeben, NumberField, SelectField } from './ui';
 export { dStrichFunktion } from './model';
 import { istDynamisch, lagerMax } from './EntwurfView';
-import { verknuepfeMitGestaltung } from './passfederModel';
 import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
 import { Befunde, type Befund } from './befund';
@@ -73,25 +72,25 @@ const ELEMENT_LABEL: Record<Element['kind'], string> = {
 function neuesElement(kind: Element['kind'], a: Abschnitt): Element {
   switch (kind) {
     case 'passfeder':
-      return { kind, anzahl: 1, xRel: Math.min(5, a.l / 10), laenge: Math.max(1, a.l - 2 * Math.min(5, a.l / 10)) };
+      return { id: uid(), kind, anzahl: 1, xRel: Math.min(5, a.l / 10), laenge: Math.max(1, a.l - 2 * Math.min(5, a.l / 10)) };
     case 'sicherungsring':
     {
       // Nutmaße aus DIN 471, falls der Durchmesser genormt ist
       const z = din471(a.d);
-      return z ? { kind, xRel: Math.max(0, a.l - z.m / 2 - 1), m: z.m, t: z.t, r: z.r, norm: 'regel' } : { kind, xRel: Math.max(0, a.l - 3), m: 1.6, t: 1, r: 0.2 };
+      return z ? { id: uid(), kind, xRel: Math.max(0, a.l - z.m / 2 - 1), m: z.m, t: z.t, r: z.r, norm: 'regel' } : { id: uid(), kind, xRel: Math.max(0, a.l - 3), m: 1.6, t: 1, r: 0.2 };
     }
     case 'querbohrung':
-      return { kind, xRel: a.l / 2, dL: Math.max(1, Math.round(a.d * 0.15)) };
+      return { id: uid(), kind, xRel: a.l / 2, dL: Math.max(1, Math.round(a.d * 0.15)) };
     case 'pressverband':
-      return { kind, xRel: 0, laenge: a.l };
+      return { id: uid(), kind, xRel: 0, laenge: a.l };
     case 'rundnut':
-      return { kind, xRel: a.l / 2, t: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2), r: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2) };
+      return { id: uid(), kind, xRel: a.l / 2, t: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2), r: Math.max(0.5, Math.round(a.d * 0.05 * 2) / 2) };
     case 'spitzkerbe':
-      return { kind, xRel: Math.round((a.l / 3) * 10) / 10, t: Math.max(0.5, Math.round(a.d * 0.03 * 2) / 2) };
+      return { id: uid(), kind, xRel: Math.round((a.l / 3) * 10) / 10, t: Math.max(0.5, Math.round(a.d * 0.03 * 2) / 2) };
     case 'keilwelle': {
       // Fußkreis etwa 0,88·d (übliche Zahnwellen nach DIN 5480), Profil über den ganzen Abschnitt
       const df = Math.round(a.d * 0.88 * 10) / 10;
-      return { kind, profil: 'zahnwelle', xRel: 0, laenge: a.l, df, auslauf: 0 };
+      return { id: uid(), kind, profil: 'zahnwelle', xRel: 0, laenge: a.l, df, auslauf: 0 };
     }
   }
 }
@@ -136,11 +135,10 @@ export function zuDuenn(g: Gestaltung, dStrich: ((x: number) => number) | undefi
   return out;
 }
 
-/** Patch zum Anlegen einer Gestaltung (Vorschlag aus dem Entwurf oder leer) */
-export function gestaltungAnlegen(p: Projekt, leer: boolean): Partial<Projekt> {
-  const neu = neueGestaltung(p, leer);
-  const verbindungen = verknuepfeMitGestaltung({ ...p, gestaltung: neu });
-  return { gestaltung: neu, verbindungen, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
+/** Patch zum Anlegen einer Gestaltung (beginnt mit dem linken Wellenende) */
+export function gestaltungAnlegen(p: Projekt): Partial<Projekt> {
+  const neu = neueGestaltung(p);
+  return { gestaltung: neu, ...(p.deffQuelle === 'gestaltung' ? { deff: deffAusGestaltung(neu) } : {}) };
 }
 
 /** Patch zum Löschen der Gestaltung: verknüpfte Querschnitte behalten ihre zuletzt wirksamen Maße */
@@ -440,7 +438,7 @@ function AbschnittZeile(props: {
     if (istAutoName(a.name)) patch.name = abschnittName(art, props.alle, a.id);
     // Vorschlag je Art: Nabensitz mit Passfedernut, falls noch keine Verbindung angelegt ist
     if (art === 'nabensitz' && !a.elemente.some((e) => e.kind === 'passfeder' || e.kind === 'keilwelle' || e.kind === 'pressverband') && a.l > 12)
-      patch.elemente = [...a.elemente, { kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10) }];
+      patch.elemente = [...a.elemente, { id: uid(), kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(a.l - 10) }];
     set(patch);
   };
   const set = (patch: Partial<Abschnitt>) => props.onChange({ ...a, ...patch });

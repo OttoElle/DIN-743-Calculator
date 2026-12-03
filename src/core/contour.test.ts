@@ -13,11 +13,11 @@ const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): A
 });
 
 const welle = [
-  ab('Zapfen', 40, 50, { uebergang: { kind: 'absatz', r: 2 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
+  ab('Zapfen', 40, 50, { uebergang: { kind: 'absatz', r: 2 }, elemente: [{ id: 'Zapfen:passfeder:0', kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
   ab('Lager', 45, 20, { art: 'lagersitz', uebergang: { kind: 'freistich', r: 0.6, t: 0.3 } }),
   ab('Bund', 55, 10),
-  ab('Nabe', 50, 60, { art: 'nabensitz', elemente: [{ kind: 'pressverband', xRel: 0, laenge: 60 }, { kind: 'sicherungsring', xRel: 55, m: 2.15, t: 1.5, r: 0.2 }] }),
-  ab('Ende', 50, 30, { elemente: [{ kind: 'querbohrung', xRel: 15, dL: 6 }] }),
+  ab('Nabe', 50, 60, { art: 'nabensitz', elemente: [{ id: 'Nabe:pressverband:0', kind: 'pressverband', xRel: 0, laenge: 60 }, { id: 'Nabe:sicherungsring:1', kind: 'sicherungsring', xRel: 55, m: 2.15, t: 1.5, r: 0.2 }] }),
+  ab('Ende', 50, 30, { elemente: [{ id: 'Ende:querbohrung:0', kind: 'querbohrung', xRel: 15, dL: 6 }] }),
 ];
 
 describe('Kontur', () => {
@@ -69,7 +69,7 @@ describe('Kerbstellen', () => {
 describe('Gestaltungshinweise', () => {
   it('meldet D/d > 1,4, kleine Radien und Passfedernut am Absatz', () => {
     const h = gestaltungshinweise([
-      ab('A', 30, 40, { uebergang: { kind: 'absatz', r: 0.5 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 10, laenge: 30 }] }),
+      ab('A', 30, 40, { uebergang: { kind: 'absatz', r: 0.5 }, elemente: [{ id: 'pf', kind: 'passfeder', anzahl: 1, xRel: 10, laenge: 30 }] }),
       ab('B', 50, 20),
     ]).map((x) => x.text);
     expect(h.some((t) => t.includes('D/d'))).toBe(true);
@@ -89,7 +89,7 @@ describe('Hohlwelle und Montageregeln', () => {
   ];
 
   it('Innendurchmesser aus Bohrungen von beiden Enden', () => {
-    const b = { links: { stufen: [{ di: 12, tiefe: 10 }, { di: 8, tiefe: 10 }], grund: 'spitze118' as const }, rechts: { stufen: [{ di: 10, tiefe: 5 }], grund: 'flach' as const } };
+    const b = { links: { stufen: [{ di: 12, tiefe: 10 }, { di: 8, tiefe: 10 }], grund: 'spitze' as const }, rechts: { stufen: [{ di: 10, tiefe: 5 }], grund: 'flach' as const } };
     expect(innendurchmesserBei(b, 60, 5)).toBe(12);
     expect(innendurchmesserBei(b, 60, 10)).toBe(12); // an der Stufe der größere
     expect(innendurchmesserBei(b, 60, 15)).toBe(8);
@@ -139,16 +139,16 @@ describe('Sicherungsring nach DIN 471', () => {
     expect(din471(41)).toBeUndefined();
   });
   it('Kerbstelle nutzt die Normmaße und folgt dem Durchmesser', () => {
-    const ab = (d: number): Abschnitt[] => [{ id: 'a', art: 'zylinder', name: 'A', d, l: 50, elemente: [{ kind: 'sicherungsring', xRel: 25, m: 9, t: 9, r: 9, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }];
-    const k40 = kerbstellen(ab(40)).find((k) => k.id.startsWith('a:'))!;
+    const ab = (d: number): Abschnitt[] => [{ id: 'a', art: 'zylinder', name: 'A', d, l: 50, elemente: [{ id: 's', kind: 'sicherungsring', xRel: 25, m: 9, t: 9, r: 9, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }];
+    const k40 = kerbstellen(ab(40)).find((k) => k.id === 's')!;
     expect(k40.d).toBeCloseTo(37.5, 6);
-    const k50 = kerbstellen(ab(50)).find((k) => k.id.startsWith('a:'))!;
+    const k50 = kerbstellen(ab(50)).find((k) => k.id === 's')!;
     expect(k50.d).toBeCloseTo(47, 6);
   });
   it('meldet ungenormte Durchmesser und zu kurzen Bund', () => {
-    const h = gestaltungshinweise([{ id: 'a', art: 'zylinder', name: 'A', d: 41, l: 50, elemente: [{ kind: 'sicherungsring', xRel: 25, m: 2, t: 1, r: 0.2, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }]);
+    const h = gestaltungshinweise([{ id: 'a', art: 'zylinder', name: 'A', d: 41, l: 50, elemente: [{ id: 's', kind: 'sicherungsring', xRel: 25, m: 2, t: 1, r: 0.2, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }]);
     expect(h.some((x) => x.text.includes('keinen Sicherungsring'))).toBe(true);
-    const h2 = gestaltungshinweise([{ id: 'a', art: 'zylinder', name: 'A', d: 40, l: 50, elemente: [{ kind: 'sicherungsring', xRel: 48, m: 2, t: 1, r: 0.2, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }]);
+    const h2 = gestaltungshinweise([{ id: 'a', art: 'zylinder', name: 'A', d: 40, l: 50, elemente: [{ id: 's', kind: 'sicherungsring', xRel: 48, m: 2, t: 1, r: 0.2, norm: 'regel' }], uebergang: { kind: 'absatz', r: 1 } }]);
     expect(h2.some((x) => x.text.includes('n = 3,8'))).toBe(true);
   });
 });
@@ -158,19 +158,19 @@ describe('Bohrerwinkel', () => {
     const pts = bohrungsKontur({ stufen: [{ di: 20, tiefe: 30 }, { di: 10, tiefe: 20 }], grund: 'spitze', winkel: 90 }, 200, 'links');
     // 90°: Kegellänge = Radiusänderung
     expect(pts).toEqual([[0, 10], [30, 10], [35, 5], [50, 5], [55, 0]]);
-    const alt = bohrungsKontur({ stufen: [{ di: 10, tiefe: 10 }], grund: 'spitze118' }, 100, 'links');
+    const alt = bohrungsKontur({ stufen: [{ di: 10, tiefe: 10 }], grund: 'spitze' }, 100, 'links');
     expect(alt[alt.length - 1][0]).toBeCloseTo(10 + 5 / Math.tan((59 * Math.PI) / 180), 6);
   });
 });
 
 describe('Profilwelle als Element', () => {
   it('Kerbstelle mit Fußkreis im Profilbereich, Auslauf im Abschnitt geprüft', () => {
-    const a: Abschnitt[] = [{ id: 'p', art: 'wellenende', name: 'P', d: 40, l: 50, elemente: [{ kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 30, df: 35, auslauf: 10 }], uebergang: { kind: 'absatz', r: 1 } }];
+    const a: Abschnitt[] = [{ id: 'p', art: 'wellenende', name: 'P', d: 40, l: 50, elemente: [{ id: 'p:keilwelle:0', kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 30, df: 35, auslauf: 10 }], uebergang: { kind: 'absatz', r: 1 } }];
     const k = kerbstellen(a).find((x) => x.id === 'p:keilwelle:0')!;
     expect(k.d).toBe(35);
     expect(k.bereich).toEqual([5, 35]);
     expect(gestaltungshinweise(a).some((h) => h.text.includes('Profil'))).toBe(false);
-    const zuLang: Abschnitt[] = [{ ...a[0], elemente: [{ kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 40, df: 35, auslauf: 10 }] }];
+    const zuLang: Abschnitt[] = [{ ...a[0], elemente: [{ id: 'p:keilwelle:0', kind: 'keilwelle', profil: 'zahnwelle', xRel: 5, laenge: 40, df: 35, auslauf: 10 }] }];
     expect(gestaltungshinweise(zuLang).some((h) => h.text.includes('ragt über'))).toBe(true);
   });
   it('Wellenende nur am Anfang oder Ende', () => {
@@ -182,7 +182,7 @@ describe('Profilwelle als Element', () => {
 
 describe('Rundnut und Spitzkerbe', () => {
   it('Kerbstellen mit Kerbgrunddurchmesser', () => {
-    const a: Abschnitt[] = [{ id: 'z', art: 'zylinder', name: 'Z', d: 40, l: 40, elemente: [{ kind: 'rundnut', xRel: 10, t: 2, r: 1.5 }, { kind: 'spitzkerbe', xRel: 30, t: 1 }], uebergang: { kind: 'absatz', r: 1 } }];
+    const a: Abschnitt[] = [{ id: 'z', art: 'zylinder', name: 'Z', d: 40, l: 40, elemente: [{ id: 'z:rundnut:0', kind: 'rundnut', xRel: 10, t: 2, r: 1.5 }, { id: 'z:spitzkerbe:1', kind: 'spitzkerbe', xRel: 30, t: 1 }], uebergang: { kind: 'absatz', r: 1 } }];
     const ks = kerbstellen(a);
     expect(ks.find((k) => k.id === 'z:rundnut:0')).toMatchObject({ x: 10, d: 36, notch: { kind: 'rundnut', D: 40, r: 1.5 } });
     expect(ks.find((k) => k.id === 'z:spitzkerbe:1')).toMatchObject({ x: 30, d: 38, notch: { kind: 'spitzkerbe' } });

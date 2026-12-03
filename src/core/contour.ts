@@ -53,7 +53,8 @@ export function ringnut(e: { m: number; t: number; r: number; norm?: 'regel' | '
 }
 
 /** Element innerhalb eines Abschnitts; xRel ist der Abstand vom linken Abschnittsrand */
-export type Element =
+/** Element eines Abschnitts (Nut, Bohrung, Nabe …); `id` bleibt beim Verschieben und Löschen anderer Elemente gleich */
+export type Element = { id: string } & (
   | { kind: 'passfeder'; anzahl: 1 | 2; xRel: number; laenge: number }
   /** Pressverband: Nabe (oder Lagerring) mit Übermaß von xRel über die Länge; beide Nabenkanten sind Kerbstellen */
   | { kind: 'pressverband'; xRel: number; laenge: number }
@@ -65,7 +66,8 @@ export type Element =
   | { kind: 'sicherungsring'; xRel: number; m: number; t: number; r: number; norm?: 'regel' | 'schwer' }
   | { kind: 'querbohrung'; xRel: number; dL: number }
   /** Profilwelle: Profil von xRel über die Länge, danach Auslauf (Fräserauslauf) bis auf den Außendurchmesser; df = Fußkreisdurchmesser */
-  | { kind: 'keilwelle'; profil: 'keilwelle' | 'kerbzahnwelle' | 'zahnwelle'; xRel: number; laenge: number; df: number; auslauf: number };
+  | { kind: 'keilwelle'; profil: 'keilwelle' | 'kerbzahnwelle' | 'zahnwelle'; xRel: number; laenge: number; df: number; auslauf: number }
+);
 
 /** Übergang zum rechten Nachbarabschnitt */
 export type Uebergang =
@@ -99,8 +101,7 @@ export interface Bohrungsstufe {
  */
 export interface Bohrung {
   stufen: Bohrungsstufe[];
-  /** 'spitze118' stammt aus älteren Projekten und entspricht 'spitze' mit 118° */
-  grund: 'flach' | 'spitze' | 'spitze118';
+  grund: 'flach' | 'spitze';
   /** Spitzenwinkel des Bohrers in Grad (bei grund 'spitze'), Standard 118° */
   winkel?: number;
 }
@@ -108,7 +109,7 @@ export interface Bohrung {
 /** Spitzenwinkel der Bohrung in Grad, undefined bei ebenem Grund */
 export function bohrerwinkel(b: Bohrung): number | undefined {
   if (b.grund === 'flach') return undefined;
-  return b.grund === 'spitze118' ? 118 : (b.winkel ?? 118);
+  return b.winkel ?? 118;
 }
 
 export interface Bohrungen {
@@ -246,8 +247,8 @@ export function kerbstellen(abschnitte: Abschnitt[], mb?: (x: number) => number,
 
   k.forEach((s, i) => {
     const a = s.abschnitt;
-    for (const [j, e] of a.elemente.entries()) {
-      const id = `${a.id}:${e.kind}:${j}`;
+    for (const e of a.elemente) {
+      const id = e.id;
       if (e.kind === 'passfeder') {
         const b0 = s.x0 + Math.max(0, e.xRel);
         const b1 = Math.min(s.x1, b0 + e.laenge);

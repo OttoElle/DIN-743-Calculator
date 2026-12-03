@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, migriereProjekt, type Projekt } from './model';
-import { gestaltungAnlegen } from './GestaltungView';
+import { beispielProjekt, normiere, type Projekt } from './model';
 import {
   entwurfsMoment,
   erforderlicheLaenge,
@@ -9,7 +8,7 @@ import {
   inGestaltung,
   momentLasten,
   neueVerbindung,
-  passfederElemente,
+  wnvElemente,
   rechneVerbindung,
   verbindungAnLast,
   verbindungAusElement,
@@ -18,6 +17,13 @@ import {
 } from './passfederModel';
 
 const ohneGestaltung = (): Projekt => ({ ...beispielProjekt(), gestaltung: undefined, ...verbindungenAnlegen() });
+/** Kontur des Beispiels ohne Welle-Nabe-Verbindungen; die erste Verbindung wird übertragen */
+const uebertragen = (p: Projekt): Projekt => {
+  const g = { ...p, gestaltung: { abschnitte: beispielProjekt().gestaltung!.abschnitte.map((a) => ({ ...a, elemente: [] })) } };
+  const r = inGestaltung(g, g.verbindungen![0]);
+  if (!r.patch) throw new Error(r.fehler);
+  return { ...g, ...r.patch };
+};
 
 describe('Modul Verbindungen', () => {
   it('legt eine Verbindung an einer Last an: Moment aus dem Entwurf, kleinste ausreichende Normlänge', () => {
@@ -36,13 +42,11 @@ describe('Modul Verbindungen', () => {
     expect(erforderlicheLaenge(p3, v)!).toBeGreaterThan(v.l);
   });
 
-  it('überträgt die Passfeder in den Nabensitz und verknüpft sie; der Gestaltungsvorschlag nutzt die Länge', () => {
+  it('überträgt die Passfeder in den Nabensitz und verknüpft sie mit ihrer Länge', () => {
     const p0 = ohneGestaltung();
     const last = momentLasten(p0)[0];
     const v = { ...verbindungAnLast(p0, last), l: 36 };
-    // Vorschlag aus dem Entwurf mit vorhandener Verbindung
-    const p1 = { ...p0, verbindungen: [v] };
-    const p = { ...p1, ...gestaltungAnlegen(p1, false) };
+    const p = uebertragen({ ...p0, verbindungen: [v] });
     const [{ v: w, el }] = verbindungen(p);
     expect(el).toBeDefined();
     expect(el!.l).toBe(36);
@@ -51,7 +55,7 @@ describe('Modul Verbindungen', () => {
     const r = inGestaltung(p, { ...w, l: 28 });
     const q = { ...p, ...r.patch };
     expect(verbindungen(q)[0].el!.l).toBe(28);
-    expect(passfederElemente(q).length).toBe(passfederElemente(p).length);
+    expect(wnvElemente(q).length).toBe(wnvElemente(p).length);
   });
 
   it('übernimmt freie Passfedern der Gestaltung', () => {
@@ -78,24 +82,28 @@ describe('Modul Verbindungen', () => {
     expect(w.r!.methodeC.zulaessig).toBe(false);
   });
 
-  it('übersteht Speichern und Laden; alter Stand mit Kennung des Elements wird verknüpft', () => {
+  it('übersteht Speichern und Laden', () => {
     const b = beispielProjekt();
     const p = { ...b, verbindungen: [{ ...neueVerbindung(b), Mtnenn: 100 }] };
-    const q = migriereProjekt(JSON.parse(JSON.stringify(p)));
+    const q = normiere(JSON.parse(JSON.stringify(p)));
     expect(q.verbindungen).toEqual(p.verbindungen);
-    expect(migriereProjekt(JSON.parse(JSON.stringify({ ...p, verbindungen: undefined }))).verbindungen).toBeUndefined();
-    const el = passfederElemente(b)[0];
-    const alt = { ...b, verbindungen: [{ ...neueVerbindung(b), id: el.id, quelle: 'gestaltung', elementId: undefined }] };
-    const m = migriereProjekt(JSON.parse(JSON.stringify(alt)));
-    expect(m.verbindungen![0].elementId).toBe(el.id);
-    expect('quelle' in m.verbindungen![0]).toBe(false);
+    expect(normiere(JSON.parse(JSON.stringify({ ...p, verbindungen: undefined }))).verbindungen).toBeUndefined();
+  });
+
+  it('die Verknüpfung hängt an der Kennung des Elements, nicht an seiner Stelle in der Liste', () => {
+    const b = beispielProjekt();
+    const el = wnvElemente(b)[0];
+    const p = { ...b, verbindungen: [verbindungAusElement(b, el)] };
+    const g = p.gestaltung!;
+    const vorn = { ...g, abschnitte: g.abschnitte.map((a) => (a.elemente.some((e) => e.id === el.id) ? { ...a, elemente: [{ id: 'neu', kind: 'querbohrung' as const, xRel: 1, dL: 2 }, ...a.elemente] } : a)) };
+    expect(verbindungen({ ...p, gestaltung: vorn })[0].el?.id).toBe(el.id);
   });
 });
 
 describe('Verbindung an einer Last mit vorhandener Passfeder', () => {
   it('verknüpft die Passfeder der Gestaltung an dieser Last', () => {
     const p = { ...beispielProjekt(), ...verbindungenAnlegen() };
-    const last = momentLasten(p).find((x) => passfederElemente(p).some((e) => x.x >= e.x0 && x.x <= e.x1))!;
+    const last = momentLasten(p).find((x) => wnvElemente(p).some((e) => x.x >= e.x0 && x.x <= e.x1))!;
     const v = verbindungAnLast(p, last);
     expect(v.elementId).toBeDefined();
     expect(v.lastId).toBe(last.id);
@@ -123,7 +131,7 @@ describe('Pressverband und Profilwelle im Modul', () => {
     expect(l).toBeGreaterThan(0);
     expect(rechneVerbindung(p, { ...v2, l }).ok).toBe(true);
     expect(rechneVerbindung(p, { ...v2, l: l - 5 }).ok).toBe(false);
-    const q = { ...p, ...gestaltungAnlegen(p, false) };
+    const q = uebertragen(p);
     const [{ el }] = verbindungen(q);
     expect(el?.kind).toBe('pressverband');
   });
@@ -134,20 +142,9 @@ describe('Pressverband und Profilwelle im Modul', () => {
     expect(e.fehler).toBeUndefined();
     expect(e.pw!.bezeichnung).toMatch(/DIN 5480/);
     expect(e.pw!.r.pEq).toBeGreaterThan(0);
-    const q = { ...p, ...gestaltungAnlegen(p, false) };
+    const q = uebertragen(p);
     const [{ el }] = verbindungen(q);
     expect(el?.kind).toBe('keilwelle');
     expect(el?.profil).toBe('zahnwelle');
-  });
-
-  it('alte Verbindungen werden zu Passfedern', () => {
-    const b = beispielProjekt();
-    const { art: _a, pv: _pv, pw: _pw, ...alt } = neueVerbindung(b);
-    void _a;
-    void _pv;
-    void _pw;
-    const m = migriereProjekt(JSON.parse(JSON.stringify({ ...b, verbindungen: [alt] })));
-    expect(m.verbindungen![0].art).toBe('passfeder');
-    expect(m.verbindungen![0].pv.wellenfeld).toBe('s6');
   });
 });

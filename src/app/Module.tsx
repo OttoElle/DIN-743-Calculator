@@ -274,7 +274,7 @@ function ModulKarte({ p, m, set }: { p: Projekt; m: (typeof MODULE)[number]; set
               <Icon name="plus" /> Anlegen
             </button>
           ) : (
-            <button onClick={() => anlegen(gestaltungAnlegen(p, true))} title="Beginnt mit dem linken Wellenende; weitere Abschnitte fügst du rechts an">
+            <button onClick={() => anlegen(gestaltungAnlegen(p))} title="Beginnt mit dem linken Wellenende; weitere Abschnitte fügst du rechts an">
               <Icon name="plus" /> Anlegen
             </button>
           )}

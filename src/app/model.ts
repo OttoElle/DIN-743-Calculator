@@ -10,7 +10,6 @@ import {
   wechselfestigkeiten,
   zahnkraefte,
   type Balkenergebnis,
-  type Element,
   type Bohrungen,
   type Einzellast,
   type Schnittgroessen,
@@ -27,9 +26,8 @@ import {
   type Material,
   type Notch,
 } from '../core';
-import { standardKerbe } from './labels';
-import { migriereLagerung, type Lagerauslegung } from './lagerModel';
-import { migriereVerbindungen, type PassfederVerbindung } from './passfederModel';
+import { neueLagerauslegung, type Lagerauslegung } from './lagerModel';
+import { neueVerbindung, type PassfederVerbindung } from './passfederModel';
 import { bereinigeStandard, eintraege, ohne, type Standardwerte } from './standard';
 
 export type BauteilArt = 'welle' | 'achse';
@@ -324,145 +322,20 @@ export function istAutoName(name: string): boolean {
   return /^Abschnitt \d+$/.test(name) || Object.values(ART_NAME).some((b) => name === b || new RegExp(`^${b} [A-Z]$`).test(name));
 }
 
-export function neueGestaltung(p: Projekt, leer = false): Gestaltung {
-  const ab = (art: Abschnitt['art'], name: string, dd: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
-    id: uid(),
-    art,
-    name,
-    d: dd,
-    l: Math.round(l * 10) / 10,
-    elemente: [],
-    uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(dd / 10) / 2) },
-    ...extra,
-  });
-  const e = p.entwurf;
-  const l = e ? loeseEntwurf(e).ergebnis : undefined;
-  if (leer) {
-    // Start: ein Wellenende links, so dick wie der größte Richtdurchmesser aus dem Entwurf (auf 5 mm gerundet)
-    let dS = 0;
-    if (e && l) {
-      const [lo, hi] = entwurfBereich(e);
-      for (let i = 0; i <= 100; i++) {
-        const x = lo + ((hi - lo) * i) / 100;
-        const a0 = alpha0An(e, l, x);
-        dS = Math.max(dS, richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
-      }
-    }
-    const d0 = dS > 0 ? Math.max(5, Math.ceil(dS / 5 - 1e-9) * 5) : 30;
-    return { abschnitte: [ab('wellenende', 'Wellenende links', d0, 50)] };
+/** Neue Gestaltung: ein Wellenende links, so dick wie der größte Richtdurchmesser aus dem Entwurf (auf 5 mm gerundet) */
+export function neueGestaltung(p: Projekt): Gestaltung {
+  const ds = dStrichFunktion(p);
+  let dS = 0;
+  if (ds && p.entwurf) {
+    const [lo, hi] = entwurfBereich(p.entwurf);
+    for (let i = 0; i <= 100; i++) dS = Math.max(dS, ds(lo + ((hi - lo) * i) / 100));
   }
-  if (!e || !l) {
-    const d = 40;
-    return {
-      abschnitte: [
-        ab('wellenende', 'Wellenende', d - 5, 50, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 40 }] }),
-        ab('lagersitz', 'Lagersitz A', d, 20),
-        ab('zylinder', 'Bund', d + 10, 10),
-        ab('nabensitz', 'Nabensitz A', d + 5, 60, { elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 50 }] }),
-        ab('lagersitz', 'Lagersitz B', d, 20),
-      ],
-    };
-  }
-  // Startvorschlag aus dem Entwurf: Lagersitze an den Lagern, Nabensitze an den Lasten, Bunde dazwischen.
-  // Jeder Abschnitt ist mindestens so dick wie der Richtdurchmesser in seinem Bereich (auf 5 mm gerundet).
-  const dStrich = (x: number) => {
-    const a0 = alpha0An(e, l, x);
-    return Math.max(richtdurchmesser(p, e, l.spitze.amStelle(x), a0), richtdurchmesser(p, e, l.minus.amStelle(x), a0));
+  const d0 = dS > 0 ? Math.max(5, Math.ceil(dS / 5 - 1e-9) * 5) : 30;
+  return {
+    abschnitte: [{ id: uid(), art: 'wellenende', name: 'Wellenende links', d: d0, l: 50, elemente: [], uebergang: { kind: 'absatz', r: Math.max(0.5, Math.ceil(d0 / 10) / 2) } }],
   };
-  const rund = (v: number) => Math.max(5, Math.ceil(v / 5 - 1e-9) * 5);
-  const [lo, hi] = entwurfBereich(e);
-  // Untergrenze für alle Abschnitte: 70 % des größten Richtdurchmessers, damit lastfreie Enden nicht zu dünn werden
-  let dsMax = 0;
-  for (let i = 0; i <= 100; i++) dsMax = Math.max(dsMax, dStrich(lo + ((hi - lo) * i) / 100));
-  const boden = rund(0.7 * dsMax);
-  const dMin = (x0: number, x1: number) => {
-    let m = 0;
-    for (let i = 0; i <= 20; i++) m = Math.max(m, dStrich(x0 + ((x1 - x0) * i) / 20));
-    return Math.max(boden, rund(m));
-  };
-  type Sitz = { x: number; w: number; art: Abschnitt['art']; name: string; nut: boolean; feder?: { l: number; element: (len: number, dd: number) => Element } };
-  // Verbindungen, die im Modul Verbindungen schon an einer Last ausgelegt sind
-  const feder = (id: string) => {
-    const v = p.verbindungen?.find((x) => x.lastId === id);
-    if (!v) return undefined;
-    const element = (len: number, dd: number): Element => {
-      const l = Math.min(v.l, len);
-      const r = (x: number) => Math.round(x * 10) / 10;
-      if (v.art === 'pressverband') return { kind: 'pressverband', xRel: 0, laenge: l };
-      if (v.art === 'profil') return { kind: 'keilwelle', profil: v.pw.profil, xRel: 0, laenge: l, df: r(v.pw.profil === 'zahnwelle' ? dd - 2.2 * v.pw.m : dd * 0.88), auslauf: 0 };
-      return { kind: 'passfeder', anzahl: v.anzahl, xRel: r((len - l) / 2), laenge: l };
-    };
-    return { l: v.l, element };
-  };
-  const sitze: Sitz[] = [
-    { x: e.xA, w: 20, art: 'lagersitz' as const, name: 'Lagersitz A', nut: false },
-    { x: e.xB, w: 20, art: 'lagersitz' as const, name: 'Lagersitz B', nut: false },
-    ...e.lasten.map((q): Sitz => {
-      const f = feder(q.id);
-      return { x: q.x, w: f ? Math.max(40, f.l + 10) : 40, art: 'nabensitz', name: `Nabensitz ${q.name}`, nut: true, feder: f };
-    }),
-  ].sort((u, v) => u.x - v.x);
-  // Bereiche ohne Überlappung
-  const bereiche = sitze.map((s0, i) => {
-    let x0 = s0.x - s0.w / 2;
-    let x1 = s0.x + s0.w / 2;
-    const vor = sitze[i - 1];
-    const nach = sitze[i + 1];
-    if (vor) x0 = Math.max(x0, (vor.x + s0.x) / 2);
-    if (nach) x1 = Math.min(x1, (s0.x + nach.x) / 2);
-    return { ...s0, x0: Math.max(0, x0), x1 };
-  });
-  // Abschnitte mit dem Richtdurchmesser als Untergrenze; Lücken zwischen den Sitzen werden Zwischenstücke
-  const out: Abschnitt[] = [];
-  const luecken: { i: number; xm: number }[] = [];
-  let x = 0;
-  bereiche.forEach((s0, i) => {
-    if (s0.x0 - x > 1) {
-      if (i > 0) luecken.push({ i: out.length, xm: (x + s0.x0) / 2 });
-      out.push(ab(i === 0 ? 'wellenende' : 'zylinder', i === 0 ? 'Wellenende links' : 'Zwischenstück', dMin(x, s0.x0), s0.x0 - x));
-    }
-    const len = s0.x1 - Math.max(x, s0.x0);
-    if (len > 0) {
-      const dd = dMin(s0.x0, s0.x1);
-      const elemente: Element[] = s0.feder
-        ? [s0.feder.element(len, dd)]
-        : s0.nut && len > 12
-          ? [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: Math.round(len - 10) }]
-          : [];
-      out.push(ab(s0.art, s0.name, dd, len, { elemente }));
-    }
-    x = s0.x1;
-  });
-  if (hi - x > 5) out.push(ab('wellenende', 'Wellenende rechts', dMin(x, hi), hi - x));
-  else if (out.length && hi > x) out[out.length - 1].l = Math.round((out[out.length - 1].l + hi - x) * 10) / 10;
-  if (out.length === 0) return { abschnitte: [] };
-  // Der Bund ist das Zwischenstück zwischen den Lagern, das der Mitte am nächsten liegt. Von ihm aus wird zu beiden
-  // Enden hin um 5 mm je Abschnitt abgestuft, damit sich Lager und Naben von den Enden her montieren lassen.
-  // Die Stufung wird von außen nach innen aufgebaut, so dass kein Abschnitt dünner als d' wird.
-  const mitte = (e.xA + e.xB) / 2;
-  const innen = luecken.filter((l) => l.xm > Math.min(e.xA, e.xB) && l.xm < Math.max(e.xA, e.xB));
-  let iMax: number;
-  if (innen.length) {
-    iMax = innen.reduce((m, l) => (Math.abs(l.xm - mitte) < Math.abs(m.xm - mitte) ? l : m)).i;
-    out[iMax].name = 'Bund';
-  } else {
-    iMax = out.reduce((m, a, i) => (a.d > out[m].d ? i : m), 0);
-  }
-  for (let i = 1; i <= iMax; i++) out[i].d = Math.max(out[i].d, out[i - 1].d + 5);
-  for (let i = out.length - 2; i >= iMax; i--) out[i].d = Math.max(out[i].d, out[i + 1].d + 5);
-  if (iMax > 0) out[iMax].d = Math.max(out[iMax].d, out[iMax - 1].d + 5);
-  // Übergangsradius etwa d/20 (auf 0,5 mm gerundet), höchstens die Absatzhöhe
-  out.forEach((a, i) => {
-    const n = out[i + 1];
-    if (!n) return;
-    const dk = Math.min(a.d, n.d);
-    // Am Lagersitz muss der Radius kleiner als die Kantenabrundung des Lagers bleiben
-    const lager = a.art === 'lagersitz' ? a : n.art === 'lagersitz' ? n : undefined;
-    const rMax = lager ? lagerRadius(lager.d) : Math.ceil(dk / 10) / 2;
-    a.uebergang = { kind: 'absatz', r: Math.max(0.5, Math.min(Math.abs(n.d - a.d) / 2, rMax)) };
-  });
-  return { abschnitte: out };
 }
+
 
 /** Biegemoment (größter Wert im Lastzyklus) aus dem Entwurf, falls vorhanden */
 export function mbFunktion(p: Projekt): ((x: number) => number) | undefined {
@@ -593,6 +466,28 @@ export function rauheitFuer(abschnitte: Abschnitt[], k: Kerbstelle): number {
   return RZ_ART[massgebend.art];
 }
 
+/** Kontur der Beispielwelle (Ritzelwelle, Lager bei 60 und 260 mm) */
+function beispielAbschnitte(): Abschnitt[] {
+  const ab = (art: Abschnitt['art'], name: string, d: number, l: number, r: number, passfeder = false): Abschnitt => ({
+    id: uid(),
+    art,
+    name,
+    d,
+    l,
+    elemente: passfeder ? [{ id: uid(), kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 30 }] : [],
+    uebergang: { kind: 'absatz', r },
+  });
+  return [
+    ab('nabensitz', 'Nabensitz Kupplung', 25, 40, 1.5, true),
+    ab('zylinder', 'Zwischenstück', 30, 10, 1),
+    ab('lagersitz', 'Lagersitz A', 35, 20, 1),
+    ab('zylinder', 'Bund', 40, 110, 2),
+    ab('nabensitz', 'Nabensitz Ritzel', 35, 40, 1.5, true),
+    ab('zylinder', 'Zwischenstück', 30, 30, 1),
+    ab('lagersitz', 'Lagersitz B', 25, 22, 1.5),
+  ];
+}
+
 /** Beispielprojekt: Zwischenwelle mit Kupplungsmoment und Ritzel, Entwurf, Gestaltung und ein verknüpfter Querschnitt */
 export function beispielProjekt(): Projekt {
   const p0: Projekt = {
@@ -600,12 +495,12 @@ export function beispielProjekt(): Projekt {
     entwurf: {
       ...neuerEntwurf(),
       lasten: [
-        { id: uid(), art: 'moment', name: 'Drehmoment 1', x: 20, T: 200 },
+        { id: uid(), art: 'moment', name: 'Kupplung', x: 20, T: 200 },
         { id: uid(), art: 'zahnrad', name: 'Ritzel', x: 200, d: 60, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: -200 },
       ],
     },
   };
-  const p: Projekt = { ...p0, gestaltung: neueGestaltung(p0), standard: { ...p0.standard, ...entwurfStandard(p0.entwurf!) } };
+  const p: Projekt = { ...p0, gestaltung: { abschnitte: beispielAbschnitte() }, standard: { ...p0.standard, ...entwurfStandard(p0.entwurf!) } };
   const mb = mbFunktion(p);
   const ks = kerbstellen(p.gestaltung!.abschnitte, mb, p.gestaltung!.bohrungen);
   // Querschnitt an der Kerbstelle mit dem größten Biegemoment
@@ -854,121 +749,6 @@ export function lastFehler(p: Projekt, q: Querschnitt): string | undefined {
   return 'fehler' in r ? r.fehler : undefined;
 }
 
-// ---------- Speicherung ----------
-
-/** Schlüssel und Exportkennung behalten den alten Namen, damit gespeicherte Projekte und Dateien gültig bleiben */
-const KEY = 'din743-projekte-v2';
-/** Schlüssel der Version 1; wird nur gelesen und nie überschrieben */
-const KEY_V1 = 'din743-projekte-v1';
-
-/**
- * Bringt ein gespeichertes oder importiertes Projekt beliebiger Version auf den aktuellen Stand.
- * Fehlende Felder werden mit Standardwerten ergänzt; v1-Feld `position` wird zu `x`.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function migriereProjekt(raw: any): Projekt {
-  const basis = neuesProjekt();
-  const querschnitte: Querschnitt[] = Array.isArray(raw?.querschnitte)
-    ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      raw.querschnitte.map((q: any, i: number) => {
-        const { position, ...rest } = q ?? {};
-        const neu: Querschnitt = { ...neuerQuerschnitt(i + 1), ...rest };
-        if (neu.x === undefined && typeof position === 'number') neu.x = position;
-        if (neu.lastQuelle !== 'entwurf') neu.lastQuelle = 'eigen';
-        if (neu.geoQuelle !== 'gestaltung') neu.geoQuelle = 'eigen';
-        // ältere Stände: Standardwerte aus dem Vergleich mit den Vorgaben ermitteln
-        if (!rest.standard) neu.standard = querschnittStandard(neu, true);
-        return neu;
-      })
-    : [];
-  const entwurf = raw?.entwurf ? migriereEntwurf(raw.entwurf) : undefined;
-  const ids = new Map<string, IdZiel>();
-  const gestaltung = raw?.gestaltung ? migriereGestaltung(raw.gestaltung, ids) : undefined;
-  // verknüpfte Kerbstellen, deren Kennung sich durch die Umstellung geändert hat
-  for (const q of querschnitte) {
-    const z = q.kerbstelle ? ids.get(q.kerbstelle) : undefined;
-    if (typeof z === 'string') q.kerbstelle = z;
-    else if (z) q.kerbstelle = q.x !== undefined && Math.abs(q.x - z.xLinks) < 1e-6 ? z.links : z.rechts;
-  }
-  const betrieb = raw?.betrieb ? migriereBetrieb(raw.betrieb) : undefined;
-  const p: Projekt = { ...basis, ...raw, entwurf, gestaltung, querschnitte, betrieb, lagerung: undefined };
-  if (raw?.lagerung) p.lagerung = migriereLagerung(raw.lagerung, p);
-  p.verbindungen = raw?.verbindungen ? migriereVerbindungen(raw.verbindungen, p) : undefined;
-  if (!raw?.standard) p.standard = projektStandardAlt(p);
-  // Namen verknüpfter Querschnitte: bisher fest übernommen; selbst geänderte Namen bleiben erhalten
-  const ks = gestaltung ? kerbstellen(gestaltung.abschnitte, undefined, gestaltung.bohrungen) : [];
-  for (const q of querschnitte) {
-    if (q.eigenerName !== undefined || q.geoQuelle !== 'gestaltung') continue;
-    const k = ks.find((x) => x.id === q.kerbstelle);
-    q.eigenerName = k ? !k.name.startsWith(q.name) : true;
-  }
-  return p;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function migriereBetrieb(raw: any): Betrieb {
-  const b = neuerBetrieb();
-  const zahl = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-  return {
-    art: raw.art === 'zeit' || raw.art === 'kollektiv' ? raw.art : 'dauer',
-    NL: zahl(raw.NL, b.NL),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    stufen: Array.isArray(raw.stufen) ? raw.stufen.map((s: any) => ({ faktor: zahl(s?.faktor, 0), n: zahl(s?.n, 0) })) : b.stufen,
-    parameter: Object.fromEntries(
-      Object.entries(WOEHLER_STANDARD).map(([k, v]) => [k, zahl(raw.parameter?.[k], v)]),
-    ) as unknown as Betrieb['parameter'],
-  };
-}
-
-/** neue Kennung einer Kerbstelle; bei einem Pressverband je nach Lage des Querschnitts die linke oder rechte Nabenkante */
-type IdZiel = string | { links: string; rechts: string; xLinks: number };
-
-/**
- * Ältere Gestaltungen: Der Pressverband war erst ein Element ohne Lage, dann eine Eigenschaft des Abschnitts; jetzt ist er
- * ein Element mit Nabenbereich (anfangs der ganze Abschnitt). Profilwellen ohne Lage galten über den ganzen Abschnitt mit d als Fußkreis.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function migriereGestaltung(raw: any, ids: Map<string, IdZiel>): Gestaltung {
-  let x0 = 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const abschnitte: Abschnitt[] = (Array.isArray(raw.abschnitte) ? raw.abschnitte : []).map((a: any) => {
-    const start = x0;
-    x0 += Number(a.l) || 0;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const alt: any[] = Array.isArray(a.elemente) ? a.elemente : [];
-    const veraltet = a.pressverband !== undefined || alt.some((e) => (e.kind === 'pressverband' || e.kind === 'keilwelle') && e.xRel === undefined);
-    if (!veraltet) return a;
-    const { pressverband: pvAlt, ...rest } = a;
-    const elemente: Element[] = [];
-    const pv = (altId: string) => {
-      const n = elemente.length;
-      elemente.push({ kind: 'pressverband', xRel: 0, laenge: a.l });
-      ids.set(altId, { links: `${a.id}:pressverband:${n}:links`, rechts: `${a.id}:pressverband:${n}:rechts`, xLinks: start });
-    };
-    alt.forEach((e, j) => {
-      if (e.kind === 'pressverband' && e.xRel === undefined) return pv(`${a.id}:pressverband:${j}`);
-      const neu = e.kind === 'keilwelle' && e.xRel === undefined ? { ...e, xRel: 0, laenge: a.l, df: a.d, auslauf: 0 } : e;
-      ids.set(`${a.id}:${e.kind}:${j}`, `${a.id}:${e.kind}:${elemente.length}`);
-      elemente.push(neu);
-    });
-    if (pvAlt) pv(`${a.id}:pressverband`);
-    return { ...rest, elemente };
-  });
-  return { ...raw, abschnitte };
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function migriereEntwurf(raw: any): Entwurf {
-  const { mtVerlauf, ...rest } = raw;
-  const e: Entwurf = { ...neuerEntwurf(), ...rest, lasten: Array.isArray(raw.lasten) ? raw.lasten : [] };
-  if (typeof e.umlaufend !== 'boolean') e.umlaufend = true;
-  // frühere Einstellung „Verlauf der Torsion“ auf die Drehmomentlasten übertragen
-  if (mtVerlauf && mtVerlauf !== 'statisch') {
-    e.lasten = e.lasten.map((l) => (l.zeit || l.art === 'kraft' ? l : { ...l, zeit: mtVerlauf }));
-  }
-  return e;
-}
-
 // ---------- Standardwerte ----------
 
 /** Felder der Welle mit Vorgabewert */
@@ -983,13 +763,6 @@ const LAST_STD: Record<EntwurfLast['art'], string[]> = {
   moment: ['x', 'T', 'zeit'],
 };
 
-/** Vorgabewerte einer neuen Entwurfslast (ohne Lage x) */
-export const LAST_VORGABE = {
-  zahnrad: { d: 100, beta: 0, alphaN: 20, flanke: 'rechts', phi: 0, T: 0, zeit: 'statisch' },
-  kraft: { zeit: 'statisch' },
-  moment: { T: 0, zeit: 'statisch' },
-} as const;
-
 export const Q_GEO_STD = ['d', 'notch.kind', 'notch.D', 'notch.r', 'notch.m', 'notch.dL', 'notch.anzahl', 'notch.profil', 'notch.umlaufend',
   ...['alpha', 'G', 'beta'].flatMap((g) => ['zd', 'b', 't'].map((l) => `notch.${g}.${l}`))];
 export const Q_OFL_STD = ['oberflaeche.Rz'];
@@ -1000,39 +773,23 @@ export function entwurfStandard(e: Entwurf): Standardwerte {
   return eintraege(e, ENTWURF_STD, undefined, 'entwurf.');
 }
 
-/** Einträge für eine Entwurfslast; mit `vergleich` nur die Felder, die noch den Vorgabewert haben (ohne Lage x) */
-export function lastStandard(l: EntwurfLast, vergleich = false): Standardwerte {
-  const mitZeit = { ...l, zeit: l.zeit ?? 'statisch' };
-  const pfade = LAST_STD[l.art].filter((k) => !vergleich || k !== 'x');
-  return eintraege(mitZeit, pfade, vergleich ? LAST_VORGABE[l.art] : undefined, `entwurf.lasten#${l.id}.`);
+/** Einträge für eine Entwurfslast */
+export function lastStandard(l: EntwurfLast): Standardwerte {
+  return eintraege({ ...l, zeit: l.zeit ?? 'statisch' }, LAST_STD[l.art], undefined, `entwurf.lasten#${l.id}.`);
 }
 
 /**
  * Standardwerte eines Querschnitts. Übernommene Werte zählen nicht: Geometrie aus der Gestaltung, Rauheit nach Art des
- * Abschnitts, Lasten aus dem Entwurf. Mit `vergleich` (ältere Stände) nur Felder, die noch den Vorgabewert haben.
+ * Abschnitts, Lasten aus dem Entwurf.
  */
-export function querschnittStandard(q: Querschnitt, vergleich = false): Standardwerte {
+export function querschnittStandard(q: Querschnitt): Standardwerte {
   const pfade = [
     ...(q.geoQuelle === 'eigen' ? Q_GEO_STD : []),
     ...(q.geoQuelle === 'eigen' && !q.kerbstelle ? Q_OFL_STD : []),
     ...(q.lastQuelle === 'eigen' ? Q_LAST_STD : []),
     'lastfall',
   ];
-  if (!vergleich) return eintraege(q, pfade);
-  const basis = { ...neuerQuerschnitt(1), standard: undefined };
-  const vorgabe = { ...basis, notch: standardKerbe(q.notch.kind, basis.d, { kind: 'none' }) };
-  return eintraege(q, pfade, vorgabe);
-}
-
-/** Standardwerte eines älteren Projekts durch Vergleich mit den Vorgabewerten */
-function projektStandardAlt(p: Projekt): Standardwerte {
-  const e = p.entwurf;
-  return {
-    ...eintraege(p, PROJEKT_STD.filter((k) => k !== 'deff' || p.deffQuelle !== 'gestaltung'), neuesProjekt()),
-    ...eintraege(p.betrieb ?? neuerBetrieb(), BETRIEB_STD, neuerBetrieb(), 'betrieb.'),
-    ...(e ? eintraege(e, ENTWURF_STD, neuerEntwurf(), 'entwurf.') : {}),
-    ...(e ? e.lasten.reduce((s, l) => ({ ...s, ...lastStandard(l, true) }), {}) : {}),
-  };
+  return eintraege(q, pfade);
 }
 
 /** Patch zum Anlegen des Entwurfs */
@@ -1061,12 +818,53 @@ export function ohneStandard(q: Querschnitt, pfade: string[]): Standardwerte {
   return ohne(q.standard, pfade);
 }
 
+// ---------- Speicherung ----------
+
+/** Speicherschlüssel; ältere Stände (din743-projekte-v1/v2) werden bewusst nicht mehr gelesen */
+const KEY = 'shaftcheck-wellen-v3';
+const FORMAT = 'shaftcheck';
+const VERSION = 3;
+
+const istObjekt = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/**
+ * Ergänzt fehlende Felder aus `vorgabe`: einfache Objekte rekursiv, Listen und Werte kommen unverändert aus `wert`.
+ * Standardwerte (`standard`) werden nie ergänzt, ebenso wenig Varianten mit anderer Art (`kind`, z. B. eine andere Kerbform).
+ * So bleiben gespeicherte Wellen gültig, wenn neue Felder hinzukommen.
+ */
+export function mitVorgaben<T>(vorgabe: T, wert: unknown): T {
+  if (!istObjekt(vorgabe) || !istObjekt(wert)) return (wert === undefined ? vorgabe : wert) as T;
+  if ('kind' in vorgabe && 'kind' in wert && vorgabe.kind !== wert.kind) return wert as T;
+  const out: Record<string, unknown> = { ...wert };
+  for (const [k, v] of Object.entries(vorgabe)) {
+    if (k === 'standard') continue;
+    out[k] = k in wert ? (istObjekt(v) && istObjekt(wert[k]) ? mitVorgaben(v, wert[k]) : wert[k]) : v;
+  }
+  return out as T;
+}
+
+/** Gespeicherte oder importierte Welle mit allen Feldern */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normiere(raw: any): Projekt {
+  const p = mitVorgaben(neuesProjekt(), raw);
+  p.standard = raw?.standard ?? {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  p.querschnitte = (Array.isArray(raw?.querschnitte) ? raw.querschnitte : []).map((q: any) => mitVorgaben(neuerQuerschnitt(1), q));
+  p.entwurf = raw?.entwurf ? mitVorgaben(neuerEntwurf(), raw.entwurf) : undefined;
+  p.gestaltung = raw?.gestaltung ?? undefined;
+  p.betrieb = raw?.betrieb ? mitVorgaben(neuerBetrieb(), raw.betrieb) : undefined;
+  p.lagerung = raw?.lagerung ? mitVorgaben(neueLagerauslegung(p), raw.lagerung) : undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  p.verbindungen = Array.isArray(raw?.verbindungen) ? raw.verbindungen.map((v: any) => mitVorgaben(neueVerbindung(p), v)) : undefined;
+  return p;
+}
+
 export function laden(): Projekt[] {
   try {
-    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(KEY_V1);
+    const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const data = JSON.parse(raw);
-    return Array.isArray(data) ? data.map(migriereProjekt) : [];
+    return Array.isArray(data) ? data.map(normiere) : [];
   } catch {
     return [];
   }
@@ -1081,13 +879,13 @@ export function speichern(projekte: Projekt[]) {
 }
 
 export interface ExportDatei {
-  format: 'din743-rechner';
-  version: 1 | 2;
+  format: typeof FORMAT;
+  version: typeof VERSION;
   projekt: Projekt;
 }
 
 export function exportiere(p: Projekt) {
-  const data: ExportDatei = { format: 'din743-rechner', version: 2, projekt: p };
+  const data: ExportDatei = { format: FORMAT, version: VERSION, projekt: p };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -1099,8 +897,11 @@ export function exportiere(p: Projekt) {
 
 export function importiere(text: string): Projekt {
   const data = JSON.parse(text) as ExportDatei;
-  if (data?.format !== 'din743-rechner' || !data.projekt) throw new Error('Keine gültige ShaftCheck-Datei.');
-  return { ...migriereProjekt(data.projekt), id: uid(), geaendert: new Date().toISOString() };
+  if (data?.format !== FORMAT || !data.projekt) {
+    if ((data as { format?: string })?.format === 'din743-rechner') throw new Error('Die Datei stammt aus einer älteren Version von ShaftCheck und lässt sich nicht mehr laden.');
+    throw new Error('Keine gültige ShaftCheck-Datei.');
+  }
+  return { ...normiere(data.projekt), id: uid(), geaendert: new Date().toISOString() };
 }
 
 /** Richtdurchmesser d'(x) aus dem Entwurf (größter Wert im Lastzyklus) */

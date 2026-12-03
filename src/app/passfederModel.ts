@@ -14,6 +14,7 @@ import {
   wellenfeld,
   feldZerlegen,
   zahnwelle,
+  type Abschnitt,
   type Element,
   type Fuegeart,
   type PressverbandEingabe,
@@ -41,6 +42,18 @@ export interface PfWerkstoffEingabe {
   fS: number;
 }
 
+/** Nabenwerkstoff, gemeinsam für alle Verbindungsarten; pv: Werkstoffart nach DIN 7190-1, Tabelle 7 (E, ν, α) */
+export interface NabenWerkstoffEingabe extends PfWerkstoffEingabe {
+  pv: string;
+}
+
+/** Werkstoffart nach DIN 7190-1 zur Werkstoffgruppe (GJL nach der Zugfestigkeit) */
+export function pvArtFuer(gruppe: PassfederWerkstoffGruppe, R: number): string {
+  if (gruppe === 'gjl') return R >= 225 ? 'gjl250' : 'gjl200';
+  if (gruppe === 'gjs') return 'gjs';
+  return 'stahl';
+}
+
 export type VerbindungsArt = 'passfeder' | 'pressverband' | 'profil';
 export const ART_NAME: Record<VerbindungsArt, string> = { passfeder: 'Passfeder', pressverband: 'Pressverband', profil: 'Profilwelle' };
 /** Element der Gestaltung je Verbindungsart */
@@ -59,10 +72,6 @@ export interface PvDaten {
   RzI: number;
   /** Bohrung der Welle (0 = Vollwelle) */
   DiI: number;
-  /** Nabenwerkstoff: Art nach DIN 7190-1, Tabelle 7, Name und ReL bzw. Rp0,2 (spröde: Rm) */
-  nabeArt: string;
-  nabeName: string;
-  nabeRe: number;
   SPA: number;
   SPI: number;
   plastisch: boolean;
@@ -94,7 +103,7 @@ export interface PassfederVerbindung {
   art: VerbindungsArt;
   /** Last des Entwurfs, an der die Nabe sitzt (Lage und Drehmoment) */
   lastId?: string;
-  /** verknüpftes Passfeder-Element der Gestaltung (Abschnitt:passfeder:Index); dann gelten dessen Maße */
+  /** verknüpftes Passfeder-Element der Gestaltung (Kennung des Elements); dann gelten dessen Maße */
   elementId?: string;
   /** Maße der Verbindung; bei Verknüpfung mit der Gestaltung deren letzter Stand */
   d: number;
@@ -121,7 +130,7 @@ export interface PassfederVerbindung {
   NL: number;
   /** Wellenwerkstoff aus den Grunddaten; nur fS wird hier gewählt */
   fSWelle: number;
-  nabe: PfWerkstoffEingabe;
+  nabe: NabenWerkstoffEingabe;
   feder: PfWerkstoffEingabe;
   pv: PvDaten;
   pw: PwDaten;
@@ -152,10 +161,10 @@ export function wnvElemente(p: Projekt): PassfederElement[] {
   const out: PassfederElement[] = [];
   for (const s of kontur(g.abschnitte)) {
     const a = s.abschnitt;
-    a.elemente.forEach((e, j) => {
+    a.elemente.forEach((e) => {
       if (e.kind !== 'passfeder' && e.kind !== 'pressverband' && e.kind !== 'keilwelle') return;
       out.push({
-        id: `${a.id}:${e.kind}:${j}`,
+        id: e.id,
         kind: e.kind,
         profil: e.kind === 'keilwelle' ? e.profil : undefined,
         name: `${a.name}: ${KIND_NAME[e.kind]}`,
@@ -170,7 +179,6 @@ export function wnvElemente(p: Projekt): PassfederElement[] {
   }
   return out;
 }
-export const passfederElemente = wnvElemente;
 
 const artVonElement = (el: PassfederElement): VerbindungsArt => (el.kind === 'passfeder' ? 'passfeder' : el.kind === 'pressverband' ? 'pressverband' : 'profil');
 
@@ -203,7 +211,7 @@ export function neueVerbindung(p: Projekt, el?: PassfederElement, last?: Entwurf
     NW: 1e7,
     NL: 1e8,
     fSWelle: 1.3,
-    nabe: { gruppe: 'verguetungsstahl', name: 'C45', R: 430, fS: 1.5 },
+    nabe: { gruppe: 'verguetungsstahl', name: 'C45', R: 430, fS: 1.5, pv: 'stahl' },
     feder: { gruppe: 'blankstahl', name: 'C45+C', R: 430, fS: 1.1 },
     pv: {
       passung: 'iso',
@@ -214,9 +222,6 @@ export function neueVerbindung(p: Projekt, el?: PassfederElement, last?: Entwurf
       RzA: 6.3,
       RzI: 4,
       DiI: 0,
-      nabeArt: 'stahl',
-      nabeName: 'C45',
-      nabeRe: 430,
       SPA: 1.1,
       SPI: 1.1,
       plastisch: false,
@@ -233,7 +238,7 @@ export function neueVerbindung(p: Projekt, el?: PassfederElement, last?: Entwurf
 }
 
 /** Vorbelegte Werte einer neuen Verbindung, die als Standardwerte gekennzeichnet werden */
-const V_STANDARD_PFADE = ['D', 'a0Rel', 'NL', 'fSWelle', 'nabe.R', 'nabe.fS', 'feder.R', 'feder.fS', 'pv.RzA', 'pv.RzI', 'pv.SPA', 'pv.SPI', 'pv.nu', 'pv.Sr', 'pv.tAzul', 'pv.nabeRe', 'pw.S'];
+const V_STANDARD_PFADE = ['D', 'a0Rel', 'NL', 'fSWelle', 'nabe.R', 'nabe.fS', 'feder.R', 'feder.fS', 'pv.RzA', 'pv.RzI', 'pv.SPA', 'pv.SPI', 'pv.nu', 'pv.Sr', 'pv.tAzul', 'pw.S'];
 
 export function verbindungStandard(v: PassfederVerbindung): Standardwerte {
   return eintraege(v, V_STANDARD_PFADE, undefined, `verbindungen#${v.id}.`);
@@ -444,7 +449,7 @@ function rechnePressverband(p: Projekt, v: PassfederVerbindung, el: PassfederEle
   if (!(l > 0)) return { fehler: 'Die Fugenlänge fehlt.', momentQuelle };
   if (!(pv.DiI < d)) return { fehler: 'Die Wellenbohrung muss kleiner als d sein.', momentQuelle };
   const w = werkstoff(p);
-  const nabeArt = PV_WERKSTOFFE[pv.nabeArt] ?? PV_WERKSTOFFE.stahl;
+  const nabeArt = PV_WERKSTOFFE[v.nabe.pv] ?? PV_WERKSTOFFE.stahl;
   const T = mo.KA * mo.Mtnenn;
   const eingabe: PressverbandEingabe = {
     DF: d,
@@ -455,7 +460,7 @@ function rechnePressverband(p: Projekt, v: PassfederVerbindung, el: PassfederEle
     Uk: U.Uk,
     RzA: pv.RzA,
     RzI: pv.RzI,
-    nabe: { ...nabeArt, name: pv.nabeName, Re: pv.nabeRe },
+    nabe: { ...nabeArt, name: v.nabe.name, Re: v.nabe.R },
     welle: { ...PV_WERKSTOFFE.stahl, name: w.name, Re: w.sigmaS },
     SPA: pv.SPA,
     SPI: pv.SPI,
@@ -508,20 +513,6 @@ export function verbindungenAnlegen(): Partial<Projekt> {
   return { verbindungen: [] };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function migriereVerbindungen(raw: any, p: Projekt): PassfederVerbindung[] {
-  if (!Array.isArray(raw)) return [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return raw.map((v: any) => {
-    const b = neueVerbindung(p);
-    // Stand vom 2026-12-01: Kennung = Element der Gestaltung
-    const alt = v?.quelle === 'gestaltung' ? { id: uid(), elementId: v.id } : {};
-    const { quelle: _q, ...rest } = v ?? {};
-    void _q;
-    return { ...b, lastQuelle: 'eigen', art: 'passfeder', ...rest, ...alt, nabe: { ...b.nabe, ...v?.nabe }, feder: { ...b.feder, ...v?.feder }, pv: { ...b.pv, ...v?.pv }, pw: { ...b.pw, ...v?.pw } };
-  });
-}
-
 /** Übersicht aller Verbindungen für die Modulkarte; Smin ist die kleinste Sicherheit bezogen auf ihren Sollwert */
 export function verbindungenStatus(p: Projekt): { n: number; offen: number; ok: boolean; Smin: number } {
   const liste = verbindungen(p);
@@ -571,14 +562,15 @@ export function erforderlicheLaenge(p: Projekt, v: PassfederVerbindung, el?: Pas
   return undefined;
 }
 
-/** Element der Gestaltung zur Verbindung */
+/** Element der Gestaltung zur Verbindung; ein vorhandenes Element behält seine Kennung */
 function elementFuer(v: PassfederVerbindung, laenge: number, xRel: number, alt?: Element): Element {
-  if (v.art === 'passfeder') return { kind: 'passfeder', anzahl: v.anzahl, xRel, laenge };
-  if (v.art === 'pressverband') return { kind: 'pressverband', xRel, laenge };
+  const id = alt?.id ?? uid();
+  if (v.art === 'passfeder') return { id, kind: 'passfeder', anzahl: v.anzahl, xRel, laenge };
+  if (v.art === 'pressverband') return { id, kind: 'pressverband', xRel, laenge };
   const k = v.pw.profil === 'keilwelle' ? keilwelleFuer(v.pw.reihe, v.d) : undefined;
   const df = v.pw.profil === 'keilwelle' ? (k?.d ?? v.d * 0.88) : zahnwelle(v.d, v.pw.m, v.pw.z || undefined).df1;
   const auslauf = alt?.kind === 'keilwelle' ? alt.auslauf : 0;
-  return { kind: 'keilwelle', profil: v.pw.profil, xRel, laenge, df: Math.round(df * 100) / 100, auslauf };
+  return { id, kind: 'keilwelle', profil: v.pw.profil, xRel, laenge, df: Math.round(df * 100) / 100, auslauf };
 }
 
 /**
@@ -589,55 +581,36 @@ export function inGestaltung(p: Projekt, v: PassfederVerbindung): { patch?: Part
   const g = p.gestaltung;
   if (!g) return { fehler: 'Es gibt noch keine Gestaltung.' };
   const kind = ART_KIND[v.art];
-  const els = wnvElemente(p);
-  const el = v.elementId ? els.find((e) => e.id === v.elementId && e.kind === kind) : undefined;
-  let abschnittId: string;
-  let j: number;
-  if (el) {
-    [abschnittId] = el.id.split(`:${kind}:`);
-    j = Number(el.id.split(`:${kind}:`)[1]);
-  } else {
+  const el = v.elementId ? wnvElemente(p).find((e) => e.id === v.elementId && e.kind === kind) : undefined;
+  let a: Abschnitt | undefined;
+  if (el) a = g.abschnitte.find((x) => x.elemente.some((e) => e.id === el.id));
+  else {
     const last = momentLasten(p).find((l) => l.id === v.lastId);
     if (!last) return { fehler: 'Die Verbindung hat keine Lage. Sie wird an einer Last des Entwurfs angelegt.' };
-    const a = abschnittBei(g, last.x);
+    a = abschnittBei(g, last.x);
     if (!a) return { fehler: `An der Stelle x = ${last.x} mm hat die Gestaltung keinen Abschnitt.` };
-    abschnittId = a.id;
-    j = a.elemente.findIndex((e) => e.kind === kind);
-    if (j >= 0 && (p.verbindungen ?? []).some((x) => x.elementId === `${a.id}:${kind}:${j}` && x.id !== v.id))
-      return { fehler: `${KIND_NAME[kind]} in „${a.name}“ gehört schon zu einer anderen Verbindung.` };
   }
-  const a = g.abschnitte.find((x) => x.id === abschnittId)!;
-  const laenge = Math.min(v.l, a.l);
-  const elemente = [...a.elemente];
-  if (j >= 0 && elemente[j]?.kind === kind) {
-    const alt = elemente[j];
-    const xRel = Math.max(0, Math.min((alt as { xRel: number }).xRel, a.l - laenge));
-    elemente[j] = elementFuer(v, laenge, xRel, alt);
+  if (!a) return { fehler: 'Das verknüpfte Element gibt es in der Gestaltung nicht mehr.' };
+  const abschnitt = a;
+  const belegt = new Set((p.verbindungen ?? []).filter((x) => x.id !== v.id).map((x) => x.elementId));
+  const alt = el ? abschnitt.elemente.find((e) => e.id === el.id) : abschnitt.elemente.find((e) => e.kind === kind && !belegt.has(e.id));
+  if (!el && !alt && abschnitt.elemente.some((e) => e.kind === kind))
+    return { fehler: `${KIND_NAME[kind]} in „${abschnitt.name}“ gehört schon zu einer anderen Verbindung.` };
+  const laenge = Math.min(v.l, abschnitt.l);
+  let neuesEl: Element;
+  let elemente: Element[];
+  if (alt) {
+    const xRel = Math.max(0, Math.min((alt as { xRel: number }).xRel, abschnitt.l - laenge));
+    neuesEl = elementFuer(v, laenge, xRel, alt);
+    elemente = abschnitt.elemente.map((e) => (e.id === alt.id ? neuesEl : e));
   } else {
     // Pressverband und Profil beginnen am Abschnittsrand, die Passfeder sitzt mittig
-    elemente.push(elementFuer(v, laenge, v.art === 'passfeder' ? Math.max(0, (a.l - laenge) / 2) : 0));
-    j = elemente.length - 1;
+    neuesEl = elementFuer(v, laenge, v.art === 'passfeder' ? Math.max(0, (abschnitt.l - laenge) / 2) : 0);
+    elemente = [...abschnitt.elemente, neuesEl];
   }
-  const elementId = `${a.id}:${kind}:${j}`;
-  const gestaltung = { ...g, abschnitte: g.abschnitte.map((x) => (x.id === a.id ? { ...x, elemente } : x)) };
-  const neu: PassfederVerbindung = { ...v, elementId, d: a.d, l: laenge, nabenlaenge: v.nabenlaenge > 0 ? v.nabenlaenge : a.l };
+  const gestaltung = { ...g, abschnitte: g.abschnitte.map((x) => (x.id === abschnitt.id ? { ...x, elemente } : x)) };
+  const neu: PassfederVerbindung = { ...v, elementId: neuesEl.id, d: abschnitt.d, l: laenge, nabenlaenge: v.nabenlaenge > 0 ? v.nabenlaenge : abschnitt.l };
   const verbindungen = (p.verbindungen ?? []).map((x) => (x.id === v.id ? neu : x));
-  const text = `${a.name}: ${ART_NAME[v.art]} ${laenge} mm${laenge < v.l ? ` (gekürzt auf die Abschnittslänge ${a.l} mm)` : ''}`;
+  const text = `${abschnitt.name}: ${ART_NAME[v.art]} ${laenge} mm${laenge < v.l ? ` (gekürzt auf die Abschnittslänge ${abschnitt.l} mm)` : ''}`;
   return { patch: { gestaltung, verbindungen }, text };
-}
-
-/** Verknüpft Verbindungen an Lasten mit den Passfedern einer neu vorgeschlagenen Gestaltung */
-export function verknuepfeMitGestaltung(p: Projekt): PassfederVerbindung[] | undefined {
-  if (!p.verbindungen || !p.gestaltung) return p.verbindungen;
-  const alle = wnvElemente(p);
-  return p.verbindungen.map((v) => {
-    const last = momentLasten(p).find((l) => l.id === v.lastId);
-    if (!last) return { ...v, elementId: undefined };
-    const els = alle.filter((e) => e.kind === ART_KIND[v.art]);
-    const el = els.find((e) => last.x >= e.x0 - 1e-6 && last.x <= e.x1 + 1e-6) ?? els.find((e) => {
-      const a = abschnittBei(p.gestaltung, last.x);
-      return a && e.id.startsWith(`${a.id}:`);
-    });
-    return el ? { ...v, elementId: el.id, d: el.d, l: el.l, anzahl: el.anzahl } : { ...v, elementId: undefined };
-  });
 }

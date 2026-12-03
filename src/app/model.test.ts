@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { beispielProjekt, berechne, ermuedung, neuerBetrieb, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, migriereProjekt, neueGestaltung, neuerEntwurf, neuesProjekt, wirksam } from './model';
+import { beispielProjekt, berechne, ermuedung, neuerBetrieb, kerbstellenStatus, querschnittListe, rauheitFuer, entwurfsLasten, gestaltungKerbstellen, importiere, lastFehler, loeseEntwurf, normiere, neuerEntwurf, neuesProjekt, wirksam } from './model';
 import { kerbstellen, type Abschnitt } from '../core';
 
-/** Projekt, wie es Version 1 gespeichert bzw. exportiert hat */
+/** Welle mit unvollständig gespeicherten Feldern */
 const v1Projekt = {
   id: 'alt',
   name: 'Zwischenwelle',
@@ -18,7 +18,7 @@ const v1Projekt = {
     {
       id: 'q1',
       name: 'Lagersitz',
-      position: 42.5,
+      x: 42.5,
       d: 45,
       notch: { kind: 'absatz', D: 55, r: 2 },
       oberflaeche: { Rz: 6.3 },
@@ -36,46 +36,40 @@ const v1Projekt = {
   geaendert: '2026-11-29T10:00:00.000Z',
 };
 
-describe('Migration auf Datenmodell v2', () => {
-  it('übernimmt alle v1-Werte und macht aus position die Koordinate x', () => {
-    const p = migriereProjekt(v1Projekt);
+describe('Speichern und Laden', () => {
+  it('ergänzt fehlende Felder und behält alle gespeicherten Werte', () => {
+    const p = normiere(v1Projekt);
     expect(p.name).toBe('Zwischenwelle');
     expect(p.werkstoffName).toBe('C45');
     const [q1, q2] = p.querschnitte;
     expect(q1.x).toBe(42.5);
-    expect('position' in q1).toBe(false);
     expect(q1.d).toBe(45);
     expect(q1.lasten.Mt.wert).toBe(400);
     expect(q1.stossfaktor).toBe(1.5);
     expect(q1.bestaetigt).toBe(true);
     expect(q1.lastQuelle).toBe('eigen');
-    expect(q1.geoQuelle).toBe('eigen');
-    expect(q2.x).toBeUndefined();
     expect(q2.notch).toEqual({ kind: 'passfeder', anzahl: 1 });
-    // fehlende Felder bekommen Standardwerte
     expect(q2.oberflaeche.Rz).toBeGreaterThan(0);
     expect(q2.lasten.Mb.verlauf).toBe('umlaufend');
   });
 
-  it('lässt v2-Projekte unverändert', () => {
-    const p = migriereProjekt(v1Projekt);
-    expect(migriereProjekt(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  it('lässt vollständige Wellen unverändert', () => {
+    const p = beispielProjekt();
+    expect(normiere(JSON.parse(JSON.stringify(p)))).toEqual(JSON.parse(JSON.stringify(p)));
   });
 
-  it('importiert Exportdateien der Version 1', () => {
-    const p = importiere(JSON.stringify({ format: 'din743-rechner', version: 1, projekt: v1Projekt }));
+  it('importiert eigene Dateien und lehnt ältere und fremde ab', () => {
+    const p = importiere(JSON.stringify({ format: 'shaftcheck', version: 3, projekt: v1Projekt }));
     expect(p.id).not.toBe('alt');
     expect(p.querschnitte[0].x).toBe(42.5);
-  });
-
-  it('lehnt fremde Dateien ab', () => {
+    expect(() => importiere(JSON.stringify({ format: 'din743-rechner', version: 1, projekt: v1Projekt }))).toThrow(/älteren Version/);
     expect(() => importiere('{"foo":1}')).toThrow();
   });
 });
 
 describe('Lasten aus dem Entwurf', () => {
   const p = {
-    ...migriereProjekt(v1Projekt),
+    ...normiere(v1Projekt),
     entwurf: {
       xA: 0,
       xB: 200,
@@ -115,7 +109,7 @@ describe('Lasten aus dem Entwurf', () => {
 });
 
 describe('Zeitverlauf der Entwurfslasten', () => {
-  const basis = migriereProjekt(v1Projekt);
+  const basis = normiere(v1Projekt);
   const projekt = (zeitKurbel: 'statisch' | 'wechselnd', umlaufend = true) => ({
     ...basis,
     entwurf: {
@@ -151,14 +145,6 @@ describe('Zeitverlauf der Entwurfslasten', () => {
     expect(r.lasten.Mb.wert).toBeCloseTo(50, 6);
     expect(r.lasten.Mt).toMatchObject({ verlauf: 'statisch' });
   });
-
-  it('übernimmt den früheren Torsionsverlauf beim Laden', () => {
-    const alt = { ...v1Projekt, entwurf: { xA: 0, xB: 100, festlager: 'A', KA: 1, stossfaktor: 1, mtVerlauf: 'wechselnd', SD: 4, lasten: [{ id: 'k', art: 'moment', name: 'K', x: 0, T: 10 }] } };
-    const p = migriereProjekt(alt);
-    expect(p.entwurf?.umlaufend).toBe(true);
-    expect(p.entwurf?.lasten[0].zeit).toBe('wechselnd');
-    expect('mtVerlauf' in (p.entwurf ?? {})).toBe(false);
-  });
 });
 
 describe('Zahnrad mit wechselndem Drehmoment', () => {
@@ -177,7 +163,7 @@ describe('Zahnrad mit wechselndem Drehmoment', () => {
 });
 
 describe('Geometrie aus der Gestaltung', () => {
-  const basis = migriereProjekt(v1Projekt);
+  const basis = normiere(v1Projekt);
   const entwurf = {
     xA: 20, xB: 220, festlager: 'A' as const, KA: 1, stossfaktor: 1, umlaufend: true, SD: 4,
     lasten: [
@@ -187,35 +173,19 @@ describe('Geometrie aus der Gestaltung', () => {
     ],
   };
 
-  it('Startvorschlag deckt den Entwurf ab und ist nirgends dünner als nötig', async () => {
-    const { neueGestaltung, loeseEntwurf, richtdurchmesser, alpha0An } = await import('./model');
+  it('eine neue Gestaltung beginnt mit dem linken Wellenende, mindestens so dick wie d′', async () => {
+    const { neueGestaltung, dStrichFunktion } = await import('./model');
     const p = { ...basis, entwurf };
     const g = neueGestaltung(p);
-    const l = loeseEntwurf(entwurf).ergebnis!;
-    let x = 0;
-    for (const a of g.abschnitte) {
-      for (let i = 0; i <= 10; i++) {
-        const xi = x + (a.l * i) / 10;
-        const ds = richtdurchmesser(p, entwurf, l.spitze.amStelle(xi), alpha0An(entwurf, l, xi));
-        expect(a.d).toBeGreaterThanOrEqual(ds - 1e-6);
-      }
-      x += a.l;
-    }
-    expect(x).toBeGreaterThanOrEqual(220);
-    // von innen nach außen abgestuft: bis zum dicksten Abschnitt steigend, danach fallend
-    const ds = g.abschnitte.map((a) => a.d);
-    const iMax = ds.indexOf(Math.max(...ds));
-    ds.forEach((d, i) => {
-      if (i > 0 && i <= iMax) expect(d).toBeGreaterThan(ds[i - 1]);
-      if (i > iMax) expect(d).toBeLessThan(ds[i - 1]);
-    });
-    expect(g.abschnitte.some((a) => a.name === 'Nabensitz Rad' && a.elemente.some((e) => e.kind === 'passfeder'))).toBe(true);
+    expect(g.abschnitte).toHaveLength(1);
+    expect(g.abschnitte[0].art).toBe('wellenende');
+    const ds = dStrichFunktion(p)!;
+    for (let x = 20; x <= 220; x += 10) expect(g.abschnitte[0].d).toBeGreaterThanOrEqual(ds(x) - 1e-6);
   });
 
   it('verknüpfter Querschnitt übernimmt d, Kerbe und x und die Lasten an dieser Stelle', async () => {
-    const { neueGestaltung, gestaltungKerbstellen } = await import('./model');
-    const p0 = { ...basis, entwurf };
-    const p = { ...p0, gestaltung: neueGestaltung(p0) };
+    const { gestaltungKerbstellen } = await import('./model');
+    const p = { ...basis, entwurf, gestaltung: beispielProjekt().gestaltung };
     const k = gestaltungKerbstellen(p).find((kk) => kk.notch.kind === 'passfeder')!;
     const q = { ...basis.querschnitte[0], geoQuelle: 'gestaltung' as const, kerbstelle: k.id, lastQuelle: 'entwurf' as const, d: 1, x: 0 };
     const w = wirksam(p, q);
@@ -240,7 +210,7 @@ describe('Geometrie aus der Gestaltung', () => {
 describe('Gewinde im Nachweis', () => {
   it('verknüpfter Querschnitt am Gewindegrund lässt sich berechnen', async () => {
     const { berechne } = await import('./model');
-    const basis = migriereProjekt(v1Projekt);
+    const basis = normiere(v1Projekt);
     const p = {
       ...basis,
       gestaltung: {
@@ -294,7 +264,7 @@ describe('Referenz: Abtriebswelle mit Kurbeln (Konstruktionsübung)', () => {
 
   it('Eingabe in der 0°- oder der 180°-Lage liefert dieselben Nachweislasten und denselben Richtdurchmesser', async () => {
     const { entwurfsLasten, richtdurchmesser, alpha0An, loeseEntwurf } = await import('./model');
-    const basis = migriereProjekt(v1Projekt);
+    const basis = normiere(v1Projekt);
     const ergebnisse = [75785, -75785].map((T) => {
       const e = entwurf(T);
       const p = { ...basis, entwurf: e };
@@ -321,8 +291,8 @@ describe('Zwischenspeicher', () => {
     expect(loeseEntwurf(e2).ergebnis!.spitze.lager.B.radial).not.toBeCloseTo(loeseEntwurf(e).ergebnis!.spitze.lager.B.radial, 6);
   });
   it('Kerbstellen folgen Änderungen an Gestaltung und Entwurf', () => {
-    const p0 = { ...neuesProjekt(), entwurf: beispielProjekt().entwurf! };
-    const p = { ...p0, gestaltung: neueGestaltung(p0) };
+    const b = beispielProjekt();
+    const p = { ...neuesProjekt(), entwurf: b.entwurf!, gestaltung: b.gestaltung! };
     const ks = gestaltungKerbstellen(p);
     expect(gestaltungKerbstellen({ ...p })).toBe(ks);
     expect(gestaltungKerbstellen({ ...p, entwurf: { ...p.entwurf!, xA: p.entwurf!.xA + 5 } })).not.toBe(ks);
@@ -349,42 +319,6 @@ describe('Neue Projekte und Beispiel', () => {
       const n = ab[i + 1];
       if (n && (a.art === 'lagersitz' || n.art === 'lagersitz')) expect(a.uebergang.r).toBeLessThanOrEqual(2);
     });
-  });
-});
-
-describe('Umstellung Pressverband und Profilwelle', () => {
-  it('alter Pressverband wird Element über den ganzen Abschnitt, Verknüpfungen folgen', () => {
-    const alt = {
-      ...neuesProjekt(),
-      gestaltung: {
-        abschnitte: [
-          { id: 'n', art: 'nabensitz', name: 'Nabe', d: 50, l: 60, uebergang: { kind: 'absatz', r: 1 }, elemente: [{ kind: 'pressverband' }, { kind: 'sicherungsring', xRel: 55, m: 2, t: 1, r: 0.2 }, { kind: 'keilwelle', profil: 'zahnwelle' }] },
-        ],
-      },
-      querschnitte: [
-        { id: 'q1', name: 'a', geoQuelle: 'gestaltung', kerbstelle: 'n:pressverband:0', x: 60 },
-        { id: 'q2', name: 'b', geoQuelle: 'gestaltung', kerbstelle: 'n:sicherungsring:1' },
-      ],
-    };
-    const p = migriereProjekt(JSON.parse(JSON.stringify(alt)));
-    const a = p.gestaltung!.abschnitte[0];
-    expect(a.elemente.map((e) => e.kind)).toEqual(['pressverband', 'sicherungsring', 'keilwelle']);
-    expect(a.elemente[0]).toMatchObject({ xRel: 0, laenge: 60 });
-    expect(a.elemente[2]).toMatchObject({ xRel: 0, laenge: 60, df: 50, auslauf: 0 });
-    expect(p.querschnitte.map((q) => q.kerbstelle)).toEqual(['n:pressverband:0:rechts', 'n:sicherungsring:1']);
-    const ks = gestaltungKerbstellen(p).map((k) => k.id);
-    expect(ks).toEqual(expect.arrayContaining(['n:pressverband:0:links', 'n:pressverband:0:rechts', 'n:sicherungsring:1', 'n:keilwelle:2']));
-  });
-  it('Pressverband als Eigenschaft (Zwischenstand) wird ebenfalls Element', () => {
-    const alt = {
-      ...neuesProjekt(),
-      gestaltung: { abschnitte: [{ id: 'm', art: 'zylinder', name: 'M', d: 40, l: 30, uebergang: { kind: 'absatz', r: 1 }, elemente: [] }, { id: 'n', art: 'nabensitz', name: 'Nabe', d: 50, l: 60, uebergang: { kind: 'absatz', r: 1 }, elemente: [{ kind: 'passfeder', anzahl: 1, xRel: 5, laenge: 50 }], pressverband: true }] },
-      querschnitte: [{ id: 'q1', name: 'a', geoQuelle: 'gestaltung', kerbstelle: 'n:pressverband', x: 30 }],
-    };
-    const p = migriereProjekt(JSON.parse(JSON.stringify(alt)));
-    expect(p.gestaltung!.abschnitte[1].elemente.map((e) => e.kind)).toEqual(['passfeder', 'pressverband']);
-    expect(p.querschnitte[0].kerbstelle).toBe('n:pressverband:1:links');
-    expect('pressverband' in p.gestaltung!.abschnitte[1]).toBe(false);
   });
 });
 
@@ -424,11 +358,11 @@ describe('Querschnittsliste und Kerbstellen-Status', () => {
 });
 
 describe('Betrieb nach DIN 743-4', () => {
-  it('Migration ergänzt Parameter und verwirft ungültige Art', () => {
-    const p = migriereProjekt({ ...neuesProjekt(), betrieb: { art: 'xyz', stufen: [{ faktor: 1, n: 1e4 }], parameter: { DM: 0.5 } } });
-    expect(p.betrieb!.art).toBe('dauer');
+  it('Laden ergänzt fehlende Parameter', () => {
+    const p = normiere({ ...neuesProjekt(), betrieb: { art: 'kollektiv', stufen: [{ faktor: 1, n: 1e4 }], parameter: { DM: 0.5 } } });
+    expect(p.betrieb!.art).toBe('kollektiv');
     expect(p.betrieb!.parameter).toEqual({ qSigma: 5, qTau: 8, ND: 1e6, NS: 1e3, DM: 0.5 });
-    expect(migriereProjekt(neuesProjekt()).betrieb).toBeUndefined();
+    expect(normiere(neuesProjekt()).betrieb).toBeUndefined();
   });
   it('Kollektiv mindert die Sicherheit nicht unter Teil 1 bei Σn ≥ ND, Zeitfestigkeit erhöht sie', () => {
     const p0 = beispielProjekt();
