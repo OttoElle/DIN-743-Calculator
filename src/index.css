@@ -717,13 +717,9 @@ div.hint { margin: 0.35rem 0 0; }
 .ablauf li > .icon, .ablauf .icons { color: var(--accent); display: inline-flex; gap: 0.35rem; }
 .ablauf .nr { position: absolute; top: 0.5rem; left: 0.6rem; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
 
-/* Easter Egg: das Logo dreht sich um seine Mittellinie, hinten steht die Version */
-.dreh-logo { display: block; padding: 0; border: 0; background: none; cursor: pointer; perspective: 600px; line-height: 0; }
+/* Easter Egg: das Logo dreht sich wie eine Welle um seine Mittellinie, hinten steht die Version */
+.dreh-logo { display: block; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
 .dreh-logo:hover, .dreh-logo:active { background: none; }
-.dreh-innen { display: grid; transform-style: preserve-3d; transition: transform 0.9s cubic-bezier(0.3, 0.1, 0.2, 1); }
-.dreh-seite { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.dreh-seite.hinten { transform: rotateX(180deg); }
-@media (prefers-reduced-motion: reduce) { .dreh-innen { transition: none; } }
 
 /* Baustein Mindestwerte */
 .mindestwerte { margin: 0.75rem 0; }
