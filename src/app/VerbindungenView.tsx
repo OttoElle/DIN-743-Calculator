@@ -28,8 +28,8 @@ import { Explain, Hilfe } from './help';
 import { Icon } from './Icons';
 import { uid, type Welle, type Zeitverlauf } from './model';
 import { markierer, type StandardMarke } from './standard';
-import { ART_NAME, verbindungStandard, erforderlicheLaenge, freieLasten, freiePassfedern, inGestaltung, lastwechsel, verbindungStandardPasst, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
-import { Hinweise, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
+import { ART_NAME, verbindungStandard, mindestwerte, type MindestKey, freieLasten, freiePassfedern, inGestaltung, lastwechsel, verbindungStandardPasst, passfederAnLast, momentLasten, neueVerbindung, rechneVerbindung, verbindungAnLast, verbindungAusElement, verbindungen, wellenseite, type WnvElement, type Verbindung, type PfWerkstoffEingabe, pvArtFuer, type PvDaten, type PwDaten, type VerbindungsArt, type VerbindungsErgebnis } from './passfederModel';
+import { Hinweise, Mindestwerte, BildWahl, Checkbox, Field, NochEinzugeben, NumberField, SelectField, StandardLeiste, HerkunftWahl, PruefStatusKopf, Uebernommen, ZeilenWahl, type Wertetabelle } from './ui';
 import { href } from './navigation';
 import { RZ_TABELLE } from './tabellen';
 import { Lastfaktoren, LastfaktorenAusEntwurf } from './Lastfaktoren';
@@ -39,7 +39,7 @@ import { Ergebnis } from './ergebnis';
 import { verbindungPruefstellen, type Pruefstelle } from './pruefstellen';
 import { verbindungBefunde } from './verbindungBefund';
 import { Bereiche, Kopf, useEingeklappt } from './bereiche';
-import { NabenWerkstoffTabelle } from './werkstoffWahl';
+import { NABEN_WERKSTOFFE, NabenWerkstoffTabelle, type NabenWerkstoff } from './werkstoffWahl';
 import { LaengenDiagramm, UebermassDiagramm } from './ergebnisDiagramme';
 import { KeilwellenTabelle, ZahnwellenTabelle } from './profilWahl';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug, verschiebe } from './liste';
@@ -55,6 +55,18 @@ const LAGE = [
 const VStd = createContext<(pfad: string, wert: unknown) => StandardMarke | undefined>(() => undefined);
 
 /** Werkstoffeingabe für Nabe und Passfeder; die Nabe nutzt sie bei allen Verbindungsarten (fS nur bei der Passfeder) */
+const EIGENER = '__eigener__';
+
+const MINDEST_LABEL: Record<MindestKey, (v: Verbindung) => ReactNode> = {
+  l: (v) => (v.art === 'passfeder' ? 'Passfederlänge l' : v.art === 'pressverband' ? <>Fugenlänge l<sub>F</sub></> : 'tragende Länge L'),
+  d: (v) => (v.art === 'profil' ? (v.pw.profil === 'zahnwelle' ? <>Bezugsdurchmesser d<sub>B</sub></> : 'Außendurchmesser D') : 'Wellendurchmesser d'),
+  D: () => 'Nabenaußen-Ø D',
+  U: () => <>Übermaß U<sub>k</sub> … U<sub>g</sub></>,
+  anzahl: () => 'Anzahl Passfedern',
+  reihe: () => 'Reihe DIN ISO 14',
+};
+const MINDEST_EINHEIT: Partial<Record<MindestKey, string>> = { l: 'mm', d: 'mm', D: 'mm', U: 'µm' };
+
 function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; teil: PassfederBauteil; w: T; onChange: (w: T) => void; fS?: boolean; children?: ReactNode }) {
   const { w } = props;
   const std = useContext(VStd);
@@ -63,30 +75,64 @@ function WerkstoffEingabe<T extends PfWerkstoffEingabe>(props: { titel: string; 
   const mitFS = props.fS !== false;
   // die Werkstoffart nach DIN 7190-1 folgt der Gruppe, solange sie nicht eigens gewählt wird
   const art = (gruppe: PassfederWerkstoffGruppe, R: number, pv?: string) => ('pv' in w ? { pv: pv ?? pvArtFuer(gruppe, R) } : {});
+  const liste = NABEN_WERKSTOFFE.filter((x) => stuetzfaktoren(props.teil, x.gruppe));
+  const gruppenListe = gruppen.filter((g) => liste.some((x) => x.gruppe === g));
+  const bekannt = liste.some((x) => x.name === w.name);
+  const waehle = (n: NabenWerkstoff) =>
+    props.onChange({ ...w, name: n.name, gruppe: n.gruppe, R: n.R, fS: stuetzfaktoren(props.teil, n.gruppe)?.fS[0] ?? w.fS, ...art(n.gruppe, n.R, n.pv) });
   return (
     <div className="grid three">
-      <SelectField
-        label={props.titel}
-        value={w.gruppe}
-        options={gruppen.map((g) => ({ value: g, label: PF_GRUPPE_NAME[g] }))}
-        onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS, ...art(gruppe, w.R) })}
-      />
       <Field
-        label="Bezeichnung"
-        optional
+        label={props.titel}
         tabelle={(schliessen) => (
           <NabenWerkstoffTabelle
             teil={props.teil}
             aktiv={w.name}
             onWahl={(n) => {
-              props.onChange({ ...w, name: n.name, gruppe: n.gruppe, R: n.R, fS: stuetzfaktoren(props.teil, n.gruppe)?.fS[0] ?? w.fS, ...art(n.gruppe, n.R, n.pv) });
+              waehle(n);
               schliessen();
             }}
           />
         )}
+        hint={<Hilfe was="Werkstoff aus der Liste; Gruppe und Streckgrenze werden mit eingetragen. Fehlt er, „Eigener Werkstoff“ mit Gruppe und Werten aus dem Werkstoffblatt." wofuer={mitFS ? 'Zulässige Flächenpressung nach DIN 6892.' : 'Zulässiger Fugendruck und Elastizitätswerte nach DIN 7190-1.'} />}
       >
-        {(id) => <input id={id} value={w.name} onChange={(e) => props.onChange({ ...w, name: e.target.value })} />}
+        {(id) => (
+          <select
+            id={id}
+            value={bekannt ? w.name : EIGENER}
+            onChange={(e) => {
+              const n = liste.find((x) => x.name === e.target.value);
+              if (n) waehle(n);
+              else props.onChange({ ...w, name: '' });
+            }}
+          >
+            {gruppenListe.map((g) => (
+              <optgroup key={g} label={PF_GRUPPE_NAME[g]}>
+                {liste.filter((x) => x.gruppe === g).map((x) => (
+                  <option key={x.name} value={x.name}>
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            <option value={EIGENER}>Eigener Werkstoff …</option>
+          </select>
+        )}
       </Field>
+      {!bekannt && (
+        <>
+          <SelectField
+            label="Werkstoffgruppe"
+            value={w.gruppe}
+            options={gruppen.map((g) => ({ value: g, label: PF_GRUPPE_NAME[g] }))}
+            onChange={(gruppe) => props.onChange({ ...w, gruppe, fS: stuetzfaktoren(props.teil, gruppe)?.fS[0] ?? w.fS, ...art(gruppe, w.R) })}
+            hint={<Hilfe wofuer={mitFS ? <>Stützfaktor f<sub>S</sub> nach DIN 6892, Tabelle B.1.</> : 'Elastizitätswerte nach DIN 7190-1, Tabelle 7.'} />}
+          />
+          <Field label="Bezeichnung" optional>
+            {(id) => <input id={id} value={w.name} placeholder="z. B. 20MnCr5" onChange={(e) => props.onChange({ ...w, name: e.target.value })} />}
+          </Field>
+        </>
+      )}
       <NumberField
         label={w.gruppe === 'gjl' ? <>Zugfestigkeit R<sub>m</sub></> : <>Streckgrenze R<sub>e</sub></>}
         unit="N/mm²"
@@ -158,7 +204,6 @@ function VerbindungKarte(props: {
   const lasten = momentLasten(p);
   const last = lasten.find((x) => x.id === v.lastId);
   const ausEntwurf = v.lastQuelle === 'entwurf' && !!p.entwurf && (!!el || !!last);
-  const lErf = erforderlicheLaenge(p, v, el);
   // bei Verknüpfung gehen Länge und Anzahl in die Gestaltung
   const setGestaltung = (patch: Partial<Verbindung>) => {
     const r = inGestaltung(p, { ...v, ...patch });
@@ -288,35 +333,23 @@ function VerbindungKarte(props: {
         <Hinweise
           liste={[
             ...(el ? [`Verknüpft mit „${el.name}“ der Gestaltung; Durchmesser und Länge gelten dort.`] : []),
-            ...(lErf !== undefined
-              ? [
-                  {
-                    art: lErf > l ? ('warn' as const) : ('info' as const),
-                    text: (
-                      <>
-                        Kleinste ausreichende {v.art === 'passfeder' ? 'Normlänge' : 'Länge (5-mm-Schritte)'}: l = {fmt(lErf)} mm
-                        {lErf !== l && (
-                          <>
-                            {' '}
-                            <button className="link" onClick={() => setGeo({ l: lErf })}>übernehmen</button>
-                          </>
-                        )}
-                      </>
-                    ),
-                  },
-                ]
-              : e.ok === false
-                ? [
-                    {
-                      art: 'warn' as const,
-                      text:
-                        v.art === 'passfeder'
-                          ? 'Auch mit einer Länge von 2·d reicht eine Passfeder nicht. Zwei Passfedern, ein größerer Durchmesser oder eine andere Verbindung helfen.'
-                          : 'Auch eine Länge von 2·d reicht mit dieser Passung nicht. Unter „Passung und Oberflächen“ stehen das nötige Übermaß und passende Passungen.',
-                    },
-                  ]
-                : []),
           ]}
+        />
+        <Mindestwerte
+          zeilen={mindestwerte(p, v, el).map((z) => ({
+            key: z.key,
+            label: MINDEST_LABEL[z.key](v),
+            einheit: MINDEST_EINHEIT[z.key],
+            vorhanden: z.vorhanden,
+            noetig: z.noetig,
+            ok: z.ok,
+            hinweis: z.hinweis,
+            aktion: z.patch ? (
+              <button className="link" onClick={() => (z.geo ? setGeo(z.patch!) : set(z.patch!))}>übernehmen</button>
+            ) : z.gestaltung && !z.ok ? (
+              <a className="link" href={href(p.id, 'gestaltung')}>in der Gestaltung</a>
+            ) : undefined,
+          }))}
         />
         {uebernahme && (
           <div className="grid">
@@ -511,13 +544,8 @@ const ZUSTAND = { elastisch: 'elastisch', 'elastisch-plastisch': 'elastisch-plas
 function UebermassVorschlag(props: { x: PressverbandEingabe; d: number; aktiv?: string; onWahl: (bohrungGrad: number, wellenfeld: string) => void }) {
   const f = uebermassFenster(props.x);
   const vorschlaege = f.Ukerf <= f.Ugzul ? passungenImFenster(props.d, f.Ukerf, f.Ugzul).slice(0, 8) : [];
-  const grenzeFuegen = f.UgFuegen < f.UgFest;
   return (
     <div className="uebermass">
-      <p className="uebermass-fenster">
-        Nötiges Mindestübermaß <b>U<sub>k</sub> ≥ {fmt(Math.max(0, f.Ukerf), 0)} µm</b>, zulässiges Höchstübermaß <b>U<sub>g</sub> ≤ {fmt(f.Ugzul, 0)} µm</b>
-        {grenzeFuegen ? ' (begrenzt durch die Fügetemperatur)' : ' (Nabe und Welle elastisch)'}.
-      </p>
       {f.Ukerf > f.Ugzul ? (
         <Befunde
           befunde={[

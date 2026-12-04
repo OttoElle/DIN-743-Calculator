@@ -712,3 +712,9 @@ div.hint { margin: 0.35rem 0 0; }
 .dreh-seite { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .dreh-seite.hinten { transform: rotateX(180deg); }
 @media (prefers-reduced-motion: reduce) { .dreh-innen { transition: none; } }
+
+/* Baustein Mindestwerte */
+.mindestwerte { margin: 0.75rem 0; }
+.mindestwerte-titel { font-size: 0.88rem; margin: 0 0 0.3rem; }
+.mindestwerte tr.zu-klein td.num b { color: var(--warn); }
+.mindestwerte td .link { margin-left: 0.4rem; }

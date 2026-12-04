@@ -3,6 +3,7 @@ import { beispielBasis, normiere, type Welle } from './model';
 import {
   entwurfsMoment,
   erforderlicheLaenge,
+  mindestwerte,
   freieLasten,
   freiePassfedern,
   inGestaltung,
@@ -166,5 +167,23 @@ describe('Pressverband und Profilwelle im Modul', () => {
     const l = erforderlicheLaenge(p, k)!;
     expect(rechneVerbindung(p, { ...k, l }).ok).toBe(true);
     if (l > 5) expect(rechneVerbindung(p, { ...k, l: l - 5 }).ok).toBe(false);
+  });
+
+  it('Mindestwerte: jede Zeile mit übernommenem Wert erfüllt den Nachweis (Pressverband)', () => {
+    const { p, v } = mit('pressverband');
+    const v2 = { ...v, d: 40, D: 80, l: 20 };
+    const zeilen = mindestwerte(p, v2);
+    expect(zeilen.map((z) => z.key)).toEqual(['l', 'd', 'U', 'D']);
+    for (const z of zeilen) if (z.patch) expect(rechneVerbindung(p, { ...v2, ...z.patch }).ok).toBe(true);
+    const U = zeilen.find((z) => z.key === 'U')!;
+    expect(U.noetig).toBeDefined();
+  });
+
+  it('Mindestwerte: Durchmesser ist der kleinste ausreichende', () => {
+    const { p, v } = mit('profil');
+    const z = mindestwerte(p, v).find((x) => x.key === 'd')!;
+    const d = Number(z.noetig!.replace(',', '.'));
+    expect(rechneVerbindung(p, { ...v, d }).ok).toBe(true);
+    expect(rechneVerbindung(p, { ...v, d: d - 1 }).ok).not.toBe(true);
   });
 });

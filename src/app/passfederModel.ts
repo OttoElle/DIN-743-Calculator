@@ -7,6 +7,8 @@ import {
   bohrungH,
   keilwelleFuer,
   KEILWELLEN,
+  uebermassFenster,
+  passungenImFenster,
   kontur,
   passung,
   pressverband,
@@ -220,7 +222,7 @@ export function neueVerbindung(p: Welle, el?: WnvElement, last?: EntwurfLast, ar
     NW: 1e7,
     NL: 1e8,
     fSWelle: 1.3,
-    nabe: { gruppe: 'verguetungsstahl', name: 'C45', R: 430, fS: 1.5, pv: 'stahl' },
+    nabe: { gruppe: 'verguetungsstahl', name: 'C45+QT', R: 430, fS: 1.5, pv: 'stahl' },
     feder: { gruppe: 'blankstahl', name: 'C45+C', R: 430, fS: 1.1 },
     pv: {
       passung: 'iso',
@@ -615,7 +617,7 @@ export function erforderlicheLaenge(p: Welle, v: Verbindung, el?: WnvElement): n
     // nur Zahnwellen (DIN 5480): gemeinsame Breite mindestens 0,6·dB (Roloff/Matek), sonst steigt die Flankenpressung stark an
     const l0 = v.art === 'profil' && v.pw.profil === 'zahnwelle' ? Math.max(5, Math.ceil((0.6 * d) / 5) * 5) : 5;
     for (let l = l0; l <= 2 * d + 1e-9; l += 5) {
-      const e = rechneVerbindung(p, { ...v, d, l, elementId: undefined }, undefined);
+      const e = variante(p, v, el, { l });
       if (e.ok === undefined) return undefined;
       if (e.ok) return l;
       // beim Pressverband hängen nur Rutschen und Fügen von der Länge ab
@@ -631,7 +633,7 @@ export function erforderlicheLaenge(p: Welle, v: Verbindung, el?: WnvElement): n
     if (l <= m.b) continue;
     if (l > lMax) break;
     const nabe = v.nabenlaenge > 0 ? Math.max(v.nabenlaenge, l) : 0;
-    const e = rechneVerbindung(p, { ...v, d, l, nabenlaenge: nabe, elementId: undefined, anzahl: el?.anzahl ?? v.anzahl }, undefined);
+    const e = variante(p, v, el, { l, nabenlaenge: nabe });
     if (!e.r) return undefined;
     if (e.r.ok) return l;
   }
@@ -692,4 +694,179 @@ export function inGestaltung(p: Welle, v: Verbindung): { patch?: Partial<Welle>;
   const verbindungen = (p.verbindungen ?? []).map((x) => (x.id === v.id ? neu : x));
   const text = `${abschnitt.name}: ${ART_NAME[v.art]} ${laenge} mm${laenge < v.l ? ` (gekürzt auf die Abschnittslänge ${abschnitt.l} mm)` : ''}`;
   return { patch: { gestaltung, verbindungen }, text };
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Mindestwerte: Für jede Größe der nötige Wert, wenn alle anderen Eingaben bleiben, wie sie sind.
+ * Eine gemeinsame Suche (kleinster ausreichender Kandidat) für alle Arten.
+ * ------------------------------------------------------------------------------------------- */
+
+/** Erster Kandidat, mit dem die Prüfung erfüllt ist; Abbruch, sobald `pruefe` undefined liefert */
+export function kleinsterWert<T>(kandidaten: readonly T[], pruefe: (x: T) => boolean | undefined): T | undefined {
+  for (const x of kandidaten) {
+    const ok = pruefe(x);
+    if (ok === undefined) return undefined;
+    if (ok) return x;
+  }
+  return undefined;
+}
+
+/** Verbindung mit geänderten Maßen; bei Verknüpfung wird das Element mitgeändert, damit Moment und Wellenseite bleiben */
+function variante(p: Welle, v: Verbindung, el: WnvElement | undefined, patch: Partial<Verbindung>): VerbindungsErgebnis {
+  const neu = { ...v, ...patch };
+  const e2 = el ? { ...el, d: patch.d ?? el.d, l: patch.l ?? el.l, anzahl: patch.anzahl ?? el.anzahl } : undefined;
+  return rechneVerbindung(p, neu, e2);
+}
+
+export type MindestKey = 'l' | 'd' | 'D' | 'U' | 'anzahl' | 'reihe';
+
+export interface Mindestwert {
+  key: MindestKey;
+  /** vorhandener Wert (Zahl in mm/µm oder Text) */
+  vorhanden: string;
+  /** nötiger Wert; undefined, wenn mit dieser Größe allein nicht erreichbar */
+  noetig?: string;
+  /** reicht der vorhandene Wert */
+  ok: boolean;
+  /** Übernahme des nötigen Werts; `geo`: Länge/Anzahl gehen bei Verknüpfung in die Gestaltung */
+  patch?: Partial<Verbindung>;
+  geo?: boolean;
+  /** nur in der Gestaltung änderbar */
+  gestaltung?: boolean;
+  hinweis?: string;
+}
+
+const fmtMm = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
+
+/** Kandidaten für den Durchmesser: bis 30 mm in 1-mm-, darüber in 5-mm-Schritten, von d/2 bis 2·d */
+function durchmesserKandidaten(v: Verbindung, d: number): number[] {
+  if (v.art === 'profil' && v.pw.profil === 'keilwelle') return KEILWELLEN.filter((k) => k.reihe === v.pw.reihe).map((k) => k.D);
+  const out: number[] = [];
+  let x = Math.max(6, Math.floor(d / 2));
+  while (x <= 2 * d + 1e-9) {
+    out.push(x);
+    x = x < 30 ? x + 1 : Math.floor(x / 5) * 5 + 5;
+  }
+  return out;
+}
+
+const mwCache = new WeakMap<Welle, WeakMap<Verbindung, Mindestwert[]>>();
+
+/** Nötige Werte je Größe (übrige Eingaben fest); leer, solange die Verbindung nicht rechenbar ist */
+export function mindestwerte(p: Welle, v: Verbindung, el?: WnvElement): Mindestwert[] {
+  let m = mwCache.get(p);
+  if (!m) mwCache.set(p, (m = new WeakMap()));
+  const alt = m.get(v);
+  if (alt) return alt;
+  const neu = berechneMindestwerte(p, v, el);
+  m.set(v, neu);
+  return neu;
+}
+
+function berechneMindestwerte(p: Welle, v: Verbindung, el?: WnvElement): Mindestwert[] {
+  const e = rechneVerbindung(p, v, el);
+  if (e.ok === undefined) return [];
+  const d = el?.d ?? v.d;
+  const l = el?.l ?? v.l;
+  const anzahl = el?.anzahl ?? v.anzahl;
+  const out: Mindestwert[] = [];
+
+  // Länge
+  const lErf = erforderlicheLaenge(p, v, el);
+  out.push({
+    key: 'l',
+    vorhanden: fmtMm(l),
+    noetig: lErf !== undefined ? fmtMm(lErf) : undefined,
+    ok: lErf !== undefined ? lErf <= l : !!e.ok,
+    patch: lErf !== undefined && lErf !== l ? { l: lErf } : undefined,
+    geo: true,
+    hinweis:
+      lErf === undefined
+        ? v.art === 'pressverband' && e.pv && !e.pv.r.okFestigkeit
+          ? 'hilft nicht: die Festigkeit hängt nicht von der Länge ab'
+          : 'auch mit 2·d nicht erreichbar'
+        : v.art === 'passfeder'
+          ? 'Normlänge DIN 6885-1'
+          : v.art === 'profil' && v.pw.profil === 'zahnwelle'
+            ? '5-mm-Schritte, mindestens 0,6·d'
+            : '5-mm-Schritte',
+  });
+
+  // Durchmesser
+  const kand = durchmesserKandidaten(v, d);
+  const dErf = kleinsterWert(kand, (x) => {
+    if (v.art !== 'profil' && x >= v.D) return false;
+    return !!variante(p, v, el, { d: x }).ok;
+  });
+  const dName = v.art === 'profil' && v.pw.profil === 'keilwelle' ? 'Keilwellen nach DIN ISO 14' : v.art === 'profil' ? 'Modul und Länge fest' : `bei D = ${fmtMm(v.D)} mm`;
+  out.push({
+    key: 'd',
+    vorhanden: fmtMm(d),
+    noetig: dErf !== undefined ? fmtMm(dErf) : undefined,
+    ok: dErf !== undefined ? dErf <= d : !!e.ok,
+    patch: !el && dErf !== undefined && dErf !== d ? { d: dErf } : undefined,
+    gestaltung: !!el,
+    hinweis: dErf === undefined ? `bis 2·d nicht erreichbar (${dName})` : dName,
+  });
+
+  // Pressverband: Übermaß und Nabenaußendurchmesser
+  if (e.pv) {
+    const x = e.pv.eingabe;
+    const f = uebermassFenster(x);
+    const Ukerf = Math.max(0, f.Ukerf);
+    const passt = f.Ukerf <= f.Ugzul ? passungenImFenster(d, f.Ukerf, f.Ugzul)[0] : undefined;
+    const okU = x.Uk >= f.Ukerf && x.Ug <= f.Ugzul;
+    out.push({
+      key: 'U',
+      vorhanden: `${fmtMm(x.Uk)} … ${fmtMm(x.Ug)}${e.pv.passung ? ` (${e.pv.passung})` : ''}`,
+      noetig: f.Ukerf <= f.Ugzul ? `${fmtMm(Math.round(Ukerf))} … ${fmtMm(Math.round(f.Ugzul))}` : undefined,
+      ok: okU,
+      patch: !okU && passt ? { pv: { ...v.pv, passung: 'iso', bohrungGrad: passt.bohrungGrad, wellenfeld: passt.wellenfeld } } : undefined,
+      hinweis:
+        f.Ukerf > f.Ugzul
+          ? `kein Übermaß erfüllt beides: nötig ≥ ${fmtMm(Math.round(Ukerf))}, zulässig ≤ ${fmtMm(Math.round(f.Ugzul))} µm`
+          : `${passt && !okU ? `z. B. ${passt.text}; ` : ''}höchstens begrenzt durch ${f.UgFuegen < f.UgFest ? 'die Fügetemperatur' : 'die Festigkeit'}`,
+    });
+    const Dk: number[] = [];
+    for (let x2 = Math.ceil((d * 1.1) / 5) * 5; x2 <= 4 * d + 1e-9; x2 += 5) Dk.push(x2);
+    const DErf = kleinsterWert(Dk, (x2) => !!variante(p, v, el, { D: x2 }).ok);
+    out.push({
+      key: 'D',
+      vorhanden: fmtMm(v.D),
+      noetig: DErf !== undefined ? fmtMm(DErf) : undefined,
+      ok: DErf !== undefined ? DErf <= v.D : !!e.ok,
+      patch: DErf !== undefined && DErf !== v.D ? { D: DErf } : undefined,
+      hinweis: DErf === undefined ? 'hilft allein nicht' : 'dickere Nabe: mehr Fugendruck je µm Übermaß und höherer zulässiger Druck',
+    });
+  }
+
+  // Passfeder: zweite Passfeder
+  if (v.art === 'passfeder') {
+    const n = kleinsterWert([1, 2] as const, (a) => (a === anzahl ? !!e.ok : !!variante(p, v, el, { anzahl: a }).ok));
+    out.push({
+      key: 'anzahl',
+      vorhanden: String(anzahl),
+      noetig: n !== undefined ? String(n) : undefined,
+      ok: n !== undefined ? n <= anzahl : !!e.ok,
+      patch: n !== undefined && n !== anzahl ? { anzahl: n } : undefined,
+      geo: true,
+      hinweis: n === undefined ? 'auch zwei Passfedern reichen bei dieser Länge nicht' : n === 2 ? 'zweite Passfeder um 180° versetzt, trägt mit 75 %' : undefined,
+    });
+  }
+
+  // Keilwelle: Reihe
+  if (v.art === 'profil' && v.pw.profil === 'keilwelle') {
+    const reihen = ['leicht', 'mittel'] as const;
+    const r = kleinsterWert(reihen, (x) => (x === v.pw.reihe ? !!e.ok : !!variante(p, { ...v, pw: { ...v.pw, reihe: x } }, el, {}).ok));
+    const name = { leicht: 'leicht', mittel: 'mittel' };
+    out.push({
+      key: 'reihe',
+      vorhanden: name[v.pw.reihe],
+      noetig: r ? name[r] : undefined,
+      ok: r !== undefined ? reihen.indexOf(r) <= reihen.indexOf(v.pw.reihe) : !!e.ok,
+      patch: r && r !== v.pw.reihe ? { pw: { ...v.pw, reihe: r } } : undefined,
+      hinweis: r === undefined ? 'auch die mittlere Reihe reicht nicht' : 'mittlere Reihe: höhere Flanken',
+    });
+  }
+  return out;
 }

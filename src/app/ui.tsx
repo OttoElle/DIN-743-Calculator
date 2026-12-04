@@ -597,3 +597,60 @@ export function ZeilenWahl<T>(props: {
     </div>
   );
 }
+
+export interface MindestZeile {
+  key: string;
+  label: ReactNode;
+  einheit?: string;
+  vorhanden: ReactNode;
+  /** nötiger Wert; fehlt er, ist die Größe allein nicht ausreichend */
+  noetig?: ReactNode;
+  ok: boolean;
+  /** Übernahme des nötigen Werts oder Verweis, wo er geändert wird */
+  aktion?: ReactNode;
+  hinweis?: ReactNode;
+}
+
+/**
+ * Baustein „Mindestwerte“: je Größe der nötige Wert, wenn alle anderen Eingaben bleiben, wie sie sind.
+ * Gemeinsam für alle Module, die eine Auslegung rückwärts anbieten (zuerst Welle-Nabe-Verbindungen).
+ */
+export function Mindestwerte(props: { zeilen: MindestZeile[]; titel?: ReactNode }) {
+  if (!props.zeilen.length) return null;
+  return (
+    <div className="mindestwerte">
+      <p className="mindestwerte-titel">
+        {props.titel ?? 'Mindestwerte'} <span className="muted">· jeweils eine Größe gesucht, alle anderen Eingaben fest</span>
+      </p>
+      <div className="table-wrap">
+        <table className="values">
+          <thead>
+            <tr>
+              <th>Größe</th>
+              <th className="num">vorhanden</th>
+              <th className="num">nötig</th>
+              <th />
+              <th>Hinweis</th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.zeilen.map((z) => (
+              <tr key={z.key} className={z.ok ? undefined : 'zu-klein'}>
+                <th scope="row">
+                  {z.label}
+                  {z.einheit && <span className="muted"> in {z.einheit}</span>}
+                </th>
+                <td className="num">{z.vorhanden}</td>
+                <td className="num">
+                  <b>{z.noetig ?? '–'}</b>
+                </td>
+                <td>{z.ok ? <Badge ok>reicht</Badge> : z.noetig !== undefined ? <Badge ok={false}>zu klein</Badge> : <Badge ok={false}>nicht erreichbar</Badge>} {z.aktion}</td>
+                <td className="muted">{z.hinweis}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
