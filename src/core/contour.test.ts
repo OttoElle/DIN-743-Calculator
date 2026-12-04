@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
+import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, profilBereich, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -238,5 +238,16 @@ describe('Schräger Übergang (Kegel)', () => {
   it('entfernt ihn wieder und gibt die Länge zurück', () => {
     const w = kegelUebergang(kegelUebergang(welle, 0, true, { id: 'k', name: 'Kegel A' }), 0, false, { id: '', name: '' });
     expect(w).toEqual(welle);
+  });
+});
+
+describe('Profilwelle: Auslauf zur Wellenmitte', () => {
+  it('links am rechten Wellenende, rechts am linken', () => {
+    expect(profilBereich({ xRel: 10, laenge: 30, auslauf: 8 }, 200, 250)).toEqual({ p0: 210, p1: 240, links: true, a0: 202, a1: 210 });
+    expect(profilBereich({ xRel: 0, laenge: 30, auslauf: 8 }, 0, 250)).toEqual({ p0: 0, p1: 30, links: false, a0: 30, a1: 38 });
+  });
+  it('meldet einen Auslauf, der über den Abschnitt ragt', () => {
+    const w = [ab('A', 50, 200), ab('B', 40, 40, { elemente: [{ id: 'p', kind: 'keilwelle', profil: 'zahnwelle', xRel: 0, laenge: 40, df: 36, auslauf: 6 }] })];
+    expect(gestaltungshinweise(w).some((h) => h.text.includes('hier links'))).toBe(true);
   });
 });

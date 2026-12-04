@@ -99,7 +99,7 @@ export type Element = { id: string } & (
   /** norm: Nutmaße aus DIN 471 für den Abschnittsdurchmesser; sonst gelten m, t, r */
   | { kind: 'sicherungsring'; xRel: number; m: number; t: number; r: number; norm?: 'regel' | 'schwer' }
   | { kind: 'querbohrung'; xRel: number; dL: number }
-  /** Profilwelle: Profil von xRel über die Länge, danach Auslauf (Fräserauslauf) bis auf den Außendurchmesser; df = Fußkreisdurchmesser */
+  /** Profilwelle: Profil von xRel über die Länge; der Auslauf (Fräserauslauf) bis auf den Außendurchmesser liegt auf der zur Wellenmitte gewandten Seite (siehe profilBereich); df = Fußkreisdurchmesser */
   | { kind: 'keilwelle'; profil: 'keilwelle' | 'kerbzahnwelle' | 'zahnwelle'; xRel: number; laenge: number; df: number; auslauf: number }
 );
 
@@ -382,7 +382,8 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       if ((e.kind === 'rundnut' || e.kind === 'spitzkerbe') && !(e.t > 0 && 2 * e.t < a.d)) out.push({ abschnittId: a.id, text: `${a.name}: Die Nuttiefe muss größer als 0 und kleiner als d/2 sein.` });
       if (e.kind === 'rundnut' && !(e.r > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Der Radius der Rundnut muss größer als 0 sein.` });
       if (e.kind === 'keilwelle') {
-        if (e.xRel < 0 || e.xRel + e.laenge + e.auslauf > a.l + 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Das Profil mit Auslauf ragt über den Abschnitt hinaus.` });
+        const pb = profilBereich(e, s.x0, laenge);
+        if (Math.min(pb.p0, pb.a0) < s.x0 - 1e-9 || Math.max(pb.p1, pb.a1) > s.x1 + 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Das Profil mit Auslauf ragt über den Abschnitt hinaus${pb.links && e.auslauf > 0 ? ' (der Auslauf liegt zur Wellenmitte hin, hier links)' : ''}.` });
         if (!(e.df > 0) || e.df >= a.d) out.push({ abschnittId: a.id, text: `${a.name}: Der Fußkreisdurchmesser muss kleiner als der Außendurchmesser sein.` });
       }
       if ((e.kind === 'sicherungsring' || e.kind === 'querbohrung') && (e.xRel < 0 || e.xRel > a.l)) {
@@ -485,6 +486,17 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
  * einem angrenzenden Zylinderabschnitt ab, soweit dessen Elemente noch hineinpassen; Sitze (Lager, Nabe, Dichtung) und
  * Wellenenden behalten ihre Länge. So bleiben die Lagen der übrigen Abschnitte erhalten. Beim Entfernen umgekehrt.
  */
+/**
+ * Lage einer Profilwelle entlang der Welle: volles Profil p0…p1, Auslauf a0…a1. Das Werkzeug fährt vom nahen Wellenende
+ * her ein und läuft zur Wellenmitte hin aus; liegt das Profil in der rechten Wellenhälfte, ist der Auslauf links.
+ */
+export function profilBereich(e: { xRel: number; laenge: number; auslauf: number }, x0: number, wellenLaenge: number) {
+  const p0 = x0 + e.xRel;
+  const p1 = p0 + e.laenge;
+  const links = (p0 + p1) / 2 > wellenLaenge / 2;
+  return { p0, p1, links, a0: links ? p0 - e.auslauf : p1, a1: links ? p0 : p1 + e.auslauf };
+}
+
 export function kegelUebergang(abschnitte: Abschnitt[], i: number, an: boolean, neu: { id: string; name: string }): Abschnitt[] {
   const a = abschnitte[i];
   const n = abschnitte[i + 1];
@@ -501,9 +513,9 @@ export function kegelUebergang(abschnitte: Abschnitt[], i: number, an: boolean, 
   if (n.art === 'kegel' || a.art === 'kegel' || n.d === a.d) return abschnitte;
   const t = Math.abs(n.d - a.d) / 2;
   const l = Math.max(1, Math.ceil(t / Math.tan((KEGEL_STEIL * Math.PI) / 180) - 1e-9));
-  // belegte Länge vom linken (Nachbar rechts) bzw. rechten Ende (Nachbar links) her
+  // belegte Länge vom linken (Nachbar rechts) bzw. rechten Ende (Nachbar links) her; den Auslauf einer Profilwelle vorsichtshalber auf beiden Seiten
   const ende = (e: Element) => ('laenge' in e ? e.xRel + e.laenge + ('auslauf' in e ? e.auslauf : 0) : 'm' in e ? e.xRel + e.m / 2 : e.xRel);
-  const anfang = (e: Element) => ('m' in e ? e.xRel - e.m / 2 : e.xRel);
+  const anfang = (e: Element) => ('m' in e ? e.xRel - e.m / 2 : 'auslauf' in e ? e.xRel - e.auslauf : e.xRel);
   if (a.art === 'zylinder' && a.l - l >= l && a.elemente.every((e) => ende(e) <= a.l - l + 1e-9)) liste[i] = { ...a, l: a.l - l };
   else if (n.art === 'zylinder' && n.l - l >= l && n.elemente.every((e) => anfang(e) >= l - 1e-9))
     liste[i + 1] = { ...n, l: n.l - l, elemente: n.elemente.map((e) => ({ ...e, xRel: e.xRel - l })) };
