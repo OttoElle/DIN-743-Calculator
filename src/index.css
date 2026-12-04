@@ -433,10 +433,22 @@ sub, sup { line-height: 0; }
 .pressverband-zeile { display: flex; align-items: center; gap: 0.5rem; margin: 0.4rem 0; }
 .k-tag { display: inline-flex; align-items: center; height: 1.25rem; padding: 0 0.35rem; border: 1px solid var(--muted); border-radius: 2px; background: var(--surface); font-family: var(--mono); font-size: 0.75rem; font-weight: 600; color: var(--text); }
 .label-zusatz { font-family: var(--mono); font-size: 0.78rem; font-weight: 400; color: var(--muted); margin-left: 0.4rem; }
-.chart .marker-tag.angelegt { stroke: #b42318; stroke-width: 1.4; }
-.chart .marker-tag.kritisch { fill: #fdebd3; stroke: #c2410c; stroke-width: 1.4; }
-.k-tag.angelegt { border-color: #b42318; }
-.k-tag.kritisch { background: #fdebd3; border-color: #c2410c; color: #9a3412; }
+/* K-Tags: mit Querschnitt durchgezogen in der Farbe des Status, ohne Querschnitt gestrichelt (kritisch/offen) */
+.chart .marker-tag.erfuellt { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 1.4; }
+.chart .marker-tag.standard { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.4; }
+.chart .marker-tag.nicht { fill: var(--fail-soft); stroke: var(--fail); stroke-width: 1.4; }
+.chart .marker-tag.unvollstaendig { stroke: var(--muted); stroke-width: 1.4; }
+.chart .marker-tag.kritisch { fill: #fdebd3; stroke: #c2410c; stroke-width: 1.2; stroke-dasharray: 3 2; }
+.chart .marker-tag.offen { stroke-dasharray: 3 2; }
+.k-tag.erfuellt { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.k-tag.standard { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.k-tag.nicht { background: var(--fail-soft); border-color: var(--fail); color: var(--fail); }
+.k-tag.kritisch { background: #fdebd3; border-color: #c2410c; color: #9a3412; border-style: dashed; }
+.k-tag.offen { border-style: dashed; }
+.chart .q-marke { fill: var(--muted); }
+.chart .q-marke.erfuellt { fill: var(--ok); }
+.chart .q-marke.standard { fill: var(--warn); }
+.chart .q-marke.nicht { fill: var(--fail); }
 .zeile-kritisch td { background: #fff7ed; }
 .skizze-klick { cursor: pointer; }
 .skizze-klick:hover .marker-tag, .skizze-klick:focus .marker-tag { stroke-width: 2; }
@@ -722,3 +734,16 @@ h3.klappbar { cursor: pointer; user-select: none; }
 h3.klappbar:hover { color: var(--accent); }
 .alle-klappen { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; margin: 0.25rem 0; }
 .alle-klappen svg { width: 14px; height: 14px; }
+
+/* Nachweis: Sicherheiten aller Querschnitte */
+.card.sicherheiten { padding-top: 0.7rem; padding-bottom: 0.45rem; }
+.sicherheiten .bereich-kopf .badge { margin-left: 0.6rem; flex: none; }
+.sicherheiten-tabelle td { padding-top: 0.3rem; padding-bottom: 0.3rem; }
+.sicherheiten-tabelle .zeile-klick { cursor: pointer; }
+.sicherheiten-tabelle .zeile-klick:hover td, .sicherheiten-tabelle .zeile-klick:focus-visible td { background: var(--accent-soft); }
+.sicherheiten-tabelle .zeile-massgebend td { background: var(--surface-2); }
+.sicherheiten-tabelle .zeile-massgebend td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.sicherheiten-tabelle .massgebend-wert { font-weight: 700; }
+.massgebend-marke { margin-left: 0.5rem; font-family: var(--mono); font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent); }
+.ausl-zelle { white-space: nowrap; min-width: 9rem; }
+.ausl-zelle .auslastung-balken { display: inline-block; width: 5rem; vertical-align: middle; margin-right: 0.4rem; }

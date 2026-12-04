@@ -5,7 +5,7 @@ import { K1, MATERIALS, MATERIAL_GROUP_LABELS, type MaterialGroup } from '../cor
 import { K1Diagramm } from './Diagrams';
 import { DerivedBar, werkstoffItems } from './Derived';
 import { groessterDurchmesser } from './GestaltungView';
-import { NachweisSkizze } from './NachweisSkizze';
+import { NachweisSkizze, SicherheitsUebersicht } from './NachweisSkizze';
 import { KV_TABELLE } from './tabellen';
 import { fmt, fmtS } from './format';
 import { Collapsible, Explain, Hilfe } from './help';
@@ -304,6 +304,13 @@ export function NachweisSeite(props: {
           if (k) anlegen([k]);
         }}
       />
+      <SicherheitsUebersicht
+        p={p}
+        onOeffnen={(id) => {
+          zeige(id, 'bearbeiten', true);
+          scrollZu(id);
+        }}
+      />
       {p.querschnitte.length > 0 && (
         <Explain title="Welche Querschnitte nachzuweisen sind">
           Nachzuweisen sind alle Stellen, an denen Kerbe und Belastung zusammentreffen: Absätze an Lager- und Zahnradsitzen,
@@ -374,7 +381,7 @@ function QuerschnittKarte(props: {
       <div className="fold-head-row">
         <button className="fold-head" aria-expanded={offen} onClick={() => props.setAnsicht(offen ? 'zu' : 'uebersicht')}>
           <span className="chevron" aria-hidden>▸</span>
-          <span className="k-tag">{props.kennung}</span>
+          <span className={`k-tag ${props.pruefstelle.status}`}>{props.kennung}</span>
           <span className="fold-title">{wirksam(p, q).name}</span>
           <span className="fold-meta">
             {kerbLabel(wirksam(p, q).notch.kind)}, d = {fmt(wirksam(p, q).d)} mm{q.geoQuelle === 'gestaltung' && p.gestaltung ? ' · aus Gestaltung' : ''}

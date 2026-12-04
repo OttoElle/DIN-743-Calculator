@@ -20,7 +20,6 @@ import {
   loeseEntwurf,
   mbFunktion,
   neueGestaltung,
-  kerbstellenStatus,
   querschnittAusKerbstelle,
   querschnittListe,
   abschnittName,
@@ -42,7 +41,8 @@ import { RwdrPanel } from './RwdrPanel';
 import { HoverEtikett, tagReihen } from './skizzeTags';
 import type { Befund } from './befund';
 import { Ergebnis } from './ergebnis';
-import { KerbTag, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
+import { kerbTagStatus, querschnittPruefstellen } from './pruefstellen';
+import { KerbTag, TagLegende, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
 import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug } from './liste';
 
@@ -370,7 +370,7 @@ function BohrungenEditor({ g, laenge, onChange }: { g: Gestaltung; laenge: numbe
 function Kerbstellen(props: { p: Welle; ks: Kerbstelle[]; onAnlegen: (qs: Querschnitt[]) => void; onOeffnen: (id: string) => void }) {
   const { p, ks } = props;
   const frei = ks.filter((k) => !p.querschnitte.some((q) => q.geoQuelle === 'gestaltung' && q.kerbstelle === k.id));
-  const status = kerbstellenStatus(p);
+  const status = kerbTagStatus(p);
   const mb = mbFunktion(p);
   const hohl = ks.some((k) => k.di > 0);
   if (ks.length === 0) return <p className="hint">Keine Kerbstellen: Die Welle hat keine Übergänge und keine Elemente.</p>;
@@ -396,7 +396,7 @@ function Kerbstellen(props: { p: Welle; ks: Kerbstelle[]; onAnlegen: (qs: Quersc
             const st = status[i];
             return (
               <tr key={k.id} className={st?.status === 'kritisch' ? 'zeile-kritisch' : undefined}>
-                <td><span className={`k-tag ${st?.status ?? ''}`}>K{i + 1}</span></td>
+                <td><span className={`k-tag ${st?.tag ?? ''}`}>K{i + 1}</span></td>
                 <td>{k.name}</td>
                 <td>{kerbLabel(k.notch.kind)}</td>
                 <td className="num">{fmt(k.x, 1)}</td>
@@ -893,7 +893,8 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
     const x = lo + ((hi - lo) * i) / 200;
     dPts.push([x, dStrich(x)]);
   }
-  // unten nur freie Querschnitte; verknüpfte sind an ihrer Kerbstelle (rot umrandet) zu sehen
+  // unten nur freie Querschnitte; verknüpfte sind an ihrer Kerbstelle zu sehen
+  const qStatus = new Map(querschnittPruefstellen(p).map((x) => [x.kennung, x.status]));
   const qs = querschnittListe(p)
     .filter(({ kennung }) => kennung.startsWith('Q'))
     .map(({ w, kennung }) => ({ q: w, nr: kennung }));
@@ -903,7 +904,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
     .map(({ q, nr }) => ({ id: q.id, px: X(q.x!), nr }))
     .sort((u, v) => u.px - v.px);
   for (let i = 1; i < qsTags.length; i++) qsTags[i].px = Math.max(qsTags[i].px, qsTags[i - 1].px + 29);
-  const kStatus = kerbstellenStatus(p);
+  const kStatus = kerbTagStatus(p);
   // Durchmessermaß dort, wo keine Kerbstellenlinie liegt (Mitte bevorzugt)
   const kLinien = ks.map((kk) => X(kk.x));
   const dMasse = k.filter(({ abschnitt: a }) => a.art !== 'kegel').map(({ abschnitt: a, x0, x1 }) => {
@@ -1059,7 +1060,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
           const y = oben - 18 - reihe[i] * 20;
           return (
             <g key={kk.id} className={hk === null ? 'kerb-tag' : hk === i ? 'kerb-tag aktiv' : 'kerb-tag gedimmt'} onMouseEnter={() => setHk(i)} onMouseLeave={() => setHk(null)}>
-              <KerbTag x={X(kk.x)} y={y} yBis={yM} text={`K${i + 1}`} status={kStatus[i]?.status} linie="#b42318" />
+              <KerbTag x={X(kk.x)} y={y} yBis={yM} text={`K${i + 1}`} status={kStatus[i]?.tag} />
             </g>
           );
         })}
@@ -1090,7 +1091,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
         {/* Kerbstelle unter dem Mauszeiger: Tag obenauf und ausgeschrieben */}
         {hk !== null && ks[hk] && (
           <g pointerEvents="none">
-            <rect className={`marker-tag ${kStatus[hk]?.status ?? ''}`} x={X(ks[hk].x) - 13} y={oben - 18 - reihe[hk] * 20} width={26} height={15} rx={3} />
+            <rect className={`marker-tag ${kStatus[hk]?.tag ?? ''}`} x={X(ks[hk].x) - 13} y={oben - 18 - reihe[hk] * 20} width={26} height={15} rx={3} />
             <text className="marker-label" x={X(ks[hk].x)} y={oben - 7 - reihe[hk] * 20} textAnchor="middle">K{hk + 1}</text>
             <HoverEtikett x={X(ks[hk].x)} y={oben - 42 - reihe[hk] * 20} text={`K${hk + 1} · ${ks[hk].name}`} vb={VB} />
           </g>
@@ -1098,7 +1099,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
         {/* Querschnitte (Nummern unten) */}
         {qsTags.map(({ id, px, nr }) => (
           <g key={id}>
-            <rect x={px - 13} y={unten + 24} width={26} height={15} rx={3} fill="#b42318" />
+            <rect className={`q-marke ${qStatus.get(nr) ?? ''}`} x={px - 13} y={unten + 24} width={26} height={15} rx={3} />
             <text x={px} y={unten + 35} textAnchor="middle" className="skizze-qs">{nr}</text>
           </g>
         ))}
@@ -1112,8 +1113,7 @@ export function WellenSkizze(props: { p: Welle; g: Gestaltung; ks: Kerbstelle[];
       <figcaption>
         <Explain title="Legende">
         Maßstäblich, obere Hälfte bis zur Mittellinie. Durchmesser senkrecht von der Mittellinie bemaßt, darunter die Längen der
-        Abschnitte und die Gesamtlänge. R = Übergangsradius in der Kehle. K = Kerbstellen: rot umrandet mit Querschnitt, orange = noch
-        ohne Querschnitt, aber vorläufig kritisch (S &lt; 2·S<sub>min</sub>). Rote Kästchen unten = Querschnitte ohne Gestaltung (Q).
+        Abschnitte und die Gesamtlänge. R = Übergangsradius in der Kehle. <TagLegende />
         {dStrich && <> Gestrichelt blau: Mindestkontur d′/2 aus dem Entwurf; rot hinterlegt: Abschnitt dünner als d′.</>}
         </Explain>
       </figcaption>

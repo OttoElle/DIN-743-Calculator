@@ -111,10 +111,24 @@ export function LagerZeichen({ x, y, fest, name, nameRechts }: { x: number; y: n
 }
 
 /** Kerbstellen-Tag mit Linie bis zur Welle; status färbt den Rahmen (angelegt, kritisch, offen) */
+/** Linienfarbe der K-Tags je Status, passend zu den Status-Etiketten (siehe kerbTagStatus) */
+const TAG_FARBE: Record<string, string> = { erfuellt: 'var(--ok)', standard: 'var(--warn)', nicht: 'var(--fail)', kritisch: '#c2410c' };
+
+/** Erklärung der Tag-Farben, gleich in Gestaltung und Nachweis */
+export function TagLegende() {
+  return (
+    <>
+      K = Kerbstellen der Gestaltung, Q = Querschnitte ohne Gestaltung. Mit Querschnitt zeigt die Farbe das Ergebnis: grün erfüllt,
+      gelb erfüllt mit noch ungeprüften Standardwerten, rot nicht erfüllt, grau unvollständig. Gestrichelt: noch kein Querschnitt;
+      orange, wenn die vorläufige Sicherheit (Lasten aus dem Entwurf, Rauheit nach Art) unter 2·S<sub>min</sub> liegt.
+    </>
+  );
+}
+
 export function KerbTag({ x, y, yBis, text, status, linie }: { x: number; y: number; yBis: number; text: string; status?: string; linie?: string }) {
   return (
     <>
-      <line x1={x} x2={x} y1={y + 15} y2={yBis} stroke={linie ?? (status === 'angelegt' ? '#b42318' : status === 'kritisch' ? '#c2410c' : 'var(--muted)')} strokeDasharray="3 3" strokeWidth={0.9} />
+      <line x1={x} x2={x} y1={y + 15} y2={yBis} stroke={linie ?? TAG_FARBE[status ?? ''] ?? 'var(--muted)'} strokeDasharray="3 3" strokeWidth={0.9} />
       <rect className={`marker-tag ${status ?? ''}`} x={x - 14} y={y} width={28} height={15} rx={2} />
       <text className="marker-label" x={x} y={y + 11} textAnchor="middle">
         {text}

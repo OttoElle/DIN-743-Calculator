@@ -5,7 +5,7 @@
 import { kontur, pruefeRwdr } from '../core';
 import { massgebendesKriterium, rwdrKriterien, type Kriterium } from './kriterien';
 import { lagerErgebnis, lagerKriterien, lagerStandardPasst } from './lagerModel';
-import { berechne, querschnittKriterien, querschnittListe, type Welle } from './model';
+import { berechne, kerbstellenStatus, querschnittKriterien, querschnittListe, type Welle } from './model';
 import type { Modul } from './navigation';
 import { rechneVerbindung, verbindungen, verbindungStandardPasst } from './passfederModel';
 import { offeneStandards } from './SectionEditor';
@@ -130,4 +130,21 @@ export function zusammenfassung(liste: Pruefstelle[]): { n: number; status?: Pru
     auslastung: werte.length ? Math.max(...werte) : undefined,
     massgebend,
   };
+}
+
+/**
+ * Status der K-Tags (Skizzen, Kerbstellentabelle): Kerbstellen mit Querschnitt zeigen den Status ihrer Prüfstelle
+ * (erfüllt, Standardwerte offen, nicht erfüllt, unvollständig), solche ohne Querschnitt „kritisch“ oder „offen“ nach der
+ * vorläufigen Sicherheit. Gleiche Farben wie die Status-Etiketten.
+ */
+export type TagStatus = PruefStatus | 'kritisch' | 'offen';
+
+export function kerbTagStatus(p: Welle): (ReturnType<typeof kerbstellenStatus>[number] & { tag: TagStatus; pruefstelle?: Pruefstelle })[] {
+  const liste = querschnittListe(p);
+  const stellen = querschnittPruefstellen(p);
+  const jeQ = new Map(liste.map(({ q }, i) => [q.id, stellen[i]]));
+  return kerbstellenStatus(p).map((st) => {
+    const ps = st.q ? jeQ.get(st.q.id) : undefined;
+    return { ...st, tag: ps ? ps.status : st.status === 'angelegt' ? 'unvollstaendig' : st.status, pruefstelle: ps };
+  });
 }
