@@ -6,6 +6,7 @@
 import {
   bohrungH,
   keilwelleFuer,
+  KEILWELLEN,
   kontur,
   passung,
   pressverband,
@@ -353,6 +354,8 @@ export interface VerbindungsErgebnis {
   fehler?: string;
   /** Herkunft des Moments */
   momentQuelle?: string;
+  /** Verwendetes Nennmoment und ob es die Richtung wechselt (alle Arten, auch aus dem Entwurf) */
+  moment?: { Mtnenn: number; wechselnd: boolean };
   /** Nachweiskriterien (Ist, Soll, Auslastung) */
   kriterien?: Kriterium[];
   /** Nachweis erfüllt; höchste Auslastung der Kriterien (≤ 1 erfüllt) */
@@ -408,9 +411,10 @@ export function lastwechsel(p: Welle, v: Verbindung): number | undefined {
 export function rechneVerbindung(p: Welle, v: Verbindung, el?: WnvElement): VerbindungsErgebnis {
   const mo = momentVon(p, v, el);
   if ('fehler' in mo) return mo;
-  if (v.art === 'pressverband') return rechnePressverband(p, v, el, mo);
-  if (v.art === 'profil') return rechneProfil(p, v, el, mo);
-  return rechnePassfeder(p, v, el, mo);
+  const moment = { Mtnenn: mo.Mtnenn, wechselnd: mo.wechselnd };
+  if (v.art === 'pressverband') return { ...rechnePressverband(p, v, el, mo), moment };
+  if (v.art === 'profil') return { ...rechneProfil(p, v, el, mo), moment };
+  return { ...rechnePassfeder(p, v, el, mo), moment };
 }
 
 function rechnePassfeder(p: Welle, v: Verbindung, el: WnvElement | undefined, mo: Moment): VerbindungsErgebnis {
@@ -562,7 +566,10 @@ function rechneProfil(p: Welle, v: Verbindung, el: WnvElement | undefined, mo: M
   let bezeichnung: string;
   if (pw.profil === 'keilwelle') {
     const k = keilwelleFuer(pw.reihe, d);
-    if (!k) return { fehler: `Für d = ${d} mm gibt es keine Keilwelle der ${pw.reihe === 'leicht' ? 'leichten' : 'mittleren'} Reihe (DIN ISO 14).`, momentQuelle };
+    const reiheText = pw.reihe === 'leicht' ? 'leichten' : 'mittleren';
+    const groesste = Math.max(...KEILWELLEN.filter((x) => x.reihe === pw.reihe).map((x) => x.D));
+    if (d > groesste + 1e-9) return { fehler: `DIN ISO 14 reicht in der ${reiheText} Reihe nur bis D = ${groesste} mm. Für d = ${d} mm eine Zahnwelle nach DIN 5480 wählen.`, momentQuelle };
+    if (!k) return { fehler: `Für d = ${d} mm gibt es keine Keilwelle der ${reiheText} Reihe (DIN ISO 14).`, momentQuelle };
     eingabe = { art: 'keilwelle', n: k.n, d: k.d, D: k.D, m: 0, dB: 0, L: l, Teq: T, Tmax: mo.stoss * T, pzul };
     bezeichnung = `Keilwelle ISO 14 – ${k.n} × ${k.d} × ${k.D}`;
   } else {
@@ -605,8 +612,8 @@ export function erforderlicheLaenge(p: Welle, v: Verbindung, el?: WnvElement): n
   const d = el?.d ?? v.d;
   if (v.art !== 'passfeder') {
     // Pressverband und Profilwelle: kleinste Länge in 5-mm-Schritten bis 2·d
-    // Zahnwellen: gemeinsame Breite mindestens 0,6·dB (Roloff/Matek), sonst steigt die Flankenpressung stark an
-    const l0 = v.art === 'profil' ? Math.max(5, Math.ceil((0.6 * d) / 5) * 5) : 5;
+    // nur Zahnwellen (DIN 5480): gemeinsame Breite mindestens 0,6·dB (Roloff/Matek), sonst steigt die Flankenpressung stark an
+    const l0 = v.art === 'profil' && v.pw.profil === 'zahnwelle' ? Math.max(5, Math.ceil((0.6 * d) / 5) * 5) : 5;
     for (let l = l0; l <= 2 * d + 1e-9; l += 5) {
       const e = rechneVerbindung(p, { ...v, d, l, elementId: undefined }, undefined);
       if (e.ok === undefined) return undefined;

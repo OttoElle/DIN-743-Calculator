@@ -150,4 +150,21 @@ describe('Pressverband und Profilwelle im Modul', () => {
     expect(el?.kind).toBe('keilwelle');
     expect(el?.profil).toBe('zahnwelle');
   });
+
+  it('Moment aus dem Entwurf steht bei allen Arten im Ergebnis (Anzeige „Nennmoment“)', () => {
+    for (const art of ['pressverband', 'profil'] as const) {
+      const { p, v } = mit(art);
+      expect(v.lastQuelle).toBe('entwurf');
+      const e = rechneVerbindung(p, v);
+      expect(e.moment?.Mtnenn).toBeGreaterThan(0);
+    }
+  });
+
+  it('Keilwelle: kleinste Länge ohne die Zahnwellen-Mindestbreite 0,6·d', () => {
+    const { p, v } = mit('profil');
+    const k = { ...v, d: 46, D: 120, pw: { ...v.pw, profil: 'keilwelle' as const, reihe: 'mittel' as const } };
+    const l = erforderlicheLaenge(p, k)!;
+    expect(rechneVerbindung(p, { ...k, l }).ok).toBe(true);
+    if (l > 5) expect(rechneVerbindung(p, { ...k, l: l - 5 }).ok).toBe(false);
+  });
 });

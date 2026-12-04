@@ -350,12 +350,12 @@ function VerbindungKarte(props: {
         <Kopf titel="Belastung" />
         <div className="grid three">
           {(el || last) && p.entwurf && (
-            <HerkunftWahl label="Herkunft Drehmoment" value={v.lastQuelle} aus="entwurf" eigen="eigen" modul="Entwurf" onChange={(lastQuelle) => set({ lastQuelle })} />
+            <HerkunftWahl label="Herkunft Drehmoment" value={v.lastQuelle} aus="entwurf" eigen="eigen" modul="Entwurf" onChange={(lastQuelle) => set(lastQuelle === 'eigen' && e.moment ? { lastQuelle, Mtnenn: Math.round(e.moment.Mtnenn * 10) / 10, zeit: e.moment.wechselnd ? 'wechselnd' : v.zeit === 'wechselnd' ? 'schwellend' : v.zeit } : { lastQuelle })} />
           )}
           {ausEntwurf ? (
             <>
-              <Uebernommen label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" wert={e.eingabe ? fmt(e.eingabe.Mtnenn, 1) : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
-              <Uebernommen label="Zeitlicher Verlauf" wert={e.eingabe ? (e.eingabe.MtmaxRueck ? ZEIT_LABEL.wechselnd : 'ohne Richtungswechsel') : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
+              <Uebernommen label={<>Nennmoment M<sub>tnenn</sub></>} unit="Nm" wert={e.moment ? fmt(e.moment.Mtnenn, 1) : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
+              <Uebernommen label="Zeitlicher Verlauf" wert={e.moment ? (e.moment.wechselnd ? ZEIT_LABEL.wechselnd : 'ohne Richtungswechsel') : undefined} quelle="Entwurf" href={href(p.id, 'entwurf')} />
               <LastfaktorenAusEntwurf welleId={p.id} werte={p.entwurf!} />
             </>
           ) : (
@@ -391,7 +391,7 @@ function VerbindungKarte(props: {
                 standard={std('NL', v.NL)}
                 hint={<Hilfe was="Anzahl der Spitzenmomente (Anfahren, Blockieren) über die Lebensdauer." woher="Schätzung, z. B. Anläufe pro Tag mal Betriebstage; ohne Kenntnis 10⁸ (sichere Seite)." wofuer={<>Lastspitzenfaktor f<sub>L</sub>: ab 10⁸ gilt 1, seltene Spitzen erlauben bis 1,5.</>} />}
               />
-              {(ausEntwurf ? e.eingabe?.MtmaxRueck : v.zeit === 'wechselnd') ? (
+              {(ausEntwurf ? e.moment?.wechselnd : v.zeit === 'wechselnd') ? (
                 <>
                   <HerkunftWahl
                     label={<>Herkunft N<sub>W</sub></>}
