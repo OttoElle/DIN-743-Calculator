@@ -122,6 +122,7 @@ export function SectionWizard(props: {
               <ResultView
                 result={result}
                 art={p.art}
+                kerbe={{ notch: qw.notch, d: qw.d }}
                 diagramme={
                   <Collapsible summary="Dauerfestigkeitsschaubild">
                     <Explain title="So liest man das Schaubild">

@@ -19,6 +19,40 @@ export const KEGEL_STEIL = 30;
 /** halber Kegelwinkel in Grad */
 export const kegelWinkel = (dl: number, dr: number, l: number) => (l > 0 ? (Math.atan(Math.abs(dr - dl) / 2 / l) * 180) / Math.PI : 90);
 
+const fmtR = (v: number) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+
+/**
+ * Sinnvoller Übergangsradius an einem Absatz d → D (Gestaltungsregel Roloff/Matek: r ≥ d/20).
+ * Der Radius muss in die Absatzhöhe t = (D − d)/2 passen. Ist der Absatz dafür zu flach, bleibt bis etwa t/2 eine Anlagefläche;
+ * mehr bringt kaum etwas, weil ein flacher Absatz ohnehin schwach kerbt.
+ */
+export function radiusRichtwert(d: number, D: number) {
+  const t = (D - d) / 2;
+  const regel = d / 20;
+  const flach = t < regel;
+  return { t, regel, flach, ziel: flach ? t / 2 : regel };
+}
+
+/** Hinweis zum Übergangsradius, nur wenn ein größerer Radius tatsächlich möglich ist und hilft */
+export function radiusHinweis(r: number, d: number, D: number): string | undefined {
+  const { t, regel, flach, ziel } = radiusRichtwert(d, D);
+  if (!(t > 0) || r >= ziel - 1e-9) return undefined;
+  if (!flach) return `r = ${fmtR(r)} mm ist kleiner als d/20 = ${fmtR(regel)} mm. Größere Radien senken die Kerbwirkung.`;
+  return `r = ${fmtR(r)} mm ist klein. Der Absatz ist mit t = ${fmtR(t)} mm zu flach für d/20 = ${fmtR(regel)} mm, bis etwa t/2 = ${fmtR(ziel)} mm bleibt aber eine Anlagefläche.`;
+}
+
+/** Was eine starke Kerbe entschärft, passend zur Kerbform (für den Befund im Nachweis) */
+export function kerbeEntschaerfen(notch?: Notch, d = 0): string {
+  if (notch?.kind === 'absatz') {
+    const { ziel, flach } = radiusRichtwert(d, notch.D);
+    if (notch.r < ziel - 1e-9) return `Größerer Übergangsradius, etwa r = ${fmtR(ziel)} mm${flach ? ' (mehr lässt der flache Absatz nicht zu)' : ''}; oder kleinerer Absatz D/d.`;
+    return `Der Radius ist ausgeschöpft. Ohne Anlageschulter: schrägen Übergang (Kegel bis ${KEGEL_STEIL}°) statt Absatz; sonst kleinerer Absatz D/d.`;
+  }
+  if (notch?.kind === 'freistich') return 'Freistich mit größerem Radius und geringerer Tiefe (DIN 509) oder ohne Anlageschulter ein schräger Übergang (Kegel).';
+  if (notch?.kind === 'rundnut' || notch?.kind === 'rechtecknut') return 'Größerer Radius im Nutgrund oder flachere Nut; Entlastungskerben neben der Nut.';
+  return 'Kerbe entschärfen: größerer Übergangsradius, kleinerer Absatz (D/d) oder Entlastungskerbe.';
+}
+
 /** Metrisches ISO-Außengewinde (DIN 13): Nenndurchmesser = Abschnittsdurchmesser */
 export interface Gewinde {
   /** Steigung P in mm */
@@ -335,7 +369,8 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       else if (s.dl === s.dr) out.push({ abschnittId: a.id, text: `${a.name}: Beide Nachbarn haben denselben Durchmesser, der Kegel ist ein Zylinder.` });
       else if (kegelWinkel(s.dl, s.dr, a.l) > KEGEL_STEIL) {
         const d = Math.min(s.dl, s.dr);
-        if (a.uebergang.r < d / 20 - 1e-9) out.push({ abschnittId: a.id, text: `${a.name}: Steiler Kegel (${fmt(kegelWinkel(s.dl, s.dr, a.l))}° > ${KEGEL_STEIL}°) zählt als Absatz. r = ${fmt(a.uebergang.r)} mm am kleinen Ende ist kleiner als d/20 = ${fmt(d / 20)} mm.` });
+        const h = radiusHinweis(a.uebergang.r, d, Math.max(s.dl, s.dr));
+        if (h) out.push({ abschnittId: a.id, text: `${a.name}: Steiler Kegel (${fmt(kegelWinkel(s.dl, s.dr, a.l))}° > ${KEGEL_STEIL}°) zählt als Absatz mit dem Radius am kleinen Ende. ${h}` });
       }
     }
     for (const e of a.elemente) {
@@ -387,7 +422,8 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
       const r = a.uebergang.r;
       // Am Lagersitz begrenzt die Kantenabrundung des Lagers den Radius, dort gilt die Regel nicht
       const amLager = a.art === 'lagersitz' || n.abschnitt.art === 'lagersitz';
-      if (!amLager && r < d / 20 - 1e-9) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: r = ${fmt(r)} mm ist kleiner als d/20 = ${fmt(d / 20)} mm. Größere Radien senken die Kerbwirkung.` });
+      const rh = amLager ? undefined : radiusHinweis(r, d, D);
+      if (rh) out.push({ abschnittId: a.id, text: `Übergang ${a.name} / ${n.abschnitt.name}: ${rh}` });
       if (a.uebergang.kind === 'freistich' && !(a.uebergang.t > 0)) out.push({ abschnittId: a.id, text: `${a.name}: Die Freistichtiefe muss größer als 0 sein.` });
       // Der Radius muss in die Absatzhöhe passen: t = (D − d)/2 ≥ r
       const h = (D - d) / 2;
@@ -441,4 +477,37 @@ export function gestaltungshinweise(abschnitte: Abschnitt[], bohrungen?: Bohrung
   if (bohrungen?.links && bohrungen?.rechts && tiefeL + tiefeR > laenge + 1e-9) out.push({ abschnittId: '', text: 'Die Bohrungen von links und rechts überschneiden sich. Für eine Durchgangsbohrung nur eine Seite mit der ganzen Länge anlegen.' });
   if (tiefeL > laenge + 1e-9 || tiefeR > laenge + 1e-9) out.push({ abschnittId: '', text: 'Eine Bohrung ist tiefer als die Welle lang ist.' });
   return out;
+}
+
+/**
+ * Schräger Übergang zwischen Abschnitt i und seinem rechten Nachbarn: fügt einen Kegel ein (an = true) oder entfernt ihn.
+ * Der Kegel bekommt die Länge, bei der er gerade noch flach (α/2 ≤ KEGEL_STEIL) und damit kerbfrei ist. Die Länge geht
+ * einem angrenzenden Zylinderabschnitt ab, soweit dessen Elemente noch hineinpassen; Sitze (Lager, Nabe, Dichtung) und
+ * Wellenenden behalten ihre Länge. So bleiben die Lagen der übrigen Abschnitte erhalten. Beim Entfernen umgekehrt.
+ */
+export function kegelUebergang(abschnitte: Abschnitt[], i: number, an: boolean, neu: { id: string; name: string }): Abschnitt[] {
+  const a = abschnitte[i];
+  const n = abschnitte[i + 1];
+  if (!a || !n) return abschnitte;
+  const liste = [...abschnitte];
+  if (!an) {
+    if (n.art !== 'kegel') return abschnitte;
+    const m = abschnitte[i + 2];
+    if (a.art === 'zylinder') liste[i] = { ...a, l: a.l + n.l };
+    else if (m?.art === 'zylinder') liste[i + 2] = { ...m, l: m.l + n.l, elemente: m.elemente.map((e) => ({ ...e, xRel: e.xRel + n.l })) };
+    liste.splice(i + 1, 1);
+    return liste;
+  }
+  if (n.art === 'kegel' || a.art === 'kegel' || n.d === a.d) return abschnitte;
+  const t = Math.abs(n.d - a.d) / 2;
+  const l = Math.max(1, Math.ceil(t / Math.tan((KEGEL_STEIL * Math.PI) / 180) - 1e-9));
+  // belegte Länge vom linken (Nachbar rechts) bzw. rechten Ende (Nachbar links) her
+  const ende = (e: Element) => ('laenge' in e ? e.xRel + e.laenge + ('auslauf' in e ? e.auslauf : 0) : 'm' in e ? e.xRel + e.m / 2 : e.xRel);
+  const anfang = (e: Element) => ('m' in e ? e.xRel - e.m / 2 : e.xRel);
+  if (a.art === 'zylinder' && a.l - l >= l && a.elemente.every((e) => ende(e) <= a.l - l + 1e-9)) liste[i] = { ...a, l: a.l - l };
+  else if (n.art === 'zylinder' && n.l - l >= l && n.elemente.every((e) => anfang(e) >= l - 1e-9))
+    liste[i + 1] = { ...n, l: n.l - l, elemente: n.elemente.map((e) => ({ ...e, xRel: e.xRel - l })) };
+  const kegel: Abschnitt = { id: neu.id, art: 'kegel', name: neu.name, d: Math.min(a.d, n.d), l, elemente: [], uebergang: { kind: 'absatz', r: a.uebergang.r } };
+  liste.splice(i + 1, 0, kegel);
+  return liste;
 }

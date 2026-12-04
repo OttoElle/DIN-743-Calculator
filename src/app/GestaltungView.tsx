@@ -2,7 +2,7 @@
  * Gestaltung einer Welle: Abschnitte von links nach rechts, Skizze mit Mindestkontur und Kerbstellen.
  */
 import { useState, type ReactNode } from 'react';
-import { KEGEL_STEIL, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
+import { KEGEL_STEIL, kegelUebergang, kegelWinkel, normiereKegel, neueRwdrEingabe, bohrerwinkel, bohrungsKontur, din471, kerndurchmesser, ringnut, wellenmutterSteigung, gestaltungshinweise, kontur, type Abschnitt, type Bohrung, type Bohrungen, type AbschnittArt, type Element, type Kerbstelle, type Uebergang } from '../core';
 import { AchsTitel, ticks } from './Chart';
 import { fmt, fmtS } from './format';
 import { Explain, Hilfe } from './help';
@@ -224,6 +224,11 @@ export function GestaltungSeite(props: {
                 const neu: Abschnitt = { id: uid(), art: 'zylinder', name: abschnittName('zylinder', g.abschnitte), d: a.d, l: 20, elemente: [], uebergang: { kind: 'absatz', r: a.uebergang.r } };
                 setAbschnitte([...g.abschnitte.slice(0, i + 1), neu, ...g.abschnitte.slice(i + 1)]);
               }}
+              naechster={g.abschnitte[i + 1]}
+              onKegel={(an, u) => {
+                const liste = u ? g.abschnitte.map((x) => (x.id === s.abschnitt.id ? { ...x, uebergang: u } : x)) : g.abschnitte;
+                setAbschnitte(kegelUebergang(liste, i, an, { id: uid(), name: abschnittName('kegel', liste) }));
+              }}
               first={i === 0}
               alle={g.abschnitte}
               drehzahl={p.drehzahl}
@@ -439,6 +444,10 @@ function AbschnittZeile(props: {
   onMove: (dir: -1 | 1) => void;
   onInsert: () => void;
   onDuplizieren: () => void;
+  /** rechter Nachbar */
+  naechster?: Abschnitt;
+  /** schrägen Übergang (Kegel) zum rechten Nachbarn einfügen oder entfernen */
+  onKegel: (an: boolean, u?: Uebergang) => void;
   alle: Abschnitt[];
   info?: ReactNode;
   dStrichMax?: number;
@@ -452,6 +461,8 @@ function AbschnittZeile(props: {
   const kegel = a.art === 'kegel';
   const winkel = kegelWinkel(props.dl, props.dr, a.l);
   const steil = kegel && props.dl !== props.dr && winkel > KEGEL_STEIL;
+  const naechsterKegel = props.naechster?.art === 'kegel';
+  const kegelMoeglich = !kegel && !!props.naechster && props.naechster.d !== a.d;
   const artWechsel = (art: AbschnittArt) => {
     const patch: Partial<Abschnitt> = { art };
     if (art === 'gewinde') patch.gewinde = a.gewinde ?? { P: wellenmutterSteigung(a.d), laengsnut: true };
@@ -550,16 +561,22 @@ function AbschnittZeile(props: {
           <>
             <SelectField
               label="Übergang nach rechts"
-              value={a.uebergang.kind}
+              value={(naechsterKegel ? 'kegel' : a.uebergang.kind) as Uebergang['kind'] | 'kegel'}
               options={[
-                { value: 'absatz', label: 'Absatz mit Radius' },
-                { value: 'freistich', label: 'Absatz mit Freistich' },
+                { value: 'absatz' as const, label: 'Absatz mit Radius' },
+                { value: 'freistich' as const, label: 'Absatz mit Freistich' },
+                ...(naechsterKegel || kegelMoeglich ? [{ value: 'kegel' as const, label: 'Schräg (Kegel)' }] : []),
               ]}
-              onChange={(kind) => setU(kind === 'absatz' ? { kind, r: a.uebergang.r } : { kind, r: a.uebergang.r, t: 0.3 })}
-              hint={<Hilfe was="Form des Übergangs zum rechten Nachbarn; nur wirksam, wenn sich der Durchmesser ändert." woher="Freistich (DIN 509), wenn eine geschliffene Fläche bis an die Schulter reicht, z. B. am Lagersitz." wofuer="Kerbform und Formzahl im Nachweis." />}
+              onChange={(kind) => {
+                if (kind === 'kegel') return props.onKegel(true);
+                const u: Uebergang = kind === 'absatz' ? { kind, r: a.uebergang.r } : { kind: 'freistich', r: a.uebergang.r, t: a.uebergang.kind === 'freistich' ? a.uebergang.t : 0.3 };
+                if (naechsterKegel) props.onKegel(false, u);
+                else setU(u);
+              }}
+              hint={<Hilfe was="Form des Übergangs zum rechten Nachbarn; nur wirksam, wenn sich der Durchmesser ändert." woher={`Freistich (DIN 509), wenn eine geschliffene Fläche bis an die Schulter reicht, z. B. am Lagersitz. Schräg: fügt einen Kegel als eigenen Abschnitt ein, so lang, dass er mit α/2 ≤ ${KEGEL_STEIL}° kerbfrei bleibt; die Länge geht einem angrenzenden Zylinder ab.`} wofuer="Kerbform und Formzahl im Nachweis. Ein Kegel hat keine Anlageschulter." />}
             />
-            <NumberField label="Übergangsradius r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ ...a.uebergang, r })} hint={<Hilfe woher="Richtwert d/20 bis d/10 (Roloff/Matek). Am Lagersitz kleiner als der Kantenabstand r_s des Lagers (Katalog)." wofuer="Je größer der Radius, desto kleiner die Kerbwirkung." />} />
-            {a.uebergang.kind === 'freistich' && (
+            {!naechsterKegel && <NumberField label="Übergangsradius r" unit="mm" value={a.uebergang.r} min={0} onChange={(r) => setU({ ...a.uebergang, r })} hint={<Hilfe woher="Richtwert d/20 bis d/10 (Roloff/Matek), höchstens die Absatzhöhe (D − d)/2. Am Lagersitz kleiner als der Kantenabstand r_s des Lagers (Katalog)." wofuer="Je größer der Radius, desto kleiner die Kerbwirkung." />} />}
+            {!naechsterKegel && a.uebergang.kind === 'freistich' && (
               <NumberField label="Freistichtiefe t" unit="mm" value={a.uebergang.t} min={0} onChange={(t) => setU({ ...(a.uebergang as Extract<Uebergang, { kind: 'freistich' }>), t })} hint={<Hilfe woher="DIN 509, Form E und F: meist 0,2 bis 0,4 mm, mit Radius 0,6 bis 1,0 mm." wofuer="Kerbtiefe im kleineren Durchmesser." />} />
             )}
           </>

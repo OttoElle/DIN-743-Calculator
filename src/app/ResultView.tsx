@@ -1,4 +1,4 @@
-import type { CrossSectionResult, LoadType } from '../core';
+import { kerbeEntschaerfen, type CrossSectionResult, type LoadType, type Notch } from '../core';
 import { fmt, fmtS } from './format';
 import { BEANSPRUCHUNG } from './labels';
 import { ermuedung, querschnittKriterien, type BauteilArt } from './model';
@@ -16,7 +16,7 @@ interface Row {
   digits?: number;
 }
 
-export function ResultView({ result: r, art, diagramme }: { result: CrossSectionResult; art: BauteilArt; diagramme?: ReactNode }) {
+export function ResultView({ result: r, art, diagramme, kerbe }: { result: CrossSectionResult; art: BauteilArt; diagramme?: ReactNode; kerbe?: { notch: Notch; d: number } }) {
   const aktiv = (['zd', 'b', 't'] as LoadType[]).filter((l) => {
     const c = r.components[l];
     return (art === 'welle' || l !== 't') && (c.m !== 0 || c.a !== 0 || c.max !== 0);
@@ -114,7 +114,7 @@ export function ResultView({ result: r, art, diagramme }: { result: CrossSection
   return (
     <Ergebnis
       kriterien={querschnittKriterien(r)}
-      befunde={nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, cols, n.name, n.S))}
+      befunde={nachweise.filter((n) => n.S < r.Smin).map((n) => nachweisBefund(r, cols, n.name, n.S, kerbe))}
       diagramme={diagramme}
       hinweise={r.notes.map((n) => ({ art: n.level, text: n.text }))}
       berechnet={berechnet}
@@ -172,7 +172,7 @@ function Teil4Tabelle({ r, cols }: { r: CrossSectionResult; cols: LoadType[] }) 
 
 /** Hinweise, womit sich ein nicht erfüllter Nachweis verbessern lässt, nach dem maßgebenden Einfluss geordnet */
 /** Warum der Querschnittsnachweis nicht erfüllt ist und was hilft */
-function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S: number): Befund {
+function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S: number, kerbe?: { notch: Notch; d: number }): Befund {
   const c = r.components;
   const dauer = name !== 'bleibende Verformung';
   const ursachen: Befund['ursachen'] = [];
@@ -204,7 +204,7 @@ function nachweisBefund(r: CrossSectionResult, cols: LoadType[], name: string, S
     const KF = k.notch.KF ?? 1;
     if (beta > 1.5) ursachen.push(<>Kerbwirkung β = {fmt(beta, 2)}{k.notch.alpha !== undefined ? <> (Formzahl α = {fmt(k.notch.alpha, 2)})</> : null}.</>);
     if (KF < 0.9) ursachen.push(<>Rauheit: K<sub>F</sub> = {fmt(KF, 2)}.</>);
-    if (beta > 1.8) hilfen.push(<>Kerbe entschärfen: größerer Übergangsradius, kleinerer Absatz (D/d) oder Entlastungskerbe.</>);
+    if (beta > 1.8) hilfen.push(<>{kerbeEntschaerfen(kerbe?.notch, kerbe?.d)}</>);
     if (KF < 0.9) hilfen.push(<>Feinere Oberfläche im Kerbgrund, z. B. geschliffen statt gedreht.</>);
     hilfen.push(<>Größerer Durchmesser: die Spannungen sinken mit d³, für S = S<sub>min</sub> etwa um den Faktor {fmt(Math.cbrt(r.Smin / S), 2)}.</>);
     hilfen.push(<>Festerer Werkstoff oder Vergüten; bei hochfesten Stählen wirken Kerbe und Rauheit stärker.</>);

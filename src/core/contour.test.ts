@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bohrungsKontur, din471, gestaltungshinweise, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
+import { bohrungsKontur, din471, gestaltungshinweise, kegelUebergang, kerbeEntschaerfen, radiusHinweis, groessterDurchmesser, innendurchmesserBei, kerbstellen, kontur, type Abschnitt } from './index';
 
 const ab = (id: string, d: number, l: number, extra: Partial<Abschnitt> = {}): Abschnitt => ({
   id,
@@ -75,6 +75,19 @@ describe('Gestaltungshinweise', () => {
     expect(h.some((t) => t.includes('D/d'))).toBe(true);
     expect(h.some((t) => t.includes('d/20'))).toBe(true);
     expect(h.some((t) => t.includes('Passfedernut reicht bis an den Absatz'))).toBe(true);
+  });
+  it('Radiushinweis berücksichtigt die Absatzhöhe', () => {
+    // d = 165, D = 170: t = 2,5 mm < d/20 = 8,25 mm; r = 2,5 ist ausgeschöpft, kein Hinweis
+    const flach = (r: number) => gestaltungshinweise([ab('A', 165, 40, { uebergang: { kind: 'absatz', r } }), ab('B', 170, 40)]).map((x) => x.text);
+    expect(flach(2.5).some((t) => t.includes('r ='))).toBe(false);
+    expect(flach(1.25).some((t) => t.includes('r ='))).toBe(false);
+    expect(flach(0.5).some((t) => t.includes('t/2 = 1,25'))).toBe(true);
+    expect(radiusHinweis(1, 40, 60)).toContain('d/20 = 2');
+    expect(radiusHinweis(2, 40, 60)).toBeUndefined();
+  });
+  it('Befund schlägt Kegel vor, wenn der Radius ausgeschöpft ist', () => {
+    expect(kerbeEntschaerfen({ kind: 'absatz', D: 170, r: 1.25 }, 165)).toContain('Kegel');
+    expect(kerbeEntschaerfen({ kind: 'absatz', D: 60, r: 1 }, 40)).toContain('r = 2 mm');
   });
   it('keine Hinweise für eine saubere Welle', () => {
     expect(gestaltungshinweise([ab('A', 40, 40), ab('B', 45, 20), ab('C', 40, 40)])).toEqual([]);
@@ -206,5 +219,24 @@ describe('Kegel', () => {
   it('Kegel am Wellenende ist ein Fehler', () => {
     const a = [ab('k', 0, 4, { art: 'kegel' }), ab('b', 50, 30)];
     expect(gestaltungshinweise(a).some((h) => h.abschnittId === 'k' && h.text.includes('Nachbarabschnitt'))).toBe(true);
+  });
+});
+
+describe('Schräger Übergang (Kegel)', () => {
+  const welle = [ab('A', 40, 60, { art: 'zylinder' }), ab('B', 50, 30, { art: 'lagersitz' })];
+  it('fügt einen flachen Kegel ein, ohne die Lage der Nachbarn zu ändern', () => {
+    const w = kegelUebergang(welle, 0, true, { id: 'k', name: 'Kegel A' });
+    expect(w.map((a) => a.art)).toEqual(['zylinder', 'kegel', 'lagersitz']);
+    // t = 5 mm, 30° → l = ⌈5/tan 30°⌉ = 9 mm
+    expect(w[1].l).toBe(9);
+    expect(w[0].l).toBe(51);
+    const k = kontur(w);
+    expect(k[2].x0).toBe(60);
+    expect(kerbstellen(w).some((x) => x.abschnittId === 'k')).toBe(false);
+    expect(kerbstellen(w).some((x) => x.id.endsWith(':uebergang'))).toBe(false);
+  });
+  it('entfernt ihn wieder und gibt die Länge zurück', () => {
+    const w = kegelUebergang(kegelUebergang(welle, 0, true, { id: 'k', name: 'Kegel A' }), 0, false, { id: '', name: '' });
+    expect(w).toEqual(welle);
   });
 });
