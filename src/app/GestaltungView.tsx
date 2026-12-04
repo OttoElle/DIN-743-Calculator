@@ -43,7 +43,7 @@ import { HoverEtikett, tagReihen } from './skizzeTags';
 import type { Befund } from './befund';
 import { Ergebnis } from './ergebnis';
 import { KerbTag, konturPfad, LagerZeichen, Mittellinie, wellenBereich, type KonturStueck } from './wellenZeichnung';
-import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug } from './liste';
 
 export const ART_LABEL: Record<AbschnittArt, string> = {
@@ -195,6 +195,7 @@ export function GestaltungSeite(props: {
           <WellenSkizze p={p} g={g} ks={ks} duenn={duenn} dStrich={dStrich} />
 
           <Kopf id="aussen" titel="Außenkontur" info={`${g.abschnitte.length} Abschnitte · L = ${fmt(laenge)} mm`} />
+          <AlleKlappen keys={g.abschnitte.map((a) => `abschnitt:${a.id}`)} />
           {kontur(g.abschnitte).map((s, i) => (
             <AbschnittZeile
               key={s.abschnitt.id}

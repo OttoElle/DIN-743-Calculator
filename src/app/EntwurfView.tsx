@@ -28,7 +28,7 @@ import { Ergebnis } from './ergebnis';
 import { LagerZeichen } from './wellenZeichnung';
 import { ZEIT_LABEL } from './labels';
 import { Checkbox, NochEinzugeben, NumberField, SelectField, StandardLeiste } from './ui';
-import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { fuegeEin, Hinzufuegen, kopieName, ListenWerkzeug, verschiebe } from './liste';
 import { kopiereStandard, markierer, type StandardMarke } from './standard';
 
@@ -143,6 +143,7 @@ export function EntwurfSeite({ p, set }: { p: Welle; set: (patch: Partial<Welle>
             Höchstwert F·r. Abtriebsmoment und Zahnkräfte, die es abstützen, sind dann ebenfalls wechselnd. Dass sich die Welle
             unter raumfesten Querkräften dreht, wird unter „Faktoren“ als Umlaufbiegung berücksichtigt.
           </Explain>
+          <AlleKlappen keys={e.lasten.map((l) => `last:${l.id}`)} />
           {e.lasten.map((l, i) => (
             <EntwurfLastZeile
               key={l.id}

@@ -718,3 +718,7 @@ div.hint { margin: 0.35rem 0 0; }
 .mindestwerte-titel { font-size: 0.88rem; margin: 0 0 0.3rem; }
 .mindestwerte tr.zu-klein td.num b { color: var(--warn); }
 .mindestwerte td .link { margin-left: 0.4rem; }
+h3.klappbar { cursor: pointer; user-select: none; }
+h3.klappbar:hover { color: var(--accent); }
+.alle-klappen { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; margin: 0.25rem 0; }
+.alle-klappen svg { width: 14px; height: 14px; }

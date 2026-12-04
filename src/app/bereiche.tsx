@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { Icon } from './Icons';
 
 /**
@@ -13,18 +13,23 @@ export function Kopf(props: { titel?: ReactNode; info?: ReactNode; id?: string; 
 
 const KEY = 'shaftcheck-zu';
 function ladeZu(): Set<string> {
+  if (fluechtig) return new Set(fluechtig);
   try {
     return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]);
   } catch {
     return new Set();
   }
 }
+const EVENT = 'shaftcheck-zu';
+let fluechtig: Set<string> | undefined;
 function speichereZu(zu: Set<string>) {
   try {
     localStorage.setItem(KEY, JSON.stringify([...zu]));
   } catch {
     /* ohne Speicher bleibt der Zustand nur bis zum Neuladen */
+    fluechtig = zu;
   }
+  window.dispatchEvent(new Event(EVENT));
 }
 
 /** Fragmente auflösen, damit auch bedingt eingeblendete Köpfe gefunden werden */
@@ -40,6 +45,12 @@ function flach(children: ReactNode): ReactNode[] {
 /** Eingeklappt-Zustand eines Listenelements oder Bereichs (je Browser gespeichert) */
 export function useEingeklappt(key: string): [boolean, () => void] {
   const [zu, setZu] = useState(() => ladeZu().has(key));
+  // folgt „Alle einklappen“ und anderen Karten mit demselben Schlüssel
+  useEffect(() => {
+    const neu = () => setZu(ladeZu().has(key));
+    window.addEventListener(EVENT, neu);
+    return () => window.removeEventListener(EVENT, neu);
+  }, [key]);
   return [
     zu,
     () => {
@@ -50,6 +61,35 @@ export function useEingeklappt(key: string): [boolean, () => void] {
       setZu(!zu);
     },
   ];
+}
+
+/** „Alle einklappen“ bzw. „Alle aufklappen“ über einer Liste von Karten, gleich in allen Modulen */
+export function AlleKlappen({ keys }: { keys: string[] }) {
+  const [, neu] = useState(0);
+  useEffect(() => {
+    const f = () => neu((x) => x + 1);
+    window.addEventListener(EVENT, f);
+    return () => window.removeEventListener(EVENT, f);
+  }, []);
+  if (keys.length < 2) return null;
+  const zu = ladeZu();
+  const alleZu = keys.every((k) => zu.has(k));
+  return (
+    <button
+      type="button"
+      className="link alle-klappen"
+      onClick={() => {
+        const s = ladeZu();
+        for (const k of keys) {
+          if (alleZu) s.delete(k);
+          else s.add(k);
+        }
+        speichereZu(s);
+      }}
+    >
+      <Icon name={alleZu ? 'down' : 'up'} /> {alleZu ? 'Alle aufklappen' : 'Alle einklappen'}
+    </button>
+  );
 }
 
 export function Bereiche({ schluessel, children }: { schluessel: string; children: ReactNode }) {

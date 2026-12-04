@@ -38,7 +38,7 @@ import { Befunde } from './befund';
 import { Ergebnis } from './ergebnis';
 import { verbindungPruefstellen, type Pruefstelle } from './pruefstellen';
 import { verbindungBefunde } from './verbindungBefund';
-import { Bereiche, Kopf, useEingeklappt } from './bereiche';
+import { AlleKlappen, Bereiche, Kopf, useEingeklappt } from './bereiche';
 import { NABEN_WERKSTOFFE, NabenWerkstoffTabelle, type NabenWerkstoff } from './werkstoffWahl';
 import { LaengenDiagramm, UebermassDiagramm } from './ergebnisDiagramme';
 import { KeilwellenTabelle, ZahnwellenTabelle } from './profilWahl';
@@ -228,7 +228,7 @@ function VerbindungKarte(props: {
     <section className="card verbindung">
       <div className="card-body">
         <div className="lager-kopf">
-          <h3>
+          <h3 className="klappbar" onClick={umschalten} title={zu ? 'Aufklappen' : 'Einklappen'}>
             <span className="k-tag">{props.pruefstelle.kennung}</span> {titel}
           </h3>
           <div className="actions">
@@ -915,6 +915,7 @@ export function VerbindungenSeite({ p, set }: { p: Welle; set: (patch: Partial<W
             ]}
             frei={[{ key: 'eigen', label: 'Eigene Verbindung', onClick: () => neu(neueVerbindung(p)) }]}
           />
+          <AlleKlappen keys={liste.map(({ v }) => `verbindung:${v.id}`)} />
           {!liste.length && <p className="hint">Noch keine Verbindung angelegt.{p.entwurf ? ' Am einfachsten an einer Last mit Drehmoment, z. B. am Zahnrad oder an der Kupplung.' : ''}</p>}
         </div>
       </section>
